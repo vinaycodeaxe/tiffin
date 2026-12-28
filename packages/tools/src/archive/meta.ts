@@ -237,6 +237,7 @@ export const rename = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Batch rename files online — download copies in a ZIP',
 		answer: 'Rename copies together without changing the originals. Tiffin reopens the ZIP and checks each name and every byte before download.',
 		steps: ['Choose files or a folder.', 'Add a prefix, replace text or number the files. Review the old and new names.', 'Download the checked ZIP.'],
 		limits: ['One flat ZIP, without folders. Matching names, including case and Unicode variants, get numbered suffixes.', 'Up to 1,000 files and 100 MB in total, less on some phones.']
@@ -264,6 +265,7 @@ export const duplicates = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Duplicate file finder — find identical files online',
 		answer: 'Compare same-size files by streaming SHA-256 and checking matching bytes on this device, without deleting anything.',
 		steps: ['Choose at least two files or add folders.', 'Select Find duplicates.', 'Review identical groups, empty files and same-size differences.'],
 		limits: ['Up to 5,000 selected files. Selecting the same file twice counts it twice.']
@@ -291,6 +293,7 @@ export const storage = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Folder size checker — see which file types take up space',
 		answer: 'Check the total size of selected files and compare extensions and relative folders, including their subfolders.',
 		steps: ['Choose a folder here, or select multiple files.', 'Check for skipped entries and missing paths.', 'Sort by size or name. Change the display units if needed.'],
 		limits: ['Up to 5,000 files. Browsers may omit inaccessible entries or folders with no files. This is not a scan of your drive.']

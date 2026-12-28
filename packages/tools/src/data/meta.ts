@@ -37,6 +37,7 @@ export const convert = defineTool({
 		{ id: 'allSheets', label: 'All Excel sheets', type: 'boolean', default: false, advanced: true, guard: 'off' }
 	],
 	seo: {
+		title: 'Excel to JSON converter — also CSV and YAML, both ways',
 		answer: 'Convert between CSV, JSON, YAML and Excel instantly in your browser — big files stream, nothing is uploaded.',
 		steps: ['Drop a CSV, JSON, YAML or XLSX file.', 'Pick the target format.', 'Press “{tool}”.']
 	}
@@ -74,6 +75,7 @@ export const csvClean = defineTool({
 		{ id: 'drop', label: 'Remove columns', type: 'text', default: '', placeholder: 'e.g. notes, internal_id', advanced: true }
 	],
 	seo: {
+		title: 'Clean a CSV file — remove duplicate and empty rows',
 		answer: 'Clean messy CSV exports in one click: trim whitespace, remove blank and duplicate rows, and normalise column names.',
 		steps: ['Drop a CSV.', 'Choose the clean-up options.', 'Press “{tool}”.']
 	}
@@ -121,6 +123,7 @@ export const toPdf = defineTool({
 		{ id: 'zebra', label: 'Shade every other row', type: 'boolean', default: true, advanced: true }
 	],
 	seo: {
+		title: 'CSV to PDF converter — also TSV, JSON and Excel tables',
 		answer: 'Turn CSV, TSV and JSON tables — or the first sheet of an Excel file — into tidy PDFs: columns sized to their content, long text wrapped, numbers right-aligned, the header row repeated on every page and pages numbered — without uploading your data.',
 		steps: ['Drop an .xlsx, .csv or .json file.', 'Pick orientation, page size and text size (Automatic picks landscape for wide tables).', 'Press “{tool}” and save the result.'],
 		limits: ['Only the first sheet of an Excel file is printed, without its colours or formulas.', 'The built-in PDF font covers Latin text: ₹ prints as “Rs.”, other scripts as “?”.']
@@ -403,6 +406,7 @@ export const jsonStudio = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'JSON viewer — tree view, validate, format and convert',
 		answer: 'A private JSON workbench: validate with precise errors, browse a collapsible tree, format, sort and convert to YAML or CSV.',
 		steps: ['Paste or drop JSON.', 'Explore the tree, or choose Transform to flatten, expand, escape, unescape or query literal paths.', 'Copy or download the result.'],
 		limits: ['Transform keeps number tokens and rejects duplicate keys. Up to 1 MiB, 48 levels, 100,000 values and 1,000 query matches. The Tree and Formatted JSON views use browser numbers; CSV is not a reversible format.']
@@ -430,6 +434,7 @@ export const yamlJson = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'YAML to JSON converter — and JSON to YAML',
 		answer: 'Paste YAML to get formatted JSON, or paste JSON to get YAML — with clear error positions, a tree view and downloads. Config files never leave your device.',
 		steps: ['Paste YAML or JSON, or drop a .yaml or .json file.', 'See the converted result instantly.', 'Copy it or download the file.']
 	}
@@ -481,6 +486,7 @@ export const csvStudio = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'CSV viewer online — open, search and sort large files',
 		answer: 'View CSV and Excel files with hundreds of thousands of rows: search, sort, see column stats and export — all locally.',
 		steps: ['Drop CSV, TSV, JSON or Excel data.', 'Search and sort. Choose Profile for missing counts, distributions and optional outliers.', 'Export the filtered rows or use Edit columns on the original CSV or TSV to split, join and rename.'],
 		limits: ['Column edits: 1 MiB, 10,000 rows and 100,000 cells. Profile: 256 columns and two million cells.']
@@ -506,6 +512,7 @@ export const csvValidator = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'CSV validator — find uneven rows and broken quotes',
 		answer: 'Check the original CSV or TSV structure without changing the file. Quoted line breaks, doubled quotes and trailing empty fields are supported.',
 		steps: ['Paste a table or choose a UTF-8 file.', 'Select the separator and check the table.', 'Review the original headings and problems by record number.'],
 		limits: ['The first record is the heading row. This checks structure, not whether the values are correct.']
@@ -583,6 +590,7 @@ export const sampleData = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Test data generator — fake records as CSV or JSON',
 		answer: 'Generate up to 2,000 fictional records from a seed. Preview the rows and download the same data as CSV or JSON, with no real examples needed.',
 		steps: ['Choose the number of records and a numeric seed.', 'Pick the fields and generate a preview.', 'Download either format. Reuse the same seed and fields to repeat the data.']
 	}
@@ -607,6 +615,7 @@ export const toSql = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'CSV to SQL converter — INSERT statements from a table',
 		answer: 'Turn a local table into SQL text for SQLite or PostgreSQL. No queries run and no database is opened.',
 		steps: ['Paste or choose a CSV, TSV or flat JSON table.', 'Review the rows, dialect, quoting and value types.', 'Check the SQL preview, then copy or download the text.'],
 		limits: ['Up to 1 MiB, 10,000 rows, 128 columns and 100,000 cells. SQL column types and constraints are not checked.']
@@ -630,6 +639,7 @@ export const sql = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Run SQL on CSV and JSON files in your browser',
 		answer: 'Load CSV or JSON files as tables and run real SQL — joins, GROUP BY, window functions — with SQLite running on your device.',
 		steps: ['Drop one or more CSV/JSON files (each becomes a table).', 'Write a query.', 'Export results as CSV.']
 	}

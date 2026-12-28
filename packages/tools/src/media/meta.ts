@@ -192,6 +192,7 @@ export const videoReframer = defineTool({
 	icon: 'crop',
 	mode: 'reframe',
 	seo: {
+		title: 'Crop video online — choose the area and aspect ratio',
 		answer: 'Reframe a local video by choosing exactly what stays in the picture, then save a cropped MP4 or WebM with sound.',
 		steps: ['Choose a clip.', 'Draw a crop or type its position and size. Pick an aspect ratio and output width.', 'Export and review the new framing.'],
 		limits: [clipLimit, 'One crop applies throughout the clip. The output height follows the crop, rounded to even pixels.']
@@ -207,6 +208,7 @@ export const videoSpeed = defineTool({
 	icon: 'gauge',
 	mode: 'speed',
 	seo: {
+		title: 'Change video speed — slow motion or faster, with sound',
 		answer: 'Change the playback speed of a video on your device and export the picture and sound together at the new speed.',
 		steps: ['Choose a clip.', 'Preview a speed from 0.25× to 4×.', 'Export and check the retimed clip at normal playback speed.'],
 		limits: [clipLimit, 'Pitch changes with speed. Slow motion uses the original frames, not invented ones.']
@@ -661,6 +663,7 @@ export const mediaInfo = defineTool({
 	accepts: ['audio/*', 'video/*'],
 	produces: [],
 	seo: {
+		title: 'Video and audio file info — codec, resolution, duration',
 		answer: 'Read the container and stream information in a local recording or video without playing, uploading or changing the file.',
 		steps: ['Open one audio or video file.', 'Compare the reported streams and review any available text tags.'],
 		limits: ['Shows the fields the reader recognises, not a complete privacy audit. Missing fields are marked unavailable.']
@@ -677,6 +680,7 @@ export const silenceTrimmer = defineTool({
 	icon: 'fold-horizontal',
 	produces: ['audio/wav'],
 	seo: {
+		title: 'Remove silence from audio — shorten long pauses',
 		answer: 'Remove pauses longer than a minimum duration, keeping a margin on each side of the sound. Preview the exact WAV before saving.',
 		steps: ['Open a recording and choose how quiet and how long a pause must be.', 'Set the margins and decide whether to trim the ends too.', 'Review the cuts, listen and download a new WAV.'],
 		limits: [soundLimit, 'Quiet speech can fall below the threshold. Listen before saving.']
@@ -693,6 +697,7 @@ export const audioEditor = defineTool({
 	icon: 'file-music',
 	produces: ['audio/wav'],
 	seo: {
+		title: 'Change audio pitch, speed or tempo — audio editor',
 		answer: 'Change tempo without changing pitch, transpose a recording without changing its length, or adjust both together with speed. Preview and export a new WAV.',
 		steps: ['Choose an audio file.', 'Set speed, tempo and pitch. Choose channels, gain and playback direction.', 'Build the preview, listen and download the edited audio.'],
 		limits: [soundLimit, 'Large changes can sound uneven and need extra working space. WAV exports use 16-bit PCM without source tags.']
@@ -712,6 +717,7 @@ export const metronome = defineTool({
 	maxFiles: 0,
 	produces: [],
 	seo: {
+		title: 'Online metronome — set the BPM, accents and rests',
 		answer: 'Set a tempo and mark individual beats as normal, accented or silent. Follow the visual count with or without the click.',
 		steps: ['Choose beats per minute and beats per bar.', 'Set your pattern and volume.', 'Press Start to practise, then Stop to silence the click.'],
 		limits: ['Keep this tab in view. A browser can suspend audio or slow timers in the background.']

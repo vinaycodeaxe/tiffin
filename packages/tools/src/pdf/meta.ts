@@ -43,6 +43,7 @@ export const layout = defineTool({
 	produces: pdf,
 	ui: 'pdf-layout',
 	seo: {
+		title: 'Change PDF page size to A4, A3 or Letter, or add margins',
 		answer: 'Fit each page proportionally to A3, A4, A5, US Letter or US Legal, or keep its paper size and make space for binding.',
 		steps: ['Choose an unsigned PDF.', 'Set the margins and binding edge. Portrait and landscape pages keep their orientation.', 'Preview all pages from the reopened print copy, then download.'],
 		limits: [reviewLimit, 'Print copy only. Comments and interactive features are not included. This is not redaction.']
@@ -59,6 +60,7 @@ export const embeddedImages = defineTool({
 	produces: ['image/png', 'image/jpeg'],
 	ui: 'pdf-images',
 	seo: {
+		title: 'Extract images from a PDF at their original size',
 		answer: 'Save supported image objects from an unsigned PDF at their embedded pixel dimensions. JPEG streams stay intact; raw or Flate samples become PNGs.',
 		steps: ['Open a PDF and choose a total size limit.', 'Extract images, then review dimensions, referenced pages and any skipped objects.', 'Download the pictures you want.'],
 		limits: [reviewLimit, '8-bit DeviceRGB or DeviceGray image objects only. Inline images and masks are not extracted. Images may contain hidden areas or original metadata.']
@@ -103,6 +105,7 @@ export const reader = defineTool({
 	produces: [],
 	ui: 'pdf-reader',
 	seo: {
+		title: 'PDF reader online — open, search and present a PDF',
 		answer: 'Read a PDF locally, find text across pages and present it as slides, even when full screen is unavailable.',
 		steps: ['Choose a PDF.', 'Search its text or navigate with arrow keys, Page Up, Page Down, Home and End.', 'Select Present. Choose Exit presentation or press Escape to return.'],
 		limits: [reviewLimit, 'Read-only, without interactive forms, annotations or links. Search uses the text layer, not OCR, up to one million characters and 1,000 matches.']
@@ -396,6 +399,7 @@ export const pagesPerSheet = defineTool({
 		...printOptions
 	],
 	seo: {
+		title: 'PDF pages per sheet — print 2, 4, 6 or 9 on one page',
 		answer: 'Make a handout PDF with 2, 4, 6 or 9 pages per A4 or Letter sheet. Pages fit without stretching and text stays sharp, all in your browser.',
 		steps: ['Choose a PDF and the number of pages per sheet.', 'Set the paper and margins. Auto chooses the sheet orientation from the first page.', 'Save the new PDF and print at actual size, one PDF page per side.'],
 		limits: printLimits
@@ -419,6 +423,7 @@ export const booklet = defineTool({
 	memoryFactor: 6,
 	params: printOptions,
 	seo: {
+		title: 'PDF booklet maker — print a PDF as a folded booklet',
 		answer: 'Turn a PDF in reading order into a left-bound booklet for double-sided printing. Tiffin pairs fronts and backs and adds blank end pages to make a multiple of four.',
 		steps: [
 			'Choose a PDF, A4 or US Letter paper, and a margin for each half.',
@@ -954,6 +959,7 @@ export const toMarkdown = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
+		title: 'PDF to Markdown converter — headings, lists and tables',
 		answer: 'Turn PDFs into tidy Markdown with real headings, lists, links and tables — ready to paste into an AI chat, Obsidian, Notion or a README, without uploading the document.',
 		steps: ['Drop a PDF.', 'Choose whether to keep tables and page markers.', 'Press “{tool}”, then copy or save the .md file.'],
 		limits: ['Pictures are left out. Scanned PDFs need “OCR PDF” first.']
@@ -1264,6 +1270,7 @@ export const inspect = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'PDF inspector — page size, fonts and properties',
 		answer: 'Inspect PDF properties, page boxes, rotations, font resources and attachment counts without changing the file or opening attachments.',
 		steps: ['Choose one PDF.', 'Select a page to check its dimensions and rotation.', 'Review document properties, embedded fonts and any unavailable details.'],
 		limits: [reviewLimit, 'This is a read-only inventory, not a safety check or signature verification.']
@@ -1290,6 +1297,7 @@ export const duplex = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Merge front and back scans — interleave two PDFs',
 		answer: 'Reassemble a two-sided scan from separate front and back PDFs. Preview the order and reverse the backs if the scanner read them last page first.',
 		steps: ['Choose the fronts PDF and the backs PDF.', 'Check the alternating pages. If the stacks differ, decide what to do with unpaired pages.', 'Download a new PDF with the page order checked.'],
 		limits: [reviewLimit, 'Use unsigned scans. Document-level bookmarks, forms and attachments may not carry over.']

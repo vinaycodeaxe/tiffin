@@ -8,6 +8,8 @@ import { parse } from 'svelte/compiler';
 import ts from 'typescript-eslint';
 import { createServer } from 'vite';
 import { guideCopy } from '../src/lib/i18n/guide.ts';
+import { hasTranslation } from '../src/lib/i18n/tool-pages.ts';
+import { slugify } from '../src/lib/slug.ts';
 import { placeholderTools } from './budget-placeholders.mjs';
 
 const messages = new Set();
@@ -18,6 +20,9 @@ const output = '.svelte-kit/tiffin';
 const dynamic = new Set();
 const bindings = new Map();
 const guides = new Map();
+// Titles for search engines, and the names of their tools. Search engines read the English pages, so a language can leave
+// such a title out unless the page has an address in that language: the browser's tab then shows the tool's name.
+const optional = new Map();
 const direct = new WeakSet();
 let calls;
 const literals = new Set([
@@ -268,6 +273,8 @@ try {
 			add(param.placeholder);
 			param.options?.forEach((o) => add(o.label));
 		}
+		if (tool.seo.title && !hasTranslation(slugify(tool.title)))
+			optional.set(tool.seo.title, tool.title);
 		const guide = guideCopy(tool.seo);
 		guides.set(tool.id, guide);
 		for (const text of guide) if (isCopy(text.trim())) messages.add(text.trim());
@@ -359,6 +366,7 @@ if (['--check', '--build', '--dev'].includes(process.argv[2])) {
 	}
 	for (const file of expected) {
 		const pack = JSON.parse(readFileSync(`${dir}/${file}`, 'utf8'));
+		for (const [title, name] of optional) pack[title] ??= pack[name];
 		const extra = Object.keys(pack).filter((key) => !messages.has(key));
 		const invalid = keys.filter(
 			(key) =>

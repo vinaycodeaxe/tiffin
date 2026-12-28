@@ -14,6 +14,7 @@ import {
 	pngFile,
 	test
 } from './fixtures';
+import { tools } from '../../../packages/tools/src/index';
 import { CODE_CACHE } from '../src/lib/cache-names';
 import { languages, locales, type Locale } from '../src/lib/i18n/languages';
 import { starterGuide } from '../src/routes/recipes/[id]/guides.server';
@@ -21,8 +22,15 @@ import { basePath, buyMeACoffeeUrl, siteUrl } from '../site.config.js';
 
 const base = { tag: ['@base', '@smoke'] };
 const pack = /\/_app\/immutable\/assets\/(keys|[a-z]{2}(?:-[A-Z]{2})?)\.[^.]+\.json$/;
-const messages = (locale: Locale) =>
-	JSON.parse(readFileSync(`src/lib/i18n/locales/${locale}.json`, 'utf8')) as Record<string, string>;
+/** A language's texts. As in the build, a tool's name stands in for a title that only search engines need. */
+function messages(locale: Locale) {
+	const texts = JSON.parse(readFileSync(`src/lib/i18n/locales/${locale}.json`, 'utf8')) as Record<
+		string,
+		string
+	>;
+	for (const { title, seo } of tools) if (seo.title) texts[seo.title] ??= texts[title]!;
+	return texts;
+}
 const picker = (page: Page) => page.getByRole('banner').locator('button[aria-haspopup="dialog"]');
 
 async function choose(page: Page, locale: Locale) {
@@ -785,6 +793,16 @@ test.describe('display preferences', () => {
 			await expect(page.locator('h1')).toHaveText(starterGuide(next).title);
 		}
 	);
+
+	test('the tab names a tool in the chosen language, without words that are only for searching', async ({
+		page
+	}) => {
+		const de = messages('de');
+		await page.goto('tools/bill-splitter');
+		await expect(page).toHaveTitle(/^Split a restaurant bill/);
+		await choose(page, 'de');
+		await expect(page).toHaveTitle(`${de['Bill splitter']!} | Tiffin`);
+	});
 
 	test(
 		'recipe step search follows the active language, accepts English and keeps the draft in RTL',

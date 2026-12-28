@@ -910,6 +910,7 @@ export const screenshot = defineTool({
 	maxFiles: 1,
 	temporary: true,
 	seo: {
+		title: 'Screenshot beautifier — add a background and a frame',
 		answer: 'Paste or drop a screenshot, add a window frame and a custom background, then save a polished PNG without uploading your screen. Private review lets you cover details and annotate a still image without adding it to the shelf.',
 		steps: ['Paste a screenshot or choose an image.', 'Choose a frame, padding, corner radius, shadow and background.', 'Fit the canvas to the screenshot or choose a post size, then download the PNG.', 'For private review, add opaque covers by hand or approve individual suggestions, then inspect the reopened PNG before downloading.'],
 		limits: ['The whole image fits inside the frame. For batch effects use Pixelate or blur areas.', 'Large frames scale down to fit 4,096 pixels per side and 8 megapixels.', 'Private review accepts still PNG, JPEG and WebP. Optional English OCR needs the cached Text recognition pack and can miss details. Check the entire image.']
@@ -927,6 +928,7 @@ export const socialCard = defineTool({
 	accepts: raster,
 	maxFiles: 1,
 	seo: {
+		title: 'OG image and social media post maker — save a PNG',
 		answer: 'Create a social post or link preview as a PNG with your own headline, a gradient and an optional photo. Choose a 1200 × 630 card, square, portrait, story or banner.',
 		steps: ['Choose a size and replace the example text.', 'Pick a look, or paste a photo and adjust the overlay so the text is legible.', 'Check the preview and download the PNG. Nothing is posted for you.'],
 		limits: ['Photos are centre-cropped to fill the card. Text wraps and shrinks to fit.', 'Thumbnail sizes and caption placement are presets. Safe area guides are estimates, not part of the PNG.']
@@ -944,6 +946,7 @@ export const gradient = defineTool({
 	mode: 'gradient',
 	accepts: [],
 	seo: {
+		title: 'CSS gradient generator — linear, radial and mesh',
 		answer: 'Design linear, radial and mesh gradients with two or three colours, fine-tune the blend, and copy the CSS or download a PNG at your chosen size.',
 		steps: ['Choose a starting palette or enter your own HEX colours.', 'Set the angle or radial centre, or position two pools of colour in Mesh.', 'Copy the CSS background declaration or download the PNG.'],
 		faq: [{ q: 'Will the CSS match the PNG?', a: 'Use the same width and height for the closest match. CSS recalculates the gradient as the box changes shape.' }]
@@ -973,6 +976,7 @@ export const svgOptimiser = defineTool({
 	maxFiles: 1,
 	produces: ['image/svg+xml'],
 	seo: {
+		title: 'SVG optimizer — make an SVG file smaller',
 		answer: 'Simplify a supported static SVG without rounding coordinates. Download only when it is smaller and renders the same at the preview size.',
 		steps: ['Choose a file or paste standalone SVG text and compare.', 'Check the dimensions, byte counts and rendered previews.', 'Save the smaller SVG if available, or keep the original.'],
 		limits: ['UTF-8 up to 512 KB. Use a viewBox or explicit pixel dimensions up to 4,096 per side. Only simple static shapes, paths, groups and solid paints. Not a sanitiser or security tool.']
@@ -989,6 +993,7 @@ export const paletteBuilder = defineTool({
 	ui: 'palette-builder',
 	produces: ['text/css', 'application/json', 'application/octet-stream', 'text/plain'],
 	seo: {
+		title: 'Color palette generator — harmonies, shades and contrast',
 		answer: 'Build a colour system from one HEX seed. Compare a complementary or multi-hue palette, generate lighter and darker shades and check their text contrast.',
 		steps: ['Pick a colour, a harmony and shade count.', 'Choose a comparison colour or click a swatch to compare the others against it.', 'Copy or save CSS or JSON, or download ASE or GPL swatches.'],
 		limits: ['Hue rotates in HSL. Shade steps use OKLCH lightness, reducing chroma where needed to fit sRGB.']
@@ -1005,6 +1010,7 @@ export const pattern = defineTool({
 	ui: 'pattern',
 	produces: ['image/png', 'text/css'],
 	seo: {
+		title: 'Seamless pattern generator — dots, stripes and grain',
 		answer: 'Make a background that repeats across a page. Choose two colours and control tile size, dot diameter, band direction or grain strength.',
 		steps: ['Choose dots, stripes or grain.', 'Adjust the colours and size while checking the repeated preview.', 'Download one PNG tile, or copy CSS for stripes and dots.'],
 		limits: ['Grain is a seeded bitmap. Anti-aliasing of CSS edges varies by browser.']
@@ -1020,6 +1026,7 @@ export const placeholderImage = defineTool({
 	icon: 'file-image',
 	ui: 'placeholder-image',
 	seo: {
+		title: 'Placeholder image generator — PNG in any size',
 		answer: 'Create a size-labelled placeholder PNG for mockups at the exact pixel dimensions you enter, without a placeholder URL or font service.',
 		steps: ['Choose the width and height in pixels.', 'Add an optional caption and choose type and colours.', 'Check the size label and download the PNG.'],
 		limits: ['Up to 4,096 px per side within device pixel limits. Very small images may not fit a readable label.']
@@ -1054,6 +1061,7 @@ export const tileSplitter = defineTool({
 	ui: 'tile-splitter',
 	produces: ['application/zip'],
 	seo: {
+		title: 'Image splitter — cut a picture into a grid of tiles',
 		answer: 'Cut a still image into numbered tiles without stretching, empty padding or throwing away any edge pixels.',
 		steps: ['Open a JPEG, PNG or WebP.', 'Set columns and rows. Check each tile’s position and size.', 'Download the ZIP in row order, starting at the top left.'],
 		limits: ['Up to 256 tiles. The first columns and rows receive any remainder pixels.']
@@ -1071,6 +1079,7 @@ export const contactSheet = defineTool({
 	maxFiles: 100,
 	produces: ['application/pdf'],
 	seo: {
+		title: 'Contact sheet maker — print photo thumbnails as a PDF',
 		answer: 'Make a printable PDF of numbered thumbnails, with filenames if you want them. Extra photos flow onto new pages.',
 		steps: ['Choose up to 100 still images and arrange them.', 'Pick a paper size, orientation and grid. Turn off filenames for a numbered proof.', 'Preview each page and download the PDF.'],
 		limits: ['500 MB combined. Photos fit without cropping. Transparency prints white. Long labels are shortened.']
@@ -1086,6 +1095,7 @@ export const colourKey = defineTool({
 	icon: 'eraser',
 	ui: 'colour-key',
 	seo: {
+		title: 'Make a white or green background transparent — PNG',
 		answer: 'Remove a flat colour from a still image without downloading a model. Sample the background and check the transparency against light, dark or an alpha mask.',
 		steps: ['Choose a picture and sample a background pixel or enter a HEX colour.', 'Adjust tolerance and soften the edge until the subject looks right.', 'Download the transparent PNG.'],
 		limits: ['The key affects similar colours everywhere, including the subject. For complex scenes try Remove background.']
@@ -1126,6 +1136,7 @@ export const spriteAtlas = defineTool({
 	maxFiles: 64,
 	produces: ['application/zip'],
 	seo: {
+		title: 'Sprite sheet packer — PNG atlas with a JSON index',
 		answer: 'Pack your own artwork at original pixel dimensions and get a ZIP with atlas.png and an indexed list of rectangles in atlas.json.',
 		steps: ['Add still images in the order you want them indexed.', 'Set a width limit and gap. Review the packed sheet and JSON.', 'Download the ZIP. Each sprite has a zero-based index, filename, x, y, width and height.'],
 		limits: ['Up to 64 images and 500 MB combined. No rotation, trimming or resizing. The index includes filenames.']
@@ -1142,6 +1153,7 @@ export const textArt = defineTool({
 	ui: 'text-art',
 	produces: ['text/plain'],
 	seo: {
+		title: 'Image to ASCII art converter — copy or save as text',
 		answer: 'Represent brightness with characters, from dark to light. The result is plain text for a monospaced editor, not OCR.',
 		steps: ['Open a still image.', 'Choose the character width and palette. Adjust contrast or reverse the shades.', 'Copy the result or download the TXT file.'],
 		limits: ['Up to 240 columns and 400 lines. Appearance depends on font proportions and line spacing.']
@@ -1176,6 +1188,7 @@ export const comparison = defineTool({
 	minFiles: 2,
 	maxFiles: 2,
 	seo: {
+		title: 'Compare two images online — slider and changed pixels',
 		answer: 'Compare two images with a before and after slider. Count changed pixels, locate the first difference and save a black and white difference map.',
 		steps: ['Choose the before and after images separately, or drop the pair in order.', 'Move the slider with a pointer or arrow keys.', 'Read the full-resolution pixel count and download the difference map as a PNG.'],
 		limits: ['Images must have matching dimensions. This compares decoded pixels, not file bytes or metadata.']
@@ -1211,6 +1224,7 @@ export const viewer = defineTool({
 	maxFiles: 40,
 	produces: [],
 	seo: {
+		title: 'Image viewer online — browse and zoom without uploading',
 		answer: 'View a set of local JPEG, PNG or WebP pictures one at a time. Inspect the original pixels, zoom or fit the whole photo without uploading or editing it.',
 		steps: ['Select, paste or drop your still images together.', 'Use Previous and Next or the left and right arrow keys. Zoom in and scroll to inspect details.', 'Clear the set when done. No recently viewed list is kept.'],
 		limits: ['Up to 40 still images and 500 MB combined. Each file is checked when opened. Use GIF frame explorer for animations.']
@@ -1245,6 +1259,7 @@ export const vision = defineTool({
 	icon: 'eye',
 	ui: 'colour-vision',
 	seo: {
+		title: 'Color blindness simulator for images and palettes',
 		answer: 'Preview a picture or compare labelled palette swatches using protanopia, deuteranopia and tritanopia simulations. Look for places that need more than colour to convey meaning.',
 		steps: ['Choose a simulation.', 'Open a still image or enter HEX colours.', 'Compare with the original. Add labels, patterns or shapes where colours are hard to distinguish.'],
 		limits: ['The Machado, Oliveira & Fernandes model is an approximation, not a diagnosis or an accessibility guarantee.']
@@ -1407,6 +1422,7 @@ export const palette = defineTool({
 		{ id: 'keep', label: 'Also pass the image on', type: 'boolean', default: false, advanced: true, help: 'Useful in recipes, e.g. palette → favicons.' }
 	],
 	seo: {
+		title: 'Color palette from image — HEX codes from a photo',
 		answer: 'Find the main colours of any image and copy them as HEX, RGB or HSL — or download CSS variables, JSON, Adobe .ase and GIMP .gpl swatches. Nothing is uploaded.',
 		steps: ['Drop a photo, logo or screenshot.', 'Choose how many colours you want and copy any of them.', 'Press “{tool}” to download the palette files.'],
 		faq: [{ q: 'How are the colours chosen?', a: 'Pixels are grouped in the perceptual OKLab colour space: the most common colour comes first, then the most distinct colours that still cover a real part of the image, refined with k-means. They are sorted by how much of the image they cover.' }]
@@ -1449,6 +1465,7 @@ export const favicon = defineTool({
 		}
 	],
 	seo: {
+		title: 'Favicon generator — ICO, Apple touch and Android icons',
 		answer: 'Create every favicon a modern site needs — favicon.ico (16, 32, 48 px), apple-touch-icon, Android 192/512 and maskable icons — plus site.webmanifest and the HTML to paste, from one PNG, JPG or SVG.',
 		steps: ['Drop a square logo, or choose initials or emoji and check how your device renders the mark.', 'Set the name, colours and padding. Optionally add launcher PNGs.', 'Generate the icons, unzip into your site and paste the HTML snippet into <head>.'],
 		faq: [{ q: 'Which sizes are inside favicon.ico?', a: '16×16, 32×32 and 48×48 pixels — what browsers, Windows and bookmarks use. Larger sizes come as PNG files referenced by the manifest.' }]

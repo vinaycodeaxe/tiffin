@@ -24,6 +24,7 @@ export const shopping = defineTool({
 	icon: 'shopping-basket',
 	ui: 'shopping',
 	seo: {
+		title: 'Unit price calculator — compare pack sizes and deals',
 		answer: 'Compare the cost per kilogram, litre, metre or item after discounts, including ties between different pack sizes.',
 		steps: ['Enter the total quantity and price for each pack.', 'Apply the first discount, then the extra percentage off the lower price.', 'Check the amount to pay and the lowest unit price.'],
 		limits: ['Compare up to eight packs of the same kind. Weight and volume cannot be converted into each other.']
@@ -40,6 +41,7 @@ export const pricing = defineTool({
 	ui: 'pricing',
 	mode: 'pricing',
 	seo: {
+		title: 'Profit margin calculator — markup and selling price',
 		answer: 'See what a sale earns after cost, or find the minimum selling price or maximum unit cost for a target percentage.',
 		steps: ['Choose the figure to find.', 'Enter known amounts and, if needed, a target margin or markup.', 'Check the profit and both percentages after rounding.'],
 		limits: ['Profit margin uses the selling price. Markup uses cost. A percentage with a zero denominator is undefined.']
@@ -56,6 +58,7 @@ export const breakEven = defineTool({
 	ui: 'pricing',
 	mode: 'break-even',
 	seo: {
+		title: 'Break-even calculator — units, revenue and profit',
 		answer: 'Work out when sales will cover your costs, the corresponding revenue and the profit or loss at a planned volume.',
 		steps: ['Enter fixed costs for one period.', 'Enter the selling price and variable cost of one unit.', 'Compare the first profitable or cost-covering volume with planned sales.']
 	}
@@ -71,6 +74,7 @@ export const pay = defineTool({
 	ui: 'earnings',
 	mode: 'pay',
 	seo: {
+		title: 'Hourly to annual salary calculator — with commission',
 		answer: 'Convert salary or hourly wages into gross earnings and compare period averages with a flat or percentage commission.',
 		steps: ['Enter a base amount and pay period.', 'Set your paid hours and weeks, then choose how commission works.', 'Check annual earnings and the breakdown per paid period.'],
 		limits: ['Gross estimates only. No tax, benefit or payroll rules are assumed.']
@@ -87,6 +91,7 @@ export const freelance = defineTool({
 	ui: 'earnings',
 	mode: 'freelance',
 	seo: {
+		title: 'Freelance rate calculator — your hourly rate from costs',
 		answer: 'Plan an hourly fee that covers annual expenses, recurring costs and your target pre-tax income, excluding unpaid admin time.',
 		steps: ['Set your income target and costs.', 'Enter working weeks, hours and non-billable time.', 'Check the minimum hourly rate and required billing.']
 	}
@@ -102,6 +107,7 @@ export const campaign = defineTool({
 	ui: 'sales',
 	mode: 'campaign',
 	seo: {
+		title: 'CPM, CPC, CPA and ROAS calculator for ad campaigns',
 		answer: 'Calculate click, impression, conversion and customer acquisition costs alongside return on ad spend and total campaign cost.',
 		steps: ['Enter ad spend, other costs and attributable revenue.', 'Add counts from the same period. Leave unknown totals blank.', 'Review each ratio and any missing or zero divisors.'],
 		limits: ['Manual totals only. No account connection, tracking pixel or attribution model.']
@@ -119,6 +125,7 @@ export const revenue = defineTool({
 	mode: 'revenue',
 	produces: ['text/csv'],
 	seo: {
+		title: 'Sales forecast calculator — compare growth scenarios',
 		answer: 'Compare two to four sales scenarios over up to 60 months. Each uses its own starting units, monthly growth and price.',
 		steps: ['Choose a period and enter starting sales for each scenario.', 'Adjust prices and growth, including declines.', 'Compare gross sales and download the monthly breakdown as CSV.']
 	}
@@ -153,6 +160,7 @@ export const savings = defineTool({
 	mode: 'savings',
 	produces: ['text/csv'],
 	seo: {
+		title: 'Savings goal calculator — how much to save each month',
 		answer: 'Solve for regular savings or the first closing balance that reaches your target, with deposits before or after interest.',
 		steps: ['Set a goal and current balance.', 'Choose deposit timing, rate per period and either a deadline or deposit.', 'Check the result and save a CSV schedule.'],
 		limits: ['Assumes a constant rate for up to 60 years. Required deposits round up to the next available currency unit.']
@@ -212,6 +220,7 @@ export const purchasingPower = defineTool({
 	ui: 'finance',
 	mode: 'purchasing-power',
 	seo: {
+		title: 'Inflation calculator — use your own yearly rate',
 		answer: 'Estimate an equivalent cost on a later or earlier date and see the purchasing power of the original sum.',
 		steps: ['Enter the cost and its date.', 'Choose another date and enter an annual inflation rate.', 'Compare the change in cost and the value of unchanged cash.'],
 		limits: ['Uses your constant rate, not a historical price index or external data.']
@@ -234,6 +243,7 @@ export const packing = defineTool({
 	icon: 'package',
 	mode: 'packing',
 	seo: {
+		title: 'Packing list maker — print or save a packing slip PDF',
 		answer: 'Prepare a price-free checklist of what goes in each shipment, with the sender, destination, quantities and packing progress.',
 		steps: ['Enter a shipment reference, sender and recipient.', 'Add items with quantities and parcel numbers.', 'Check off items or print blank boxes. Save the PDF before leaving.']
 	}
@@ -264,6 +274,7 @@ export const purchase = defineTool({
 	icon: 'shopping-cart',
 	mode: 'purchase',
 	seo: {
+		title: 'Purchase order maker — fill in and save a PDF',
 		answer: 'Make a purchase request with its own order number, buyer and supplier details, itemised prices and delivery requirements.',
 		steps: ['Enter the order number, parties and requested delivery.', 'Add quantities and unit prices, then freight, tax and terms.', 'Review the total and print or download a PDF. You send it to the supplier yourself.'],
 		limits: ['This does not place an order, send a message or save a draft.']

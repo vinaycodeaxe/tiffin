@@ -29,6 +29,7 @@ import {
 	type SearchRecipe,
 	type TaskQuery
 } from './search';
+import { slugify } from './slug';
 import type { SavedRecipe } from './stores/recipes.svelte';
 
 /*
@@ -38,18 +39,10 @@ import type { SavedRecipe } from './stores/recipes.svelte';
  */
 
 export const registry = new ToolRegistry(tools);
-export { CATEGORIES, starterRecipes };
+export { CATEGORIES, slugify, starterRecipes };
 
 /** Real tools, not catalogue shortcuts (aliases) that open another tool. */
 export const TOOL_COUNT = tools.filter((t) => !t.alias).length;
-
-export function slugify(s: string): string {
-	return s
-		.toLowerCase()
-		.replace(/&/g, ' ')
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '');
-}
 
 /** SEO-friendly URL slug from the tool title: "Merge PDF" → "merge-pdf". */
 export function toolSlug(tool: ToolMeta): string {

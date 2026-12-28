@@ -206,6 +206,7 @@ function conversion(c: Conversion) {
 export const docToDocx = conversion({
 	id: 'office.doc-to-docx',
 	title: 'DOC to DOCX',
+	pageTitle: 'DOC to DOCX converter — opens RTF files too',
 	summary: 'Update old Word .doc files to the modern .docx format.',
 	keywords: ['doc to docx', 'convert doc', 'word 97', 'old word file', 'upgrade word', 'rtf to docx'],
 	accepts: [T.doc, T.dot, T.rtf, T.docm, T.dotx, T.dotm],
@@ -219,6 +220,7 @@ export const docToDocx = conversion({
 export const xlsToXlsx = conversion({
 	id: 'office.xls-to-xlsx',
 	title: 'XLS to XLSX',
+	pageTitle: 'XLS to XLSX converter — update old Excel files',
 	summary: 'Update old Excel .xls workbooks to the modern .xlsx format.',
 	keywords: ['xls to xlsx', 'convert xls', 'excel 97', 'old excel file', 'upgrade excel', 'xlsb to xlsx'],
 	accepts: [T.xls, T.xlt, T.xlsb, T.xlsm, T.xltx],
@@ -232,6 +234,7 @@ export const xlsToXlsx = conversion({
 export const pptToPptx = conversion({
 	id: 'office.ppt-to-pptx',
 	title: 'PPT to PPTX',
+	pageTitle: 'PPT to PPTX converter — PPS slide shows too',
 	summary: 'Update old PowerPoint .ppt and .pps files to the modern .pptx format.',
 	keywords: ['ppt to pptx', 'convert ppt', 'pps to pptx', 'powerpoint 97', 'old powerpoint file', 'upgrade powerpoint'],
 	accepts: [T.ppt, T.pps, T.pot, T.pptm, T.ppsx, T.potx],
@@ -245,6 +248,7 @@ export const pptToPptx = conversion({
 export const wordToOdt = conversion({
 	id: 'office.word-to-odt',
 	title: 'Word to ODT',
+	pageTitle: 'DOCX to ODT converter — Word to OpenDocument',
 	summary: 'Convert Word .docx and .doc files to OpenDocument (.odt) for LibreOffice.',
 	keywords: ['docx to odt', 'doc to odt', 'opendocument text', 'libreoffice writer', 'convert word'],
 	accepts: [T.docx, T.doc, T.docm, T.dotx, T.rtf],
@@ -258,6 +262,7 @@ export const wordToOdt = conversion({
 export const odtToWord = conversion({
 	id: 'office.odt-to-word',
 	title: 'ODT to Word',
+	pageTitle: 'ODT to DOCX converter — OpenDocument to Word',
 	summary: 'Convert OpenDocument (.odt) text files to Word .docx.',
 	keywords: ['odt to docx', 'odt to word', 'opendocument to word', 'libreoffice to word', 'ott to docx'],
 	accepts: [T.odt, T.ott],
@@ -271,6 +276,7 @@ export const odtToWord = conversion({
 export const excelToOds = conversion({
 	id: 'office.excel-to-ods',
 	title: 'Excel to ODS',
+	pageTitle: 'Excel to ODS converter — XLSX and XLS files',
 	summary: 'Convert Excel .xlsx and .xls workbooks to OpenDocument (.ods).',
 	keywords: ['xlsx to ods', 'xls to ods', 'opendocument spreadsheet', 'libreoffice calc', 'convert excel'],
 	accepts: [T.xlsx, T.xls, T.xlsm, T.xltx],
@@ -284,6 +290,7 @@ export const excelToOds = conversion({
 export const odsToExcel = conversion({
 	id: 'office.ods-to-excel',
 	title: 'ODS to Excel',
+	pageTitle: 'ODS to XLSX converter — OpenDocument to Excel',
 	summary: 'Convert OpenDocument (.ods) spreadsheets to Excel .xlsx.',
 	keywords: ['ods to xlsx', 'ods to excel', 'opendocument to excel', 'libreoffice to excel', 'calc to excel'],
 	accepts: [T.ods, T.ots],
@@ -297,6 +304,7 @@ export const odsToExcel = conversion({
 export const odpToPowerpoint = conversion({
 	id: 'office.odp-to-powerpoint',
 	title: 'ODP to PowerPoint',
+	pageTitle: 'ODP to PPTX converter — OpenDocument to PowerPoint',
 	summary: 'Convert OpenDocument (.odp) presentations to PowerPoint .pptx.',
 	keywords: ['odp to pptx', 'odp to powerpoint', 'impress to powerpoint', 'opendocument presentation'],
 	accepts: [T.odp, T.otp],

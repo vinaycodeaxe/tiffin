@@ -19,6 +19,7 @@ export const regex = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Regex tester online — highlight, replace and groups',
 		answer: 'Test JavaScript regular expressions with live highlighting, named groups and replacement preview. Patterns run in a sandboxed worker with a time limit.',
 		steps: ['Type a pattern and flags, or choose literal text.', 'Paste test text.', 'Review highlights, replacement or split output. Open Groups to save the matches as JSON.']
 	}
@@ -75,6 +76,7 @@ export const jwt = defineTool({
 	produces: [],
 	params: [],
 	seo: {
+		title: 'JWT decoder — read and verify a token, no upload',
 		answer: 'Paste a JWT to read its header and payload, see issued and expiry times in your timezone, and verify HMAC signatures with your secret — the token never leaves this device.',
 		steps: ['Paste the token (a “Bearer …” header works too).', 'Read the decoded header, payload and expiry.', 'Optionally paste the shared secret to verify the signature.'],
 		faq: [{ q: 'Is it safe to paste production tokens here?', a: 'Decoding happens entirely in your browser and nothing is sent anywhere. Still, treat live tokens like passwords.' }]
@@ -94,6 +96,7 @@ export const uuid = defineTool({
 	produces: [],
 	params: [],
 	seo: {
+		title: 'UUID generator — v4 and v7, up to 1,000 at once',
 		answer: 'Generate UUIDs (v4 random or v7 time-ordered) with your device’s secure random generator — in bulk, upper or lower case, with or without hyphens.',
 		steps: ['Pick v7 (sortable), v4 (random) or sample IDs for mock data.', 'Choose how many and the format.', 'Copy them all at once.']
 	}
@@ -129,6 +132,7 @@ export const urlCodec = defineTool({
 	produces: [],
 	params: [],
 	seo: {
+		title: 'URL encoder and decoder — or split a URL into parts',
 		answer: 'Percent-encode or decode URL components or whole URLs, and see the protocol, host, path and every query parameter at a glance.',
 		steps: ['Choose Encode or Decode.', 'Paste the text or link.', 'Copy the result or read the URL parts.']
 	}
@@ -146,6 +150,7 @@ export const hash = defineTool({
 	produces: [],
 	params: [],
 	seo: {
+		title: 'MD5 and SHA-256 hash generator — SHA-1 and SHA-512 too',
 		answer: 'Type or paste text to get its MD5, SHA-1, SHA-256 and SHA-512 hashes instantly. For files of any size, use File checksum.',
 		steps: ['Paste the text.', 'Read all four hashes as you type.', 'Copy the one you need.'],
 		limits: ['MD5 and SHA-1 are fine for checksums but not for passwords or security.']
@@ -164,6 +169,7 @@ export const htmlEntities = defineTool({
 	produces: [],
 	params: [],
 	seo: {
+		title: 'HTML entity encoder and decoder — escape HTML online',
 		answer: 'Escape text so it shows literally inside HTML, or decode named and numeric entities like &amp; and &#x1F371; back to characters.',
 		steps: ['Choose Encode or Decode.', 'Paste your text or HTML.', 'Copy the result.']
 	}
@@ -187,6 +193,7 @@ export const codec = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Encoder and decoder — Base64, URL, JWT, HTML and hashes',
 		answer: 'Everyday developer conversions in one place — decode JWTs, Base64, URLs and timestamps, hash text and generate UUIDs, all offline.',
 		steps: ['Pick a tab. Text codes includes UTF-8 hex, binary, octal, ASCII, Base32, Morse and ROT13.', 'Paste your input.', 'Copy the result.']
 	}
@@ -206,6 +213,7 @@ export const componentDesigner = defineTool({
 	icon: 'component',
 	ui: 'component',
 	seo: {
+		title: 'CSS button generator — shadows, corners and hover states',
 		answer: 'Design a button or card surface in the browser. Set separate colours and shadow layers for normal, hover, focused, pressed and disabled states, then copy the CSS.',
 		steps: ['Pick a component and a state to preview.', 'Edit the colours, corners, padding and shadow layers. Check the text contrast.', 'Copy or download the stylesheet and apply the class to your own markup.'],
 		limits: ['The preview simulates one state at a time. The generated styles do not implement actions or keyboard behaviour.']
@@ -221,6 +229,7 @@ export const fluidScale = defineTool({
 	icon: 'scaling',
 	ui: 'fluid-scale',
 	seo: {
+		title: 'CSS clamp calculator — fluid type and spacing scale',
 		answer: 'Calculate CSS clamp values for type and spacing, preview the sizes between viewport bounds and generate a matching column grid.',
 		steps: ['Set minimum and maximum viewport, body and spacing sizes.', 'Choose a heading ratio and column count. Move the preview width to check the scale.', 'Export the CSS variables, type styles and grid.'],
 		limits: ['Uses a 16 px reference and rem bounds to respect text preferences. Test actual pages with zoom and large text.']
@@ -240,6 +249,7 @@ export const fontSpecimen = defineTool({
 	maxFiles: 2,
 	produces: ['image/png'],
 	seo: {
+		title: 'Font preview — compare TTF, OTF and WOFF font files',
 		answer: 'Test local TTF, OTF, WOFF or WOFF2 files in your browser without installing them or sending their names to a font service.',
 		steps: ['Choose one or two fonts, together or in order.', 'Type your own sample or try a script and adjust size and direction.', 'Export a PNG labelled A and B. Clear the fonts when finished.'],
 		limits: ['Up to 8 MB per file. The browser may substitute system glyphs for missing characters. Font files and their names are not saved.']
@@ -312,6 +322,7 @@ export const cron = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Cron expression explainer — plain English and next runs',
 		answer: 'Paste a cron expression to read it in plain English and list its next run times in any time zone. Supports 5-field crontab, 6-field schedules with seconds, @daily-style shortcuts and Quartz extras like L, W and #.',
 		steps: ['Type a cron expression or pick a preset.', 'Read the plain-English meaning and fix any highlighted field.', 'Check the next runs in the time zone your server uses.'],
 		limits: ['When both day-of-month and day-of-week are set, classic cron runs on either — the explanation says so.'],
@@ -336,6 +347,7 @@ export const base = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Binary to decimal converter — also hex and octal',
 		answer: 'Convert whole numbers of any size between binary, octal, decimal, hexadecimal and any base from 2 to 36, see signed and unsigned two’s complement for 8 to 128 bits, and flip individual bits.',
 		steps: ['Type a number (0x, 0o and 0b prefixes are understood).', 'Read it in every base at once.', 'Pick a bit width to see two’s complement and toggle bits.']
 	}
@@ -359,6 +371,7 @@ export const jsonTypes = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'JSON to TypeScript, Go, Python, C# and more',
 		answer: 'Paste JSON (or JSON Lines) and get ready-to-use types: TypeScript interfaces, Zod schemas, JSON Schema, Go structs, Pydantic models, Rust serde structs, Kotlin, Swift Codable and C# classes.',
 		steps: ['Paste a JSON sample — several samples or JSON Lines give better optional fields.', 'Choose a language and a name for the root type.', 'Copy or download the code.'],
 		faq: [{ q: 'How are optional fields detected?', a: 'Arrays of objects are merged: a key missing from some items becomes optional, and null values make a field nullable.' }]
@@ -385,6 +398,7 @@ export const codeSnapshot = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Code to image — turn source code into a PNG',
 		answer: 'Create a readable PNG of source code without running it. Text stays on this device, including any links, and a local monospace font keeps indentation visible.',
 		steps: ['Paste a snippet or open one UTF-8 text file.', 'Choose a light or dark background, wrapping and line numbers.', 'Review the full snippet, then download its PNG.'],
 		limits: ['Tabs display as four spaces. For longer listings, make several snapshots.']
@@ -439,6 +453,7 @@ export const semver = defineTool({
 	produces: [],
 	params: [],
 	seo: {
+		title: 'Semver calculator — compare versions and npm ranges',
 		answer: 'Compare two SemVer versions by precedence, check whether a candidate fits a dependency range and see the next versions without contacting a registry.',
 		steps: ['Enter a candidate and a version to compare.', 'Enter a dependency range.', 'Review the parsed parts, comparison and increments.'],
 		limits: ['These are version rules, not a guarantee that software will work together. Package names, tags and registry lookups are not supported.']
@@ -478,6 +493,7 @@ export const query = defineTool({
 	produces: [],
 	params: [],
 	seo: {
+		title: 'Query string builder — add encoded parameters to a URL',
 		answer: 'Prepare a query string or an HTTP or HTTPS link as plain text. Existing parameters and the fragment stay in place. Nothing opens or checks the destination.',
 		steps: ['Optionally enter a base link.', 'Add and reorder name and value pairs, or choose campaign field names.', 'Review the plain query and copy the encoded text.']
 	}
@@ -495,6 +511,7 @@ export const change = defineTool({
 	produces: [],
 	params: [],
 	seo: {
+		title: 'Conventional Commits generator — message and branch name',
 		answer: 'Format a change description as a commit subject and a branch label using just your words. No repository, account or AI service is needed.',
 		steps: ['Choose a type and optional scope.', 'Describe the change and mark breaking changes.', 'Review the two suggestions and copy either one.']
 	}
@@ -532,6 +549,7 @@ export const browser = defineTool({
 	produces: [],
 	params: [],
 	seo: {
+		title: 'Browser feature test — see what your browser supports',
 		answer: 'See local browser feature support and what each feature is for. This preview does not identify your device, request permissions or contact other sites.',
 		steps: ['Read the status beside each feature.', 'Check its description and the limits of feature detection.']
 	}
@@ -549,6 +567,7 @@ export const shortcut = defineTool({
 	produces: [],
 	params: [],
 	seo: {
+		title: 'Keyboard shortcut viewer — see the keys you press',
 		answer: 'See the current key combination only while the shortcut button has focus. Nothing is recorded or saved. Keyboard navigation stays available.',
 		steps: ['Focus the preview button.', 'Hold a combination on a physical keyboard.', 'Release a key or move focus to clear it.']
 	}

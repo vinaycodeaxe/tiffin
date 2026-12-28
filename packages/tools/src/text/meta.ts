@@ -27,6 +27,7 @@ export const unicode = defineTool({
 	icon: 'scan-text',
 	ui: 'unicode-inspector',
 	seo: {
+		title: 'Unicode inspector — see the code points in any text',
 		answer: 'Inspect text locally, one grapheme at a time. See each code point in hexadecimal, decimal and JavaScript escape notation, with its character class and script.',
 		steps: ['Paste a short sample, open a UTF-8 file or try the practice puzzle.', 'Compare the outlined groups. Markers identify spaces, controls and combining marks.', 'Read the individual values under each group. Offsets start at zero in UTF-16 units.'],
 		limits: ['8 KB of UTF-8 text. Boundaries depend on your browser’s Unicode version. Less common scripts may show as Other.']
@@ -42,6 +43,7 @@ export const repetition = defineTool({
 	icon: 'repeat',
 	ui: 'repetition-finder',
 	seo: {
+		title: 'Repeated words finder — spot overused words and phrases',
 		answer: 'Review recurring words and groups of two to six words in your own draft. Set a minimum character count, compare with or without case, and read original excerpts.',
 		steps: ['Paste your writing or open a UTF-8 text file.', 'Choose the number of words and minimum length, then find repetitions.', 'Review the counts and the first three examples of each match.'],
 		limits: ['Up to 64 KB. Phrases may overlap but do not cross punctuation or line breaks. Word boundaries follow your browser.']
@@ -144,6 +146,7 @@ export const caption = defineTool({
 	ui: 'caption-formatter',
 	produces: ['text/plain'],
 	seo: {
+		title: 'Instagram caption formatter — line breaks and hashtags',
 		answer: 'Prepare a caption locally. Adjust line spacing, capitalise hashtag words and keep only the first of each tag. No social account is connected and nothing is posted.',
 		steps: ['Enter a caption or open a text file.', 'Choose line spacing and the hashtag options.', 'Check the preview before copying or saving it.'],
 		limits: ['Up to 64 KB. Tags start at the beginning of a line or after whitespace. Use underscores or existing capitals to mark word breaks.']
@@ -162,6 +165,7 @@ export const placeholder = defineTool({
 	maxFiles: 0,
 	produces: ['text/plain'],
 	seo: {
+		title: 'Dummy text generator — sample English paragraphs',
 		answer: 'Generate fictional English copy for a design without sending a prompt anywhere. Short scenes by the river fill the exact word and paragraph counts you choose.',
 		steps: ['Set the total number of words and paragraphs.', 'Generate the text and check the spacing.', 'Copy the text or download a plain-text file.'],
 		limits: ['1–3,000 words in 1–50 paragraphs, at least one word each. Longer examples reuse sentences.']
@@ -178,6 +182,7 @@ export const list = defineTool({
 	ui: 'text-list',
 	produces: ['text/plain'],
 	seo: {
+		title: 'Extract email addresses, links and dates from text',
 		answer: 'Make a deduplicated list from notes you provide. Review the matching items in their original order before saving. No pages are visited and no addresses are contacted.',
 		steps: ['Paste your own non-sensitive notes or open a UTF-8 file.', 'Select the categories to include and inspect the unique items.', 'Copy the reviewed list or download one item per line.'],
 		limits: ['Up to 64 KB. Looks for whitespace-separated items up to 2,048 characters, not arbitrary patterns. HTTP and HTTPS links with logins, queries or fragments are skipped. This is not a redaction tool.']
@@ -373,6 +378,7 @@ export const clean = defineTool({
 		{ id: 'separator', label: 'Separator', type: 'text', default: ', ', advanced: true, showIf: { param: 'lines', equals: ['join', 'split'] }, help: 'Joins lines with it, or splits text at it.' }
 	],
 	seo: {
+		title: 'Remove duplicate lines and sort text alphabetically',
 		answer: 'Tidy any list: remove duplicate and empty lines, trim spaces, sort A→Z or naturally, find & replace (with regular expressions), add prefixes or numbers, and join or split lines — all on your device.',
 		steps: ['Paste a list or drop .txt, .md or .csv files.', 'Pick a sort order. More options can remove tags and old line numbers, straighten quotes or renumber the result.', 'Copy the result or press “{tool}” to save it.'],
 		faq: [{ q: 'Can I remove duplicates without changing the order?', a: 'Yes. With “Keep order”, the first copy of every line stays where it was.' }]
@@ -399,6 +405,7 @@ export const thread = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Thread maker — split a long post into numbered parts',
 		answer: 'Prepare a numbered thread with your own character limit. Keep emoji and links together, edit posts in order and copy them without connecting a social account.',
 		steps: ['Paste the full text or choose a plain text or Markdown file.', 'Set the character limit, including numbering, and split the thread.', 'Review and edit the posts, then copy individually or together.'],
 		limits: ['Up to 300 posts per thread. Counting is by Unicode grapheme, not a particular platform’s rules. Links count at full length.']

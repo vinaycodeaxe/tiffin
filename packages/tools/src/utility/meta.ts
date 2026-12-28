@@ -280,6 +280,7 @@ export const expenseReport = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Expense report maker — totals by category, PDF or CSV',
 		answer: 'Prepare an expense report with itemised amounts and totals by date, category and currency. Download a spreadsheet-friendly CSV or a printable PDF. No drafts are saved.',
 		steps: ['Enter each date, category, currency and amount.', 'Review the daily and category totals for each currency.', 'Download the report before leaving the page.'],
 		limits: ['Up to 100 positive expenses. Currencies are never converted or added together.']

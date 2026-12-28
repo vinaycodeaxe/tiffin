@@ -49,6 +49,7 @@ export const summarize = defineTool({
 	needs: ['chrome-ai'],
 	params: [],
 	seo: {
+		title: 'Summarize text or a PDF with Chrome’s built-in AI',
 		answer: 'Summarize articles, notes, transcripts and PDFs into key points, a TL;DR, a teaser or a headline with the Gemini Nano model built into Google Chrome — processed entirely on your device.',
 		steps: ['Open this page in Chrome (version 138 or newer) on a computer.', 'Paste text or drop a text, subtitle or PDF file.', 'Choose the kind and length of summary and press Summarize.'],
 		limits: ['Needs Google Chrome on Windows, macOS, Linux or ChromeOS with a capable GPU or at least 16 GB of memory; Chrome downloads the model once and needs about 22 GB of free disk space to install it.', 'Very long texts are summarized in parts first.'],

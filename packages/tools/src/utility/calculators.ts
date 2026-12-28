@@ -164,6 +164,7 @@ export const statistics = defineTool({
 	maxFiles: 1,
 	temporary: true,
 	seo: {
+		title: 'Mean, median and standard deviation calculator',
 		answer: 'Calculate descriptive statistics for a list of numbers or a CSV or TSV column. Compare sample and population variance, check exclusions and add weights.',
 		steps: ['Enter a number list or open a table with headings.', 'Choose a column and optional weights.', 'Review excluded entries, percentiles and both measures of spread.'],
 		limits: ['Weights describe relative importance, not repeat counts. Sample variance needs at least two included values.']
@@ -183,6 +184,7 @@ export const billSplitter = defineTool({
 	maxFiles: 0,
 	temporary: true,
 	seo: {
+		title: 'Split a restaurant bill with tax and tip — bill splitter',
 		answer: 'Split a bill between 2 and 30 people. Each share includes tax and tip, and the rounded amounts add up to the original total in your currency.',
 		steps: ['Choose a currency and enter the subtotal, tax and tip amounts.', 'Choose the number of people and equal or custom shares.', 'Check the breakdown and total for each person.']
 	}
@@ -330,6 +332,7 @@ export const fractions = defineTool({
 	icon: 'divide',
 	ui: 'calc-fractions',
 	seo: {
+		title: 'Fraction calculator — simplify, add and solve ratios',
 		answer: 'Reduce and combine fractions without decimal rounding, or find the missing value in an equal pair of ratios.',
 		steps: ['Select an operation.', 'Enter signed fractions, whole numbers or decimals.', 'For a proportion, leave one term blank.'],
 		limits: ['Denominators must be non-zero. A proportion with zeros may have no unique answer.']
@@ -346,6 +349,7 @@ export const integers = defineTool({
 	icon: 'hash',
 	ui: 'calc-integers',
 	seo: {
+		title: 'Prime factorization, GCD and LCM calculator',
 		answer: 'Factor whole numbers up to one trillion in magnitude and find the greatest common divisor and least common multiple of a pair.',
 		steps: ['Enter a signed integer.', 'Add a second number to compare.', 'Check the prime factors and common values.']
 	}
@@ -361,6 +365,7 @@ export const quadratic = defineTool({
 	icon: 'square-function',
 	ui: 'calc-quadratic',
 	seo: {
+		title: 'Quadratic equation solver — real and complex roots',
 		answer: 'Solve ax² + bx + c = 0 and see whether there are two real roots, one repeated root or a complex conjugate pair.',
 		steps: ['Move all terms to the left.', 'Enter the coefficients including any zeros.', 'Read the equation type and its solutions.']
 	}
@@ -394,6 +399,7 @@ export const electricity = defineTool({
 	ui: 'calc-usage',
 	mode: 'electricity',
 	seo: {
+		title: 'Electricity cost calculator — appliance watts to kWh',
 		answer: 'Estimate the electricity used by each appliance from its wattage and daily hours. Apply your own flat price per kWh and a single fixed charge.',
 		steps: ['Enter the days, tariff and any fixed fee for the period.', 'Add each appliance and its daily run time.', 'Compare energy, usage charges and the total.'],
 		limits: ['This estimate assumes constant power and one tariff, without tiers or separate taxes.']
@@ -411,6 +417,7 @@ export const fuel = defineTool({
 	ui: 'calc-usage',
 	mode: 'fuel',
 	seo: {
+		title: 'Fuel cost calculator for a trip — km per litre',
 		answer: 'Budget for each segment of a trip using the distance, your expected kilometres per litre and the local price per litre.',
 		steps: ['Enter the first segment’s distance, efficiency and fuel price.', 'Add further segments where the price or mileage changes.', 'Review the total fuel and cost in one currency.'],
 		limits: ['Prices and efficiency come from you. No location, route lookup or currency conversion is used.']
@@ -427,6 +434,7 @@ export const pace = defineTool({
 	icon: 'footprints',
 	ui: 'calc-pace',
 	seo: {
+		title: 'Running pace calculator with split times',
 		answer: 'Use your own distance and elapsed time to work out average pace per kilometre or mile and cumulative times at each split.',
 		steps: ['Choose kilometres or miles.', 'Enter the full distance, elapsed time and split distance.', 'Read individual and cumulative times, including any shorter last split.'],
 		limits: ['Assumes an even pace, not a prediction. Up to 500 splits.']

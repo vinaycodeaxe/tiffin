@@ -40,6 +40,7 @@ export const encrypt = defineTool({
 	offlineReady: true,
 	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true, help: 'Share it separately from the file. Use 4+ random words.' }],
 	seo: {
+		title: 'Encrypt a file with a password — free, no upload',
 		answer: 'Encrypt any file with a passphrase using the open age format — decrypt it here or with the age command-line tool.',
 		steps: ['Drop files.', 'Enter a strong passphrase.', 'Press “{tool}” to get .age files.'],
 		limits: ['Each file becomes a separate passphrase-protected .age file, not an encrypted note link, ZIP or PDF password. The output name includes the original file name.', 'Encryption does not sign a file or verify its author. Keep the passphrase separately; it cannot be recovered here.'],
@@ -64,6 +65,7 @@ export const decrypt = defineTool({
 	offlineReady: true,
 	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true }],
 	seo: {
+		title: 'Open .age files — decrypt them with a passphrase',
 		answer: 'Decrypt passphrase-protected .age files on your device.',
 		steps: ['Drop .age files.', 'Enter the passphrase.', 'Press “{tool}”.'],
 		limits: ['Passphrase-based age files only, not recipient-key files, encrypted note links, ZIPs or PDFs. No passphrase recovery.', 'Successful decryption does not establish who sent the file or whether its contents are safe.']
@@ -104,6 +106,7 @@ export const scrub = defineTool({
 	memoryFactor: 4,
 	params: [{ id: 'keepColor', label: 'Keep photo colour profiles', type: 'boolean', default: true, advanced: true }],
 	seo: {
+		title: 'Remove metadata from PDF, Word, Excel and photos',
 		answer: 'See what your files reveal — author and company names, who edited and commented, editing time, revision IDs, thumbnails, PDF producer and XMP data, photo GPS — then save clean copies. Nothing is uploaded.',
 		steps: ['Drop PDFs, Word, Excel or PowerPoint files, or photos.', 'Review what was found in each file.', 'Press “{tool}” to save clean copies with the same names.'],
 		limits: ['Visible content is never changed: names typed into the document text, headers or slides stay. Password-protected PDFs need unlocking first.', 'Comments and tracked changes stay, but their author names become “Author”.', 'Some things are listed but stay in the file, such as speaker notes, hidden sheets and links to other files. Remove them in the app that made the file. Names in drawings, and what add-ins store in a file, can’t be found.', 'Cleaning a file breaks its digital signature. Keep the signed original.'],
@@ -143,6 +146,7 @@ export const checksum = defineTool({
 		{ id: 'keep', label: 'Keep the original file', type: 'boolean', default: true }
 	],
 	seo: {
+		title: 'File checksum calculator — SHA-256, MD5 and BLAKE3',
 		answer: 'Compute file hashes of any size by streaming them on your device, and check them against a published checksum.',
 		steps: ['Drop files (multi-GB is fine).', 'Pick an algorithm and paste the expected hash if you have it.', 'Press “{tool}”.'],
 		limits: ['Prefer SHA-256, SHA-512 or BLAKE3. MD5 and SHA-1 are for comparison with legacy checksums only.']
@@ -194,6 +198,7 @@ export const note = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Encrypted note — send a password or secret as a link',
 		answer: 'Turn a password, address or private message into an encrypted link. The note is locked with AES-256 inside the link itself — no server ever stores it — and can also require a passphrase.',
 		steps: ['Write the note.', 'Optionally add a passphrase to share separately.', 'Copy the link and send it; the recipient opens it here and it decrypts on their device.'],
 		limits: ['Only Tiffin note links, not .age files or password-protected documents. A note is not signed and does not verify the sender.', 'Anyone who has the full link (and the passphrase, if you set one) can read the note.', 'Links can’t expire or self-destruct, because nothing is stored on a server.'],
@@ -223,6 +228,7 @@ export const inspect = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'File type checker — identify a file by its header',
 		answer: 'Compare three clues about a file’s format on your device, without opening it in another app or relying on its name alone.',
 		steps: ['Choose a file or paste one.', 'Compare the extension and the type supplied by your browser with the first bytes.', 'Check any mismatch before using the file.'],
 		limits: ['A header is not proof of file contents or safety. This is not a malware scan.', 'Some containers hold several formats. Text and incomplete headers can be inconclusive.']
@@ -248,6 +254,7 @@ export const redactText = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Redact text online — hide emails and phone numbers',
 		answer: 'Make a plain-text copy with selected passages replaced. Review automatic suggestions, dismiss false matches and add your own selections.',
 		steps: ['Paste your text or choose a UTF-8 text file.', 'Find suggestions, then select any other text and mark it.', 'Prepare the copy, check the text and remaining suggestions, then download it.'],
 		limits: ['Suggestions can be wrong and miss names or other private details. Review the whole copy.', 'Use plain text, not formatted documents. The copy uses UTF-8 and line feeds.']
@@ -351,6 +358,7 @@ export const cleanLink = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Remove tracking from a link — UTM, fbclid and gclid',
 		answer: 'Remove selected tracking parameters from an HTTP or HTTPS link while keeping the other query fields and fragment exactly as entered.',
 		steps: ['Paste one complete link.', 'Select individual tracking fields to remove.', 'Review and copy the result. Tiffin does not open it.'],
 		limits: ['Suspected signed or ambiguous links are left alone. Signatures and trackers cannot always be recognised.', 'A changed link may behave differently. Avoid changing links used for access or payments.']
@@ -376,6 +384,7 @@ export const spreadsheet = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Find hidden sheets, rows and comments in Excel',
 		answer: 'Review what may be out of sight in an Excel workbook. The tool reads stored visibility and comment records without evaluating formulas or editing the file.',
 		steps: ['Choose an unencrypted .xlsx file.', 'Review the counts across all worksheets.', 'Open the original in a spreadsheet editor to decide what to remove before sharing.'],
 		limits: ['Counts are not a clearance to share. Formatting, drawings, external data and pivot caches are outside this check.', 'Only standard XLSX files with up to 200 worksheets are supported. Large or inaccessible parts stop the review.']
@@ -401,6 +410,7 @@ export const mask = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Data masking tool — hide columns in CSV or JSON',
 		answer: 'Mask columns or nested values without uploading a dataset. Equal values get the same label within one copy, with new labels on the next export.',
 		steps: ['Paste data or choose a UTF-8 CSV or JSON file.', 'Review fields and choose which to drop or replace.', 'Prepare, inspect and download the rechecked copy.'],
 		limits: ['Masking does not guarantee anonymity. Unchanged values and patterns can still identify people.', 'CSV needs a header and comma separators. JSON paths apply across array items. Array elements are never removed.']
@@ -427,6 +437,7 @@ export const backup = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Verify a backup — find missing and changed files',
 		answer: 'Record a local file set with streaming SHA-256 checksums, then check a second selection against the manifest. Only files you select are read.',
 		steps: ['Choose the original files or one folder and create a manifest.', 'Download that manifest and keep it separately.', 'To compare, choose the backup files and the trusted manifest, then verify the results.'],
 		limits: ['The manifest includes relative names, sizes and checksums. It is not signed and cannot establish who created the files.', 'Only files supplied by your browser are included, not empty folders, permissions or unavailable files. Names must be unambiguous.']
