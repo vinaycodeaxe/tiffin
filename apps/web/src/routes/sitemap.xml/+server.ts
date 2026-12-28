@@ -1,5 +1,6 @@
 import type { ToolDefinition, ToolMeta } from '@tiffin/core';
 import { CATEGORIES, starterRecipes, tools } from '@tiffin/tools';
+import { exactSizes } from '#lib/exact-sizes.server.js';
 import { guideCopy } from '#lib/i18n/guide.js';
 import es from '#lib/i18n/locales/es.json';
 import hi from '#lib/i18n/locales/hi.json';
@@ -35,6 +36,7 @@ export function GET(): Response {
 			[guides[c.id], listed(categoryTools(c.id))]
 		]),
 		...tools.map((tool): [`/${string}`, unknown] => [toolPath(tool), wordsOf(tool)]),
+		...[...exactSizes].map(([slug, words]): [`/${string}`, unknown] => [`/tools/${slug}`, words]),
 		...translatedSlugs.flatMap((slug) =>
 			toolLocales.map((locale): [`/${string}`, unknown] => [
 				taskPath(slug, locale),

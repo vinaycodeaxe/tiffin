@@ -35,9 +35,9 @@ export const load: PageServerLoad = ({ params }) => {
 			href: link(categoryPath(id))
 		})),
 		guide,
-		jobs: jobs.map(({ label, tool }) => {
+		jobs: jobs.map(({ label, tool, page }) => {
 			const { title, icon, category } = registry.require(tool);
-			return { label, title, icon, category, href: toolHref(tool) };
+			return { label, title, icon, category, href: page ? link(page) : toolHref(tool) };
 		}),
 		tools,
 		shared: sharedDownload(tools),

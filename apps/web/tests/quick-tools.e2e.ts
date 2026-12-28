@@ -194,6 +194,33 @@ test.describe('on a phone', () => {
 		}
 	});
 
+	test(
+		'a page for one size starts with it, and keeps the photo on the way to another size',
+		{ tag: ['@base', '@smoke'] },
+		async ({ page }) => {
+			await page.setViewportSize({ width: 320, height: 568 });
+			await page.goto('tools/compress-image-to-50kb');
+			await expect(size(page, '50 KB')).toBeChecked();
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+			await expectAccessible(page);
+			await add(page, photo());
+			await page.getByLabel('Format', { exact: true }).selectOption('jpeg');
+			const compress = runs(page, 'Compress image');
+			await compress.tap();
+			const small = await save(page);
+			expect(small.length).toBeLessThanOrEqual(50_000);
+
+			await page.getByRole('link', { name: 'Compress image to 100 KB', exact: true }).tap();
+			await expect(page.locator('h1')).toHaveText('Compress image to 100 KB');
+			await expect(size(page, '100 KB')).toBeChecked();
+			await expect(page.getByLabel('Format', { exact: true })).toHaveValue('jpeg');
+			await compress.tap();
+			const larger = await save(page);
+			expect(larger.length).toBeGreaterThan(small.length);
+			expect(larger.length).toBeLessThanOrEqual(100_000);
+		}
+	);
+
 	test('the Privacy center shows its numbers two by two', async ({ page }) => {
 		await page.setViewportSize({ width: 320, height: 568 });
 		await page.goto('privacy');

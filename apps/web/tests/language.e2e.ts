@@ -802,6 +802,10 @@ test.describe('display preferences', () => {
 		await expect(page).toHaveTitle(/^Split a restaurant bill/);
 		await choose(page, 'de');
 		await expect(page).toHaveTitle(`${de['Bill splitter']!} | Tiffin`);
+		await page.goto('tools/compress-image-to-50kb');
+		const name = de['Compress image to {size}']!.replace('{size}', '50 KB');
+		await expect(page.locator('h1')).toHaveText(name);
+		await expect(page).toHaveTitle(`${name} | Tiffin`);
 	});
 
 	test(

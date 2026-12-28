@@ -4,8 +4,8 @@ interface Guide {
 	title: string;
 	/** Opens the page and describes it in search results. */
 	summary: string;
-	/** What people come to do, in their words, with the tool that does it. */
-	jobs: { label: string; tool: string }[];
+	/** What people come to do, in their words, with the tool that does it, or that tool's page for one size. */
+	jobs: { label: string; tool: string; page?: `/tools/${string}` }[];
 	/** What's worth knowing before choosing a tool here. */
 	notes: string[];
 }
@@ -16,7 +16,11 @@ export const guides: Record<Category, Guide> = {
 		summary:
 			'Merge, shrink, sign, convert and tidy up PDFs in your browser. Bank statements, certificates and contracts stay on your device while you work on them.',
 		jobs: [
-			{ label: 'Get a PDF under 200 KB', tool: 'pdf.compress' },
+			{
+				label: 'Get a PDF under 200 KB',
+				tool: 'pdf.compress',
+				page: '/tools/compress-pdf-to-200kb'
+			},
 			{ label: 'Rescue a PDF that won’t open', tool: 'pdf.repair' },
 			{ label: 'Delete, rotate or reorder pages', tool: 'pdf.pages' },
 			{ label: 'Make a form people can fill in', tool: 'pdf.form-maker' },
@@ -61,7 +65,11 @@ export const guides: Record<Category, Guide> = {
 		summary:
 			'Resize, compress, convert and edit photos, prepare pictures for forms and shops, and make graphics for a website. Photos in iPhone’s HEIC format work too.',
 		jobs: [
-			{ label: 'Get a photo under 100 KB', tool: 'image.compress' },
+			{
+				label: 'Get a photo under 100 KB',
+				tool: 'image.compress',
+				page: '/tools/compress-image-to-100kb'
+			},
 			{ label: 'Open iPhone photos as JPG', tool: 'image.convert' },
 			{ label: 'Add your name and the date to a photo', tool: 'image.name-date' },
 			{ label: 'Turn a logo into an SVG', tool: 'image.to-svg' },

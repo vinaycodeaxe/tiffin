@@ -1,4 +1,5 @@
 import { categoryIcons } from '#lib/categories.js';
+import { exactSizes } from '#lib/exact-sizes.server.js';
 import { link } from '#lib/paths.js';
 import {
 	CATEGORIES,
@@ -34,5 +35,8 @@ export const load: PageServerLoad = () => ({
 			tools
 		};
 	}),
-	all: registry.all().map((t) => ({ title: t.title, href: toolHref(t) }))
+	all: [
+		...registry.all().map((t) => ({ title: t.title, href: toolHref(t) })),
+		...[...exactSizes].map(([slug, { name }]) => ({ title: name, href: link(`/tools/${slug}`) }))
+	]
 });

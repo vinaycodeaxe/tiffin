@@ -145,7 +145,7 @@
 				<ToolList tools={g.tools} brief label={!g.shared} />
 			</section>
 		{/each}
-		<!-- Closed, but in the page: one plain link to every tool, for find-in-page and search engines. -->
+		<!-- Closed, but in the page: one plain link to every tool and size, for find-in-page and search engines. -->
 		<details class="card">
 			<summary><Icon name="list" size={18} />{tr('Every tool from A to Z')}</summary>
 			<ul class="links">

@@ -1,4 +1,6 @@
+import { renderMessage } from '@tiffin/core';
 import { CATEGORIES, tools } from '@tiffin/tools';
+import { exactSizes } from '#lib/exact-sizes.server.js';
 import { toolPath } from '#lib/registry.js';
 import { publicUrl, SITE } from '#lib/site.js';
 
@@ -12,6 +14,13 @@ export function GET(): Response {
 		'> Free tools for PDFs, photos, video, audio, documents, data and text. They run in the browser, on the device of the person who uses them. Files are not uploaded, and there is no sign-up, watermark or daily limit.',
 		'',
 		`The person opens a tool and chooses the file. A link can set up a file tool after a #, for example ${publicUrl('/tools/compress-image')}#mode=target&targetKB=50 for a photo of at most 50 KB.`,
+		'',
+		'## With the size already set',
+		'',
+		...[...exactSizes].map(
+			([slug, { name, answer }]) =>
+				`- [${renderMessage(name)}](${publicUrl(`/tools/${slug}`)}): ${renderMessage(answer)}`
+		),
 		...CATEGORIES.flatMap(({ id, title }) => [
 			'',
 			`## ${title}`,

@@ -20,7 +20,9 @@ import {
 import { icoImages, pngSize } from './formats';
 import { baseURL, hostHeaders, server, vendorFile } from './hosting';
 import { recipes } from '../../../packages/tools/src/recipes';
+import { renderMessage } from '../../../packages/core/src/message';
 import { PACK_CACHE } from '../src/lib/cache-names';
+import { exactSizes } from '../src/lib/exact-sizes.server';
 import { categoryLinks } from '../src/lib/nav';
 import { starterGuide } from '../src/routes/recipes/[id]/guides.server';
 
@@ -311,6 +313,34 @@ test(
 );
 
 test(
+	'pages for one size have their own title and results, below the tool they open',
+	BASE,
+	async ({ request }) => {
+		const above = {
+			'image.compress': ['tools', 'tools/images', 'tools/compress-image'],
+			'pdf.compress': ['tools', 'tools/pdf', 'tools/compress-pdf']
+		};
+		const read = async (path: string) => (await request.get(path)).text();
+		const linked = new Set<string>();
+		for (const [slug, { tool, searchTitle, name, answer, note }] of exactSizes) {
+			const path = `tools/${slug}`;
+			const html = await read(path);
+			expect(html).toContain(`<title>${searchTitle} | Tiffin</title>`);
+			expect(html).toContain(`rel="canonical" href="${siteUrl}/${path}"`);
+			expect(html).toContain(`name="description" content="${renderMessage(answer)}"`);
+			expect(html.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1]).toBe(renderMessage(name));
+			const guide = html.match(/aria-labelledby="how-h"[^>]*>(.*?)<\/section>/s)?.[1];
+			for (const text of [answer, note]) expect(guide, slug).toContain(renderMessage(text));
+			const trail = [...html.matchAll(/itemprop="item" href="([^"]+)"/g)].map((m) => m[1]);
+			expect(trail).toEqual([...above[tool], path].map((step) => `${siteUrl}/${step}`));
+			expect(await read(above[tool].at(-1)!)).toContain(`href="${basePath}/${path}"`);
+			if ((await read(above[tool][1]!)).includes(`href="${basePath}/${path}"`)) linked.add(tool);
+		}
+		expect([...linked].sort()).toEqual(Object.keys(above).sort());
+	}
+);
+
+test(
 	'the catalogue and its categories link every tool and keep their icons when filtered',
 	BASE,
 	async ({ page, request }) => {
@@ -320,11 +350,12 @@ test(
 		expect(
 			[...CATEGORIES, ...TOOLS].filter((path) => !directory.has(`${basePath}/${path}`))
 		).toEqual([]);
-		// Each tool has its card on a category's page; every page's footer leads to the categories.
+		// Each tool has its card on a category's page (not each of its sizes); every page's footer leads to the categories.
 		const cards = new Set<string | undefined>();
 		for (const path of CATEGORIES)
 			for (const href of await links(path, /<a class="tile[^>]*href="([^"]+)"/g)) cards.add(href);
-		expect(TOOLS.filter((path) => !cards.has(`${basePath}/${path}`))).toEqual([]);
+		const tools = TOOLS.filter((path) => !exactSizes.has(path.slice('tools/'.length)));
+		expect(tools.filter((path) => !cards.has(`${basePath}/${path}`))).toEqual([]);
 		const footer = await links('privacy');
 		expect(CATEGORIES.filter((path) => !footer.has(`${basePath}/${path}`))).toEqual([]);
 

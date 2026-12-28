@@ -47,11 +47,13 @@
 
 	interface Props {
 		tool: ToolMeta;
+		/** Settings of the page itself, such as the size it is for. */
+		start?: Params;
 		path: ToolPath;
 		/** Of tools with the Office engine: how much it is. */
 		office?: { download: number; disk: number };
 	}
-	let { tool, path, office }: Props = $props();
+	let { tool, start: preset, path, office }: Props = $props();
 	/** Running and saving a recipe need only this tool, not the whole catalogue. */
 	const registry = $derived(new ToolRegistry([tool]));
 
@@ -69,7 +71,7 @@
 	let initials = $state(false);
 	const privateMode = $derived(reviewing || initials);
 	/** From the start, so the page is built with the same options that it then shows. */
-	let params = $state<Params>(untrack(() => startParams(tool.params)));
+	let params = $state<Params>(untrack(() => ({ ...startParams(tool.params), ...preset })));
 	let run = $state.raw(new RunState());
 	let revision = 0;
 	let rejected = $state<string[]>([]);
@@ -181,6 +183,14 @@
 			params = applySettings(tool, params, given);
 			more ||= tool.params.some((spec) => spec.advanced && spec.id in given);
 		});
+	});
+
+	// From the page for one size to another's, the files stay and the size changes.
+	let applied = untrack(() => preset);
+	$effect(() => {
+		if (preset === applied) return;
+		applied = preset;
+		if (preset) params = { ...untrack(() => params), ...preset };
 	});
 
 	/** For a link that opens the tool the way it is set now. */

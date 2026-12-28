@@ -22,6 +22,7 @@
 		breadcrumb?: {
 			parent: '/tools' | '/recipes';
 			category?: { path: `/${string}`; name: string };
+			tool?: { path: `/${string}`; name: string };
 			name: string;
 		};
 	} = $props();
@@ -33,7 +34,7 @@
 				path: breadcrumb.parent,
 				name: breadcrumb.parent === '/tools' ? tr('Tools') : tr('Recipes')
 			},
-			...(breadcrumb.category ? [breadcrumb.category] : []),
+			...[breadcrumb.category, breadcrumb.tool].filter((crumb) => !!crumb),
 			{ path, name: breadcrumb.name }
 		]
 	);

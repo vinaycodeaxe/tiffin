@@ -77,10 +77,12 @@ export function toolFingerprints(build) {
 			const text = tile.match(/<span class="sum(?: [^"]*)?">([^<]+)<\/span>/)?.[1];
 			if (text) summaries.set(slug, unescape(text));
 		}
+	/** A page for one size, such as compress-pdf-to-100kb, opens a tool that has a page of its own. */
+	const oneSize = /-to-\d+kb$/;
 	return readdirSync(dir)
 		.filter((f) => f.endsWith('.html'))
 		.map((f) => f.slice(0, -'.html'.length))
-		.filter((slug) => !categories.includes(slug))
+		.filter((slug) => !categories.includes(slug) && !oneSize.test(slug))
 		.flatMap((tool) => {
 			const m = /<meta name="description" content="([^"]{40,})"/.exec(read(tool));
 			const summary = summaries.get(tool);

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
-	import { languages } from '#lib/i18n/languages.js';
+	import { direction, languages } from '#lib/i18n/languages.js';
 	import { guideCopy } from '#lib/i18n/guide.js';
 	import { untrack } from 'svelte';
 	import { formatBytes, phrase, type MessageValues, type UiMessage } from '@tiffin/core';
@@ -23,6 +23,24 @@
 
 	// Everything comes from the build-time load (+page.server.ts): this page ships no other tool's metadata.
 	const tool = $derived(data.tool);
+	/** A page for one size, such as 50 KB: the same tool with the size set, and words of its own. */
+	const exact = $derived(data.exact);
+	const seo = $derived(exact ?? tool.seo);
+	const name = $derived(tr(exact?.name ?? tool.title));
+	const how = $derived(tr('How to use {title}', { title: tr(tool.title) }));
+	/** Dimensions such as 413 × 531 stay on one line, and in this order where people read from right to left. */
+	const whole = (text: string) =>
+		text.replace(/\d+ × \d+/g, (size) => {
+			const line = size.replaceAll(' ', '\u00a0');
+			return direction(language.current) === 'rtl' ? `\u2066${line}\u2069` : line;
+		});
+	const title = $derived(
+		exact
+			? language.current === 'en'
+				? exact.searchTitle
+				: name
+			: guide(tool.seo.title ?? tool.title)
+	);
 	const category = $derived(data.category);
 	const related = $derived(data.related);
 	const inRecipes = $derived(
@@ -50,7 +68,7 @@
 	const button = $derived({ tool: phrase(tool.title) });
 
 	const FAQ = $derived([
-		...(tool.seo.faq ?? []),
+		...(seo.faq ?? []),
 		{
 			q: phrase('Is {title} really free and private?', { title: phrase(tool.title) }),
 			a: 'Yes. It runs entirely in your browser, so your files are never uploaded — there is no server that could see them. No sign-up, no watermarks, no daily limits.'
@@ -85,13 +103,14 @@
 	path={data.path}
 	preview={data.preview}
 	versions={data.versions}
-	title={pageTitle(guide(tool.seo.title ?? tool.title))}
+	title={pageTitle(title)}
 	breadcrumb={{
 		parent: '/tools',
 		category: { path: category.path, name: tr(category.title) },
-		name: tr(tool.title)
+		tool: exact && { path: data.toolPath, name: tr(tool.title) },
+		name
 	}}
-	description={guide(tool.seo.answer)}
+	description={guide(seo.answer)}
 />
 
 <div class="container page" class:translated={!!data.versions}>
@@ -100,6 +119,10 @@
 			<a href={link('/tools')}>{tr('Tools')}</a>
 			<Icon name="chevron-right" size={14} />
 			<a href={link(category.path)}>{tr(category.title)}</a>
+			{#if exact}
+				<Icon name="chevron-right" size={14} />
+				<a href={link(data.toolPath)}>{tr(tool.title)}</a>
+			{/if}
 		</nav>
 		{#if data.versions}
 			<nav class="versions" aria-label={tr('Language')} data-sveltekit-preload-data="off">
@@ -121,8 +144,8 @@
 
 	<header class="head" data-cat={tool.category}>
 		<span class="symbol"><Icon name={tool.icon} size={26} /></span>
-		<h1>{tr(tool.title)}</h1>
-		<p class="lead muted">{guide(tool.seo.lead ?? tool.summary)}</p>
+		<h1>{name}</h1>
+		<p class="lead muted">{guide(seo.lead ?? tool.summary)}</p>
 		<div class="privacy"><PrivacyLine /></div>
 		{#if download}
 			<p class="download no-print">
@@ -138,21 +161,59 @@
 		{#if tool.kind === 'studio'}
 			<StudioHost {tool} code={data.code} heights={data.heights} about={guide(tool.seo.answer)} />
 		{:else}
-			<TransformWorkspace bind:this={workspace} {tool} path={data.path} office={data.office} />
+			<TransformWorkspace
+				bind:this={workspace}
+				{tool}
+				start={exact?.params}
+				path={data.path}
+				office={data.office}
+			/>
 		{/if}
 	{/key}
 
 	<div class="info no-print">
 		<section class="card about" aria-labelledby="how-h">
-			<h2 id="how-h">{tr('How to use {title}', { title: tr(tool.title) })}</h2>
-			<p>{guide(tool.seo.answer)}</p>
+			{#if exact}
+				<h2 id="how-h">{tr(exact.fits)}</h2>
+				<p>{tr(exact.answer)}</p>
+				<table aria-labelledby="how-h">
+					{#if exact.head}
+						<thead>
+							<tr>
+								{#each exact.head as cell, i (i)}<th scope="col">{tr(cell)}</th>{/each}
+							</tr>
+						</thead>
+					{/if}
+					<tbody>
+						{#each exact.rows as [first, ...cells], i (i)}
+							<tr>
+								<th scope="row">{whole(tr(first))}</th>
+								{#each cells as cell, j (j)}<td>{whole(tr(cell))}</td>{/each}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+				<p class="muted">{tr(exact.note)}</p>
+				<h3>{how}</h3>
+			{:else}
+				<h2 id="how-h">{how}</h2>
+				<p>{guide(seo.answer)}</p>
+			{/if}
 			<ol>
-				{#each tool.seo.steps as s, i (i)}<li>{guide(s, button)}</li>{/each}
+				{#each seo.steps as s, i (i)}<li>{guide(s, button)}</li>{/each}
 			</ol>
-			{#if tool.seo.limits?.length}
+			{#if seo.limits?.length}
 				<h3>{tr('Good to know')}</h3>
 				<ul>
-					{#each tool.seo.limits as l, i (i)}<li>{guide(l)}</li>{/each}
+					{#each seo.limits as l, i (i)}<li>{guide(l)}</li>{/each}
+				</ul>
+			{/if}
+			{#if data.sizes.length}
+				<h3>{tr('Compare the sizes')}</h3>
+				<ul>
+					{#each data.sizes as { slug, name } (slug)}
+						<li><a href={link(`/tools/${slug}`)}>{tr(name)}</a></li>
+					{/each}
 				</ul>
 			{/if}
 			{#if data.guide}
@@ -165,7 +226,7 @@
 			{#each FAQ as f (f.q)}
 				<details>
 					<summary>{guide(f.q)}</summary>
-					<p class="muted">{guide(f.a)}</p>
+					<p class="muted">{whole(guide(f.a))}</p>
 				</details>
 			{/each}
 		</section>
@@ -233,7 +294,7 @@
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: 0 6px;
+		gap: 4px 6px;
 		font-size: var(--fs-14);
 		color: var(--muted);
 	}
@@ -327,6 +388,24 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+	}
+	table {
+		border-collapse: collapse;
+	}
+	th,
+	td {
+		padding-block: 6px;
+		padding-inline: 0 var(--s-3);
+		border-bottom: 1px solid var(--line);
+		text-align: start;
+		vertical-align: top;
+		overflow-wrap: break-word;
+	}
+	tbody th {
+		font-weight: 400;
+	}
+	td {
+		font-weight: 600;
 	}
 	.faq details {
 		border-top: 1px solid var(--line);

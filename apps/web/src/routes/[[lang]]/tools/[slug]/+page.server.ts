@@ -2,6 +2,7 @@ import { uiLabel } from '@tiffin/core';
 import { error } from '@sveltejs/kit';
 import { tools } from '@tiffin/tools';
 import { officeSize } from '@tiffin/tools/lib/office-pack';
+import { exactSizes, sizePages } from '#lib/exact-sizes.server.js';
 import {
 	hasTranslation,
 	isToolLocale,
@@ -30,7 +31,7 @@ import type { EntryGenerator, PageServerLoad } from './$types';
 const pages = new Map(tools.map((tool) => [toolSlug(tool), tool]));
 const heights: Record<string, number[] | undefined> = studioHeights;
 export const entries: EntryGenerator = () =>
-	[...pages.keys()].flatMap((slug) => [
+	[...pages.keys(), ...exactSizes.keys()].flatMap((slug) => [
 		{ slug },
 		...(hasTranslation(slug) ? toolLocales.map((lang) => ({ lang, slug })) : [])
 	]);
@@ -1095,7 +1096,8 @@ function guideLink(id: string, locale?: ToolLocale) {
  */
 export const load: PageServerLoad = ({ params }) => {
 	const { slug, lang } = params;
-	const tool = pages.get(slug);
+	const exact = exactSizes.get(slug);
+	const tool = exact ? tools.find((t) => t.id === exact.tool) : pages.get(slug);
 	if (!tool || (lang !== undefined && (!isToolLocale(lang) || !hasTranslation(slug))))
 		error(404, uiLabel('Tool not found'));
 	const next = registry.nextSteps(tool).filter((t) => t.id !== tool.id);
@@ -1107,9 +1109,12 @@ export const load: PageServerLoad = ({ params }) => {
 	return {
 		tool,
 		path,
+		exact,
+		toolPath: taskPath(toolSlug(tool)),
+		sizes: lang ? [] : sizePages(tool.id, slug),
 		versions: versions(slug),
 		locale: lang,
-		preview: previewFor(path),
+		preview: previewFor(exact ? taskPath(toolSlug(tool)) : path),
 		guide: guideLink(tool.id, lang),
 		category: { title: category.title, path: categoryPath(category.id) },
 		related: (
