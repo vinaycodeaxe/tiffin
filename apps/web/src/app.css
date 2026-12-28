@@ -233,6 +233,11 @@ h4 {
 	text-wrap: balance;
 }
 
+/* Urdu's Nastaliq letters hang below the line, into the next one. */
+:lang(ur) :is(h1, h2, h3, h4) {
+	line-height: 1.8;
+}
+
 p {
 	margin: 0;
 	text-wrap: pretty;
