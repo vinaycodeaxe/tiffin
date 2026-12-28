@@ -253,6 +253,33 @@ test.describe('display preferences', () => {
 		}
 	);
 
+	test('wrapped text in Urdu has room for letters that hang below their line', async ({ page }) => {
+		await page.setViewportSize({ width: 360, height: 740 });
+		await page.goto('./');
+		await choose(page, 'ur');
+		for (const path of ['./', 'tools/images', 'tools/compress-image-to-50kb', 'recipes']) {
+			await page.goto(path);
+			await expect(page.locator('html')).toHaveAttribute('lang', 'ur');
+			const tight = await page.locator('main, footer').evaluateAll((areas) => {
+				const found: string[] = [];
+				const text = document.createRange();
+				for (const area of areas) {
+					const nodes = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
+					while (nodes.nextNode()) {
+						const { parentElement, textContent } = nodes.currentNode;
+						text.selectNodeContents(nodes.currentNode);
+						const lines = new Set([...text.getClientRects()].map((box) => Math.round(box.top / 4)));
+						if (lines.size < 2 || !parentElement?.checkVisibility()) continue;
+						const { lineHeight, fontSize } = getComputedStyle(parentElement);
+						if (parseFloat(lineHeight) < 1.75 * parseFloat(fontSize)) found.push(textContent!);
+					}
+				}
+				return found;
+			});
+			expect(tight, path).toEqual([]);
+		}
+	});
+
 	test('people’s own text keeps its direction in a right-to-left language', async ({ page }) => {
 		const example = page.getByRole('button', {
 			name: messages('ar')['Try a sample']!,

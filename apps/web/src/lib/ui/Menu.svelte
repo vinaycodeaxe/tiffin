@@ -75,7 +75,7 @@
 	div :global(.btn) {
 		justify-content: flex-start;
 		min-block-size: 44px;
-		line-height: 1.3;
+		line-height: var(--lines, 1.3);
 		text-align: start;
 	}
 	@media (pointer: coarse) {

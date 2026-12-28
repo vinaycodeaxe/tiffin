@@ -130,7 +130,7 @@
 	}
 	:global(html:not([lang='en'])) .btn {
 		padding-block: 5px;
-		line-height: 1.3;
+		line-height: var(--lines, 1.3);
 	}
 	.primary {
 		background: var(--primary);

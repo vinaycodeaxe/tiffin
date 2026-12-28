@@ -39,6 +39,6 @@
 	div :global(.btn) {
 		max-width: 100%;
 		white-space: normal;
-		line-height: 1.25;
+		line-height: var(--lines, 1.25);
 	}
 </style>

@@ -82,13 +82,13 @@
 	h3 {
 		flex: 1;
 		font-size: 1.0625rem;
-		line-height: 1.25;
+		line-height: var(--lines, 1.25);
 	}
 	.desc {
 		margin-block-start: var(--s-3);
 		color: var(--muted);
 		font-size: var(--fs-14);
-		line-height: 1.45;
+		line-height: var(--lines, 1.45);
 	}
 	.desc:empty {
 		margin: 0;
@@ -120,7 +120,7 @@
 		margin-block-start: var(--s-2);
 		color: var(--muted);
 		font-size: 0.8125rem;
-		line-height: 1.4;
+		line-height: var(--lines, 1.4);
 	}
 	.foot {
 		display: flex;
@@ -131,7 +131,7 @@
 		padding-block-start: var(--s-3);
 		border-block-start: 1px solid var(--line);
 		font-size: 0.8125rem;
-		line-height: 1.35;
+		line-height: var(--lines, 1.35);
 	}
 	.run {
 		display: inline-flex;

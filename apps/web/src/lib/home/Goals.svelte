@@ -51,7 +51,7 @@
 		color: var(--text);
 		font-size: var(--fs-14);
 		font-weight: 550;
-		line-height: 1.3;
+		line-height: var(--lines, 1.3);
 	}
 	a > :global(svg) {
 		flex: none;
@@ -95,7 +95,7 @@
 			color: var(--muted);
 			font-size: 0.8125rem;
 			font-weight: 600;
-			line-height: 1.2;
+			line-height: var(--lines, 1.2);
 			text-align: center;
 		}
 		input:checked + span {

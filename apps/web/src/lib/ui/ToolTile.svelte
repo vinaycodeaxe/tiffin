@@ -50,7 +50,7 @@
 	.tile :global(.title) {
 		font-weight: 600;
 		font-size: 0.9375rem;
-		line-height: 1.35;
+		line-height: var(--lines, 1.35);
 		letter-spacing: -0.01em;
 	}
 	.tile :global(.sum) {
@@ -58,7 +58,7 @@
 		order: 1;
 		color: var(--muted);
 		font-size: 0.8125rem;
-		line-height: 1.4;
+		line-height: var(--lines, 1.4);
 	}
 	.tile :global(.tag) {
 		flex: none;
@@ -107,7 +107,7 @@
 		}
 		.tile :global(.title) {
 			font-size: var(--fs-16);
-			line-height: 1.3;
+			line-height: var(--lines, 1.3);
 		}
 		.tile :global(.sum) {
 			font-size: var(--fs-14);

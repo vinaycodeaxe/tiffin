@@ -338,7 +338,7 @@
 	h1 {
 		font-size: clamp(1.625rem, 8vw, var(--fs-48));
 		letter-spacing: -0.045em;
-		line-height: 1.06;
+		line-height: var(--lines, 1.06);
 	}
 	h1 span {
 		color: var(--accent);
@@ -513,7 +513,7 @@
 		color: var(--text);
 		box-shadow: none;
 		font-size: 0.8125rem;
-		line-height: 1.25;
+		line-height: var(--lines, 1.25);
 		text-align: center;
 		transition: border-color var(--t-state) var(--ease);
 	}

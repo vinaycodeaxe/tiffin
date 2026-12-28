@@ -606,7 +606,7 @@
 		align-items: center;
 		min-height: 32px;
 		padding-block: 4px;
-		line-height: 1.3;
+		line-height: var(--lines, 1.3);
 		color: var(--muted);
 	}
 	@media (min-width: 720px) {

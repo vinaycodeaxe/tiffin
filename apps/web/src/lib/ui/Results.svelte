@@ -549,7 +549,7 @@
 		color: var(--text);
 		font-size: var(--fs-14);
 		font-weight: 550;
-		line-height: 1.25;
+		line-height: var(--lines, 1.25);
 		text-align: start;
 		cursor: pointer;
 		transition:
@@ -606,7 +606,7 @@
 	}
 	.more :global(.btn) {
 		white-space: normal;
-		line-height: 1.25;
+		line-height: var(--lines, 1.25);
 	}
 	details h3 {
 		margin-block-start: var(--s-4);

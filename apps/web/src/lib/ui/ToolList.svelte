@@ -62,7 +62,7 @@
 		}
 		.pairs :global(.title) {
 			font-size: var(--fs-14);
-			line-height: 1.25;
+			line-height: var(--lines, 1.25);
 		}
 		.pairs :global(.sum) {
 			display: none;

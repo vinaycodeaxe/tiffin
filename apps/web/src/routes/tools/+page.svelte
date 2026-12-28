@@ -267,7 +267,7 @@
 		padding-block: 4px;
 		color: var(--text);
 		font-size: var(--fs-14);
-		line-height: 1.35;
+		line-height: var(--lines, 1.35);
 	}
 	li a:hover {
 		color: var(--accent);

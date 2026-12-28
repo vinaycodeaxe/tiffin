@@ -86,6 +86,8 @@ When there's a useful non-sensitive preference, use `#lib/ui/ToolSettings.svelte
 
 Each category has one colour per theme (`--cat-<id>` in `apps/web/src/app.css`) and one icon (`categories.ts`). Set `data-cat` on an element and use the `.symbol` class for a glyph on its tint. The colour only repeats what the glyph and the name say. `categories.test.ts` and `contrast.test.ts` check the icons and both themes.
 
+Letters in Urdu hang into the next line. Where text can wrap, write a line height as `var(--lines, 1.3)`, so Urdu gets the room it needs.
+
 Don't repeat what is true of every tool. `PrivacyLine.svelte` says once per page that a tool runs on the device. Cards name only exceptions: a first download of 5 MB or more, worked out from `packs.json`, or a model that only Google Chrome has (`needs: ['chrome-ai']`).
 
 A tool's screen has one order: add a file, choose options, download. Next to Download, `Results.svelte` keeps three next steps and the optional tip. Everything else goes under **More**. `RunPanel.svelte` keeps the main button in view from the first file until the result is there, so give a screen only one.

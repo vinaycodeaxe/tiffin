@@ -38,7 +38,7 @@
 		background: var(--tile);
 		color: var(--text);
 		font-size: var(--fs-14);
-		line-height: 1.3;
+		line-height: var(--lines, 1.3);
 		font-weight: 550;
 	}
 	a :global(svg) {

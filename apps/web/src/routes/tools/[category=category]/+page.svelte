@@ -156,7 +156,7 @@
 	.jobs span {
 		display: grid;
 		min-inline-size: 0;
-		line-height: 1.35;
+		line-height: var(--lines, 1.35);
 	}
 	.jobs strong {
 		font-size: 0.9375rem;
