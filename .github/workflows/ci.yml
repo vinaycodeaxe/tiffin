@@ -169,7 +169,8 @@ jobs:
           path: ${{ runner.temp }}/site.tar.gz
           if-no-files-found: error
           compression-level: 0
-          retention-days: 1
+          # A release can be undone by running the deploy job of the one before again, as long as its build is here.
+          retention-days: 7
 
       - *failure
 
