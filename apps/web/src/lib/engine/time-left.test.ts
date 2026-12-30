@@ -31,7 +31,7 @@ describe('timeLeft', () => {
 	});
 
 	it('waits with the first number when it takes long, as the beginning can mislead', () => {
-		const first = (total: number) => play((ms) => ms / total, total).said[0]!.at;
+		const first = (total: number) => play((ms) => ms / total, MINUTE).said[0]!.at;
 		expect([60_000, 200_000, 400_000, 3_600_000].map(first)).toEqual([
 			8000, 20_000, 40_000, 45_000
 		]);
