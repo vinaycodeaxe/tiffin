@@ -6,7 +6,14 @@ interface Guide {
 	summary: string;
 	hint: string;
 	related: string[];
+	/**
+	 * For each step, the settings to choose on the page: those that decide whether a long run was worth it. They are the
+	 * tool's own, and a link carries them by their ID, so two steps can't offer the same one.
+	 */
+	choices?: string[][];
 }
+
+const SPEECH = ['language', 'translate', 'model'];
 
 const guides: Record<string, Omit<Guide, 'title'>> = {
 	'email-ready-pdf': {
@@ -67,7 +74,8 @@ const guides: Record<string, Omit<Guide, 'title'>> = {
 		summary:
 			'Turn an audio or video recording into a TXT transcript and timed SRT subtitles on your device.',
 		hint: 'Check names and numbers against the recording before quoting anyone.',
-		related: ['auto-caption-video', 'podcast-ready-audio']
+		related: ['auto-caption-video', 'podcast-ready-audio'],
+		choices: [SPEECH]
 	},
 	'secure-share-bundle': {
 		summary:
@@ -127,7 +135,8 @@ const guides: Record<string, Omit<Guide, 'title'>> = {
 		summary:
 			'Transcribe speech on your device and save a new video with permanent captions in a box at the bottom.',
 		hint: 'Check the words and timing before posting. These captions cannot be turned off.',
-		related: ['meeting-transcript', 'share-safe-video']
+		related: ['meeting-transcript', 'share-safe-video'],
+		choices: [SPEECH, ['size', 'position']]
 	},
 	'podcast-ready-audio': {
 		summary:

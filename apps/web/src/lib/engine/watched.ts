@@ -36,9 +36,9 @@ export async function runWatched(
 					if (silent >= PATIENCE) stop();
 				}, 1000);
 			},
-			onProgress(fraction, message) {
+			onProgress(fraction, message, stage) {
 				silent = 0;
-				onProgress?.(fraction, message);
+				onProgress?.(fraction, message, stage);
 			}
 		});
 	} catch (error) {

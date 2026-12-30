@@ -6,7 +6,7 @@
 
 	interface Props {
 		path: PublicTaskPath;
-		/** The tool's current settings, as writeSettings() makes them. */
+		/** The current settings, as writeSettings() makes them. */
 		settings?: string;
 		afterResult?: boolean;
 	}
@@ -26,9 +26,11 @@
 			toasts.show({
 				kind: 'success',
 				title: tool ? 'Tool link copied' : 'Link copied',
-				body: settings
-					? 'It opens the tool with these settings. Files and typed text are not included.'
-					: 'No files or settings included.'
+				body: !settings
+					? 'No files or settings included.'
+					: tool
+						? 'It opens the tool with these settings. Files and typed text are not included.'
+						: 'It opens the recipe with these settings. Files are not included.'
 			});
 		} catch {
 			toasts.show({ kind: 'info', title: "Couldn't copy. Copy this link manually:", body: url }, 0);

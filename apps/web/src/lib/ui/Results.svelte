@@ -392,6 +392,8 @@
 		grid-template-columns: minmax(0, 1fr) auto;
 		gap: var(--s-4);
 		animation: reveal 420ms var(--ease-spring) both;
+		/* It's brought into view while it still starts a little lower. */
+		scroll-margin-block-start: 8px;
 	}
 	.results > :global(*) {
 		grid-column: 1 / -1;

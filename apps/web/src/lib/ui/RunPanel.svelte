@@ -1,21 +1,31 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
+	import { holdFocus } from '#lib/focus.js';
 
 	interface Props {
 		/** Keep the main button in view, wherever its place on the page is. */
 		pinned: boolean;
+		/** Something runs. On phones the card makes way for the work, and a bar says how far it is all along the page. */
+		working?: boolean;
 		/** The card with the settings. */
 		children: Snippet;
-		button: Snippet;
+		/** `free`: not right after `working`, when a tap may still be meant for the Stop button that was in this place. */
+		button: Snippet<[free: boolean]>;
 		after?: Snippet;
 	}
 	/**
 	 * What a tool or recipe runs with, and the button that runs it. On wide screens that is one card beside the files. On
 	 * phones it is the workspace's own content, so that the button can stay in view all along the workspace.
 	 */
-	let { pinned, children, button, after }: Props = $props();
+	let { pinned, working = false, children, button, after }: Props = $props();
 
 	let height = $state(0);
+	let free = $state(true);
+	$effect(() => {
+		if (working) return void (free = false);
+		const timer = setTimeout(() => (free = true), 500);
+		return () => clearTimeout(timer);
+	});
 	/** The on-screen keyboard is open. Back in its own place, the button can't cover the field in use. */
 	let typing = $state(false);
 
@@ -31,9 +41,11 @@
 	});
 </script>
 
-<aside bind:offsetHeight={height} style:--height="{height}px">
+<aside bind:offsetHeight={height} style:--height="{height}px" class:working>
 	{@render children()}
-	<div class="run" class:pinned={pinned && !typing}>{@render button()}</div>
+	<div class="run" class:pinned={pinned && !working && !typing} {@attach holdFocus()}>
+		{@render button(free)}
+	</div>
 	{@render after?.()}
 </aside>
 
@@ -45,6 +57,9 @@
 	.run {
 		display: grid;
 		gap: var(--s-2);
+		/* As high as its button, also while another one takes its place: WebKit measures it without any then. */
+		box-sizing: content-box;
+		min-block-size: 52px;
 		margin-block: calc(-1 * var(--s-2));
 		padding-block: var(--s-2);
 	}
@@ -58,12 +73,45 @@
 	:global(html:has(.run.pinned)) {
 		scroll-padding-bottom: calc(57px + env(safe-area-inset-bottom) + 80px);
 	}
+	@media (width < 960px) {
+		.working > :global(.card) {
+			display: none;
+		}
+		.working .run {
+			position: fixed;
+			z-index: 6;
+			inset: auto 0 calc(57px + env(safe-area-inset-bottom));
+			min-block-size: 44px;
+			margin: 0;
+			padding: 10px var(--s-4);
+			background: var(--surface);
+			border-block-start: 1px solid var(--line);
+		}
+		:global(html:has(aside.working)) {
+			scroll-padding-bottom: calc(57px + env(safe-area-inset-bottom) + 80px);
+		}
+		/* The end of the page stays clear of the bar. */
+		:global(body:has(aside.working)) {
+			padding-block-end: 66px;
+		}
+	}
 	@media (width >= 800px) {
 		.pinned {
 			bottom: 0;
 		}
 		:global(html:has(.run.pinned)) {
 			scroll-padding-bottom: 80px;
+		}
+	}
+	@media (720px <= width < 960px) {
+		.working .run {
+			padding-inline: var(--s-6);
+		}
+	}
+	@media (800px <= width < 960px) {
+		.working .run {
+			inset-block-end: 0;
+			padding-block-end: calc(10px + env(safe-area-inset-bottom));
 		}
 	}
 	@media (width >= 960px) {

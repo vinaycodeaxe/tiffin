@@ -7,6 +7,8 @@ import {
 	secretFields,
 	ToolRegistry,
 	validateRecipe,
+	type Params,
+	type ParamSpec,
 	type Recipe,
 	type TFile,
 	type ToolMeta
@@ -448,8 +450,11 @@ export function recipeSteps(recipe: Pick<Recipe, 'steps'>): StepInfo[] {
 		.map(({ title, icon, category }) => ({ title, icon, category }));
 }
 
-/** Only what the runner shows before a run. Starter pages get this at build time, not every tool's options and SEO. */
-export function recipeInfo(recipe: Recipe) {
+/**
+ * Only what the runner shows before a run. Starter pages get this at build time, not every tool's options and SEO.
+ * `choices`: for each step, the settings to choose on the page itself (starterChoices).
+ */
+export function recipeInfo(recipe: Recipe, choices: string[][] = []) {
 	const start = recipe.steps[0];
 	const first = registry.get(start?.tool ?? '');
 	const together = !!first && combines(first, resolveParams(first.params, start?.params));
@@ -470,6 +475,7 @@ export function recipeInfo(recipe: Recipe) {
 				category: tool?.category,
 				href: tool ? toolHref(tool) : null,
 				options: parameterLabels(s.tool, s.params, registry),
+				choices: (choices[i] ?? []).map((id) => chosen(tool, s.params, id)),
 				warnings: issues.flatMap(({ step, level, message }) =>
 					step === i && level === 'warning' ? [message] : []
 				)
@@ -479,6 +485,14 @@ export function recipeInfo(recipe: Recipe) {
 		asks: secretFields(recipe, registry),
 		...recipePacks(recipe)
 	};
+}
+
+/** A tool's setting that starts as the recipe has it, and shows even if the tool keeps it under “More options”. */
+function chosen(tool: ToolMeta | undefined, params: Params, id: string): ParamSpec {
+	const spec = tool?.params.find((p) => p.id === id);
+	if (!tool || !spec) throw new Error(`No setting ${id} in ${tool?.id}`);
+	const { start: _start, advanced: _advanced, ...shown } = spec;
+	return { ...shown, default: resolveParams([spec], params)[id] } as ParamSpec;
 }
 
 function recipePacks(recipe: Recipe) {

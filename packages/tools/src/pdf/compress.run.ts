@@ -174,6 +174,9 @@ export const run: RunFn = async (files, params, ctx) => {
 	const strip = bool(params.strip);
 	const password = str(params.password) || undefined;
 
+	/** The share of the work that the images of this pass are. */
+	let [from, to] = [0, 1];
+	const progress: RunContext['progress'] = (fraction, message) => ctx.progress(from + fraction * (to - from), message);
 	const pass = async (preset: Preset | null) => {
 		const doc = await loadPdf(original, f.name, password);
 		if (doc.isEncrypted && !password) {
@@ -183,7 +186,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			throw new ToolError('This PDF may be digitally signed.', 'Rewriting can invalidate a signature. Keep the original or obtain an unsigned copy.');
 		}
 		if (strip) await stripPdfMetadata(doc);
-		const stats = preset ? await compressImages(doc, preset, ctx) : { recompressed: 0, skipped: 0 };
+		const stats = preset ? await compressImages(doc, preset, { ...ctx, progress }) : { recompressed: 0, skipped: 0 };
 		await dropUnused(doc);
 		return { bytes: await savePdf(doc), stats };
 	};
@@ -193,9 +196,11 @@ export const run: RunFn = async (files, params, ctx) => {
 		const target = mode === 'target-kb' ? num(params.targetKB, 200) * 1000 : num(params.targetMB, 18) * 1_000_000;
 		result = await pass(null);
 		ctx.log(phrase('Lossless pass: {count}', { count: formatBytes(result.bytes.length) }));
+		to = 0;
 		const attempt = async (preset: Preset) => {
 			throwIfAborted(ctx.signal);
-			ctx.log(phrase('Trying quality {quality}, max {maxSide}px…', { quality: preset.quality, maxSide: preset.maxSide }));
+			// Nobody knows how many attempts it takes, so each gets half of what is left.
+			[from, to] = [to, (1 + to) / 2];
 			const started = performance.now();
 			return { ...(await pass(preset)), took: performance.now() - started };
 		};

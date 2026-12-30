@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { combines, normalizeRecipe, runPipeline, runsOnPage, startParams, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
+import { combines, normalizeRecipe, runsOnPage, startParams, ToolRegistry, validateRecipe, type Checkpoint, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
+import { runPipeline } from '@tiffin/core/pipeline';
 import { tools, starterRecipes } from '../src/index';
 import { mainRunners, runners, workerRunners } from '../src/runners';
 import packs from '../src/ai/packs.json';
@@ -198,6 +199,18 @@ describe('brand kit routing', () => {
 		});
 		const icons = result.files.filter((f) => f.name.endsWith('/icon.png'));
 		expect(icons.map((f) => f.name)).toEqual(['logo-1-1/icon.png', 'logo-1-2/icon.png']);
+	});
+
+	it('still has the palette when the icons are tried again', async () => {
+		const steps: PipelineStep[] = [{ tool: 'image.palette', params: { keep: true } }, { tool: 'image.favicon' }];
+		let failures = 1;
+		const flaky = withBrandKits(steps, {
+			run: (tool, ...job) => (tool.id === 'image.favicon' && failures-- > 0 ? Promise.reject(new Error('broken')) : executor.run(tool, ...job))
+		});
+		let from: Checkpoint | undefined;
+		await runPipeline(steps, [logo], { registry, executor: flaky, events: { onCheckpoint: (c) => (from = c) } });
+		const { files } = await runPipeline(steps, [logo], { registry, executor: flaky, from });
+		expect(files.map(({ name }) => name)).toEqual([swatch.name, 'icon.png']);
 	});
 
 	it('does not hide a swatch-only input or change other follow-up steps', async () => {

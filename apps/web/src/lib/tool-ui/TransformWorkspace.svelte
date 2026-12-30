@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { ToolPath } from '#lib/i18n/tool-pages.js';
-	import { onMount, tick, untrack, type Component } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { onMount, untrack, type Component } from 'svelte';
+	import { goto, type BeforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
 		accepts,
@@ -26,7 +26,7 @@
 	import { focusFile, holdFocus, keepFocus } from '#lib/focus.js';
 	import { loadError } from '#lib/offline.js';
 	import { link } from '#lib/paths.js';
-	import { RunState } from '#lib/engine/run.svelte.js';
+	import { loadEngine, RunState } from '#lib/engine/run.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -36,9 +36,6 @@
 	import RunPanel from '#lib/ui/RunPanel.svelte';
 	import OfficeCard from '#lib/studios/OfficeCard.svelte';
 	import { unchecked } from '#lib/studios/office-look.js';
-	import WorkFeed from '#lib/ui/WorkFeed.svelte';
-	import BatchQueue from '#lib/ui/BatchQueue.svelte';
-	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import CameraButton from '#lib/ui/CameraButton.svelte';
 	import LoadFailed from '#lib/ui/LoadFailed.svelte';
@@ -91,9 +88,11 @@
 	let ran = $state.raw<{ files: TFile[]; params: string }>();
 	/** “More options” is open. */
 	let more = $state(false);
-	let output = $state<HTMLElement>();
 	/** How many files there are. The keyboard goes there when the button that added them makes way for them. */
 	let count = $state<HTMLElement>();
+	/** What shows a run comes with the first file. RecipeRunner has it from the start, and so the offline shell too. */
+	let screen = $state.raw<typeof import('#lib/run/screen.js')>();
+	const loadScreen = async () => (screen ??= await import('#lib/run/screen.js'));
 
 	const reduce = $derived(combines(tool, params));
 	const zipSelection = $derived(tool.ui === 'zip-contents' && !!params.only);
@@ -114,12 +113,14 @@
 	const inputs = $derived(pastedFile ? [pastedFile] : files);
 	const canRun = $derived(inputs.length >= (tool.minFiles ?? 1) && !run.running && !officeBusy);
 	/** The result on screen is up to date, so Download is the main action until something changes. */
-	const settled = $derived(
-		run.status === 'done' &&
-			run.results.length > 0 &&
-			ran?.files === inputs &&
-			ran.params === JSON.stringify(params)
-	);
+	const unchanged = $derived(ran?.files === inputs && ran.params === JSON.stringify(params));
+	const settled = $derived(run.status === 'done' && run.results.length > 0 && unchanged);
+	/** Long enough to show. */
+	const working = $derived(run.running && run.shown && !!screen);
+	/** It failed or was stopped. On phones, what to do now comes before the options, not after them. */
+	const ended = $derived(run.status === 'error' || run.status === 'cancelled');
+	/** The rest of it still fits what is set now. */
+	const canGoOn = $derived(!run.running && !!run.kept && unchanged);
 	const runLabel = $derived(
 		inputs.length > 1 && !reduce
 			? tr('{title} · {count} files', { title: tr(tool.title), count: inputs.length })
@@ -136,18 +137,22 @@
 
 	let noCodecs = $state(false);
 
-	// Discard stale previews and downloads on any change to the reviewed selection.
+	// Discard stale previews and downloads on any change to the reviewed selection. What is kept of a run that didn't
+	// finish isn't stale: it can still be saved, and goes only when it's cleared.
 	$effect(() => {
 		if (!tool.privateWorkspace) return;
 		void params;
 		void files;
 		untrack(() => {
-			if (run.status !== 'idle') {
-				run.reset();
-				run = new RunState();
-			}
+			if (run.status === 'idle' || (run.kept && !run.running)) return;
+			run.reset();
+			run = new RunState();
 		});
 	});
+
+	/** Another language version of this page keeps the run. */
+	const stays = ({ to }: BeforeNavigate) =>
+		to?.route.id === page.route.id && to?.params?.slug === page.params.slug;
 
 	onMount(() => {
 		noCodecs = !!tool.needs?.includes('webcodecs') && typeof VideoDecoder === 'undefined';
@@ -166,13 +171,15 @@
 		return () => {
 			revision++;
 			sampling?.abort();
-			if (tool.privateWorkspace) run.reset();
+			run.reset();
 		};
 	});
 
 	const started = $derived(inputs.length > 0);
 	$effect(() => {
-		if (heavy && started) void loadControls();
+		if (!started) return;
+		if (heavy) void loadControls();
+		void Promise.all([loadScreen(), loadEngine()]).catch(() => {});
 	});
 
 	// A link can bring settings, also while the tool is open. What was typed or marked by then stays.
@@ -213,6 +220,7 @@
 	}
 
 	function addTFiles(list: TFile[]) {
+		if (run.running) return;
 		sampling?.abort();
 		const ok = list.filter((f) => accepts(tool.accepts, f.type));
 		// The visitor's own files replace a sample. Next to it, they would count as part of it.
@@ -221,7 +229,7 @@
 		const max = tool.maxFiles ?? Infinity;
 		files = [...files, ...ok].slice(0, max);
 		sampleError = null;
-		if (run.status !== 'idle' && !run.running) run.reset();
+		if (run.status !== 'idle') run.reset();
 	}
 
 	async function trySample() {
@@ -267,24 +275,28 @@
 	async function start() {
 		target = sizeTarget(tool.id, resolveParams(tool.params, params));
 		ran = { files: inputs, params: JSON.stringify(params) };
-		// A follow-up step (tool.then, e.g. "Combine into one PDF") runs another tool: let the run load the
-		// catalogue for it, on demand.
-		const job = run.start([{ tool: tool.id, params }], inputs, {
-			...(tool.then ? {} : { registry }),
-			sample: example
-		});
-		void showRun();
+		void loadScreen().catch(() => {});
+		await follow(run.start(steps(), inputs, options()));
+	}
+
+	/** The rest of a run that failed or was stopped. */
+	async function goOn() {
+		if (canGoOn) await follow(run.resume(steps(), inputs, options()));
+	}
+
+	const steps = () => [{ tool: tool.id, params }];
+	/**
+	 * A follow-up step (tool.then, e.g. "Combine into one PDF") runs another tool: let the run load the catalogue for it,
+	 * on demand.
+	 */
+	const options = () => ({ ...(tool.then ? {} : { registry }), sample: example });
+
+	async function follow(job: Promise<boolean>) {
 		const ok = await job;
-		if (run.status === 'error') void showRun();
+		if (run.running) return;
 		runs++;
 		if (!tool.privateWorkspace && !example && ok && run.results.length)
 			shelf.add(run.results, tool.id);
-	}
-
-	/** The main button is always in view. What it starts, and why that failed, can be further down. */
-	async function showRun() {
-		await tick();
-		output?.scrollIntoView({ block: 'nearest' });
 	}
 
 	async function saveAsRecipe() {
@@ -339,6 +351,23 @@
 	</Button>
 {/snippet}
 
+{#snippet work()}
+	{#if screen}
+		<screen.RunView
+			{run}
+			{inputs}
+			steps={[tool.title]}
+			ongoon={canGoOn ? goOn : undefined}
+			onagain={start}
+		/>
+	{:else if run.error}
+		<p role="alert">{tr(run.error)}</p>
+	{/if}
+{/snippet}
+
+{#if screen}
+	<screen.RunGuard {run} title={tr(tool.title)} {stays} />
+{/if}
 <div class="workspace" class:reviewing={privateMode}>
 	<div class="col">
 		{#if noCodecs}
@@ -407,6 +436,12 @@
 					{tr('Could not open review. Open it once while online to save it for offline use.')}
 				</p>
 			{/await}
+		{:else if screen && (working || run.kept)}
+			<screen.FileLine
+				files={inputs}
+				precious={run.precious}
+				onclear={run.running ? undefined : clearAll}
+			/>
 		{:else if !files.length}
 			<div class="start" {@attach holdFocus(() => count)}>
 				{#if tool.textInput}
@@ -457,6 +492,7 @@
 					onremove={sample
 						? undefined
 						: (i) => {
+								if (run.running) return;
 								if (tool.privateWorkspace && files.length === 1) clearAll();
 								else files = files.filter((_, j) => j !== i);
 								// Not the next file's button: people would remove that one, too, without noticing.
@@ -498,7 +534,9 @@
 			</p>
 		{/if}
 
-		{#if !privateMode && !sample && !zipSelection && shelfCandidates.length && !run.running}
+		{#if ended}{@render work()}{/if}
+
+		{#if !privateMode && !sample && !zipSelection && shelfCandidates.length && !working && !run.kept}
 			<details class="shelf-pick" {@attach holdFocus(() => count)}>
 				<summary>
 					<Icon name="layers" size={16} />
@@ -517,20 +555,24 @@
 		{/if}
 
 		{#if Assist && inputs.length && (tool.ui !== 'pdf-region' || params.mode === 'area')}
-			<Assist
-				files={inputs}
-				{params}
-				onparams={(p) => (params = p)}
-				{tool}
-				text={pastedFile ? pasted : undefined}
-				{onfiles}
-			/>
+			<!-- The work comes right below the file. What was marked here is still there afterwards. -->
+			<div class="assist" class:away={working} inert={working}>
+				<Assist
+					files={inputs}
+					{params}
+					onparams={(p) => (params = p)}
+					{tool}
+					text={pastedFile ? pasted : undefined}
+					{onfiles}
+				/>
+			</div>
 		{/if}
 	</div>
 
 	{#if !privateMode}
-		<RunPanel pinned={inputs.length > 0 && !settled}>
-			<section class="card options" aria-label={tr('Options')}>
+		<RunPanel pinned={inputs.length > 0 && !settled && !canGoOn} {working}>
+			<!-- They can't change anything about a run that has begun. -->
+			<section class="card options" aria-label={tr('Options')} inert={working}>
 				<h2><span class="step-n" aria-hidden="true">2</span>{tr('Options')}</h2>
 				<ParamsForm
 					specs={tool.params}
@@ -560,18 +602,22 @@
 					</OfficeCard>
 				{/if}
 			</section>
-			{#snippet button()}
-				<Button
-					variant={settled ? 'secondary' : 'primary'}
-					size="lg"
-					full
-					icon={run.running ? undefined : 'play'}
-					busy={run.running}
-					disabled={!canRun}
-					onclick={start}
-				>
-					{run.running ? tr('Working…') : (officeRunLabel ?? runLabel)}
-				</Button>
+			{#snippet button(free: boolean)}
+				{#if screen && working}
+					<screen.StopButton {run} />
+				{:else}
+					<Button
+						variant={settled || canGoOn ? 'secondary' : 'primary'}
+						size="lg"
+						full
+						icon="play"
+						busy={run.running}
+						disabled={!canRun || !free}
+						onclick={start}
+					>
+						{canGoOn ? tr('Start over') : (officeRunLabel ?? runLabel)}
+					</Button>
+				{/if}
 				{#if !inputs.length}<p class="hint center">
 						{tool.textInput
 							? tr('Type some text or add a file to start')
@@ -586,19 +632,8 @@
 		</RunPanel>
 	{/if}
 
-	{#if run.status !== 'idle'}
-		<div class="col output" bind:this={output}>
-			{#if run.status === 'error'}
-				<section class="card oops" role="alert">
-					<TiffinBot mood="oops" size={72} />
-					<div>
-						<strong>{tr("That didn't work")}</strong>
-						<p>{tr(run.error)}</p>
-						<Button size="sm" icon="refresh-cw" onclick={start}>{tr('Try again')}</Button>
-					</div>
-				</section>
-			{/if}
-
+	{#if run.status !== 'idle' && !ended}
+		<div class="col output">
 			{#if run.status === 'done' && run.results.length}
 				<!-- RecipeRunner imports this directly, so the offline shell already has it. -->
 				{#await import('#lib/ui/Results.svelte') then { default: Results }}
@@ -632,12 +667,13 @@
 				{/if}
 			{/if}
 
-			<WorkFeed {run} />
-			{#if run.items.length > 1 && !reduce}
-				<BatchQueue items={run.items} steps={[tool.title]} />
-			{/if}
+			{@render work()}
 		</div>
 	{/if}
+	<!-- Only what matters: every tick would drown out the rest. -->
+	<p class="visually-hidden" aria-live="polite">
+		{run.said.map((text) => tr(text)).join('. ')}
+	</p>
 </div>
 
 <style>
@@ -660,12 +696,23 @@
 		}
 	}
 	.col {
+		position: relative;
 		display: grid;
 		gap: var(--s-4);
 		min-width: 0;
 	}
-	.start {
+	.start,
+	.assist {
 		display: contents;
+	}
+	/* Out of the way, but as wide as before, so that previews needn't be drawn again. */
+	.assist.away {
+		display: block;
+		position: absolute;
+		inset-inline: 0;
+		block-size: 0;
+		overflow: clip;
+		visibility: hidden;
 	}
 	.inputs,
 	.options {
@@ -681,6 +728,10 @@
 	}
 	.options {
 		gap: var(--s-4);
+		transition: opacity 160ms var(--ease);
+	}
+	.options[inert] {
+		opacity: 0.55;
 	}
 	.options h2,
 	.files-h {
@@ -705,18 +756,6 @@
 		align-items: center;
 		font-size: var(--fs-14);
 		color: var(--warning);
-	}
-	.oops {
-		display: flex;
-		gap: var(--s-4);
-		align-items: center;
-		padding: var(--s-4);
-		border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
-	}
-	.oops p {
-		color: var(--muted);
-		font-size: var(--fs-14);
-		margin: 4px 0 10px;
 	}
 	.shelf-pick {
 		font-size: var(--fs-14);

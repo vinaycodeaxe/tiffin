@@ -3,9 +3,24 @@
 	import type { ItemState } from '@tiffin/core';
 	import Icon from './Icon.svelte';
 
+	/** `steps`: their titles. */
 	let { items, steps }: { items: ItemState[]; steps: string[] } = $props();
 	const done = $derived(items.filter((i) => i.status === 'done').length);
 	const failed = $derived(items.filter((i) => i.status === 'error').length);
+	const current = $derived(items.findIndex((i) => i.status === 'running'));
+
+	let list: HTMLElement;
+	let place = 0;
+	/** Keeps the file at work in view, unless somebody looks at others. */
+	$effect(() => {
+		const row = list.children[current];
+		if (!row || list.scrollTop !== place) return;
+		const { top, bottom } = row.getBoundingClientRect();
+		const box = list.getBoundingClientRect();
+		if (top >= box.top && bottom <= box.bottom) return;
+		list.scrollTop += top - box.top;
+		place = list.scrollTop;
+	});
 </script>
 
 <section class="batch card" aria-label={tr('Batch queue')}>
@@ -19,8 +34,9 @@
 			})}
 		</span>
 	</header>
-	<ol>
-		{#each items as it (it.index)}
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls) -->
+	<ol tabindex="0" aria-label={tr('Batch')} bind:this={list}>
+		{#each items as it, i (i)}
 			<li class={it.status}>
 				<span class="state" aria-hidden="true">
 					{#if it.status === 'done'}<Icon name="check" size={14} />
@@ -31,9 +47,12 @@
 				<span class="name" title={it.name}>{it.name}</span>
 				<span class="detail mono">
 					{#if it.status === 'error'}{tr(it.error)}
-					{:else if it.status === 'running'}{tr(steps[it.step] ?? '')}{it.message
-							? ` · ${tr(it.message)}`
-							: ''}
+					{:else if it.status === 'running'}{[
+							steps.length > 1 ? tr(steps[it.step]) : '',
+							tr(it.message)
+						]
+							.filter(Boolean)
+							.join(' · ')}
 					{:else if it.status === 'done'}{tr('done')}{:else}{tr('queued')}{/if}
 				</span>
 				{#if it.status === 'running'}
@@ -60,6 +79,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
+		grid-auto-rows: max-content;
 		gap: 4px;
 		max-height: 280px;
 		overflow: auto;
@@ -131,7 +151,7 @@
 	}
 	.bar {
 		position: absolute;
-		left: 0;
+		inset-inline-start: 0;
 		bottom: 0;
 		height: 2px;
 		background: var(--accent);

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { goto } from '$app/navigation';
-	import { encodeRecipe } from '@tiffin/core';
+	import { encodeRecipe, type Recipe } from '@tiffin/core';
 	import { catalogue } from '#lib/catalogue.js';
 	import { link } from '#lib/paths.js';
 	import { pageTitle } from '#lib/site.js';
@@ -19,10 +19,15 @@
 	const title = $derived(tr(data.guide.title));
 	const description = $derived(tr(data.guide.summary));
 
+	/** What was chosen on this page goes along. */
+	let runner = $state<{ settings(): string; asSet(): Recipe }>();
+	const settings = $derived(runner?.settings());
+
 	async function customize() {
 		try {
 			const { registry } = await catalogue();
-			void goto(link(`/recipes/new#${await encodeRecipe(recipe, registry)}`));
+			const code = await encodeRecipe(runner?.asSet() ?? recipe, registry);
+			void goto(link(`/recipes/new#${code}`));
 		} catch {
 			toasts.show({
 				kind: 'error',
@@ -65,11 +70,17 @@
 		</div>
 		<div class="actions">
 			<Button icon="pencil" onclick={customize}>{tr('Customize')}</Button>
-			<PublicLink path={data.path} />
+			<PublicLink path={data.path} {settings} />
 		</div>
 	</header>
 	{#key recipe.id}
-		<RecipeRunner starterPath={data.path} sampleLogo={data.sampleLogo} {recipe} info={data.info} />
+		<RecipeRunner
+			bind:this={runner}
+			starterPath={data.path}
+			sampleLogo={data.sampleLogo}
+			{recipe}
+			info={data.info}
+		/>
 	{/key}
 	<div class="more">
 		<section aria-labelledby="tip-h">

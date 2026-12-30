@@ -147,22 +147,46 @@ test(
 		const review = page.getByRole('region', { name: 'Files in ZIP', exact: true });
 		await page.getByRole('button', { name: 'Run on 2 files' }).click();
 		await expect(review).toContainText('ZIP: 2 of 2 photos', { timeout: 150_000 });
+		// For somebody in another tab.
+		await expect(page).toHaveTitle(/^Review before saving · /);
 		expect(engines.some((url) => url.includes('u2netp'))).toBe(true);
 		await expect(results(page)).toHaveCount(0);
 		expect(downloads).toEqual([]);
 		await sampleStayedLocal(page);
-		await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-		await expect(review).toHaveCount(0);
-		await expect(page.getByRole('region', { name: 'Work in progress' })).toContainText('Cancelled');
+		const stopped = page.getByRole('heading', { name: 'Stopped' });
+		const stop = async () => {
+			const button = page.getByRole('button', { name: 'Stop', exact: true });
+			// It asks when the work before took a while.
+			const sure = page.getByRole('button', { name: 'Keep going' });
+			// In the first half second a tap doesn't count: it could be the second one of a double tap.
+			await expect(async () => {
+				await button.click();
+				await expect(stopped.or(sure)).toBeVisible({ timeout: 500 });
+			}).toPass();
+			if (await sure.isVisible()) await button.click();
+			await expect(stopped).toBeVisible();
+			await expect(review).toHaveCount(0);
+		};
+		await stop();
+		// The cutouts are kept, so this leads back to the review.
+		await page.getByRole('button', { name: 'Go on with step 4' }).click();
+		await expect(review).toContainText('ZIP: 2 of 2 photos');
+		await stop();
+		await page.getByRole('button', { name: 'Clear', exact: true }).click();
+		const discard = page.getByRole('group', { name: 'Clear' }).getByRole('button').first();
+		const start = page.getByRole('button', { name: 'Load sample files' });
+		await expect(start.or(discard)).toBeVisible();
+		if (await discard.isVisible()) await discard.click();
 		const image = makePng(480, 360);
-		await (
-			await replaceSample(page)
-		).setFiles([
-			pngFile('sku.png', image),
-			// An unreadable photo without an <img> thumbnail (tracing tries to fetch broken blob: URLs).
-			{ name: 'broken.tif', mimeType: 'image/tiff', buffer: Buffer.from([73, 73, 42, 0]) },
-			pngFile('sku.png', makePng(360, 480))
-		]);
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([
+				pngFile('sku.png', image),
+				// An unreadable photo without an <img> thumbnail (tracing tries to fetch broken blob: URLs).
+				{ name: 'broken.tif', mimeType: 'image/tiff', buffer: Buffer.from([73, 73, 42, 0]) },
+				pngFile('sku.png', makePng(360, 480))
+			]);
 		await page.getByRole('button', { name: 'Run on 3 files' }).click();
 		await expect(review).toContainText('ZIP: 2 of 3 photos · 0 size warnings');
 		await expect(page.getByRole('region', { name: 'Batch queue' })).toContainText('broken.tif');

@@ -38,7 +38,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	const lang = str(params.lang, 'eng');
 	const dpi = num(params.dpi, 200);
 	const skipText = bool(params.skipText);
-	ctx.log('Loading the on-device OCR engine…');
+	ctx.progress(0, 'Loading OCR engine');
 	const worker = await getOcrWorker(lang, ctx.assetUrl, (p, status) => {
 		if (status.includes('loading')) ctx.progress(p * 0.05, 'Loading OCR engine');
 	});

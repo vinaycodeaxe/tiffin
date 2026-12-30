@@ -173,7 +173,8 @@ async function engineSupport(page: Page): Promise<OfficeSupport> {
 	return officeSupport({ ...env, platform: detectPlatform(env) });
 }
 
-const feed = (page: Page) => page.getByRole('region', { name: 'Work in progress' });
+/** What a finished run did. */
+const notes = (page: Page) => page.getByRole('region', { name: 'What happened' });
 const card = (page: Page) => page.getByRole('region', { name: /^(Office|Lite) engine$/ });
 
 const REPORT = [
@@ -204,7 +205,7 @@ test.describe('Office engine (LibreOffice)', () => {
 		await addFiles(page, [await docxFile('report.docx', REPORT)]);
 		await page.getByRole('button', { name: /^Download \d+ MB & convert$/ }).click();
 		const pdf = await downloaded(await saveResult(page));
-		await expect(feed(page)).toContainText('Office engine ready');
+		await expect(notes(page)).toContainText('Office engine ready');
 
 		const pages = await pdfPages(pdf);
 		expect(pages).toHaveLength(1);
@@ -383,7 +384,7 @@ test.describe('Office engine (LibreOffice)', () => {
 				buffer: Buffer.from(sheet)
 			})
 		).toContain('Excel');
-		await expect(feed(page)).not.toContainText('Office engine ready');
+		await expect(notes(page)).not.toContainText('Office engine ready');
 		await open('PowerPoint to PDF');
 		const deck = await makePptx(['From PowerPoint']);
 		expect(
@@ -409,7 +410,7 @@ test.describe('Office engine (LibreOffice)', () => {
 				buffer: Buffer.from('From plain text.\n')
 			})
 		).toContain('From plain text.');
-		await expect(feed(page)).not.toContainText('Office engine ready');
+		await expect(notes(page)).not.toContainText('Office engine ready');
 		if (!external) expect(new Set(host.requested).size).toBe(15);
 	});
 
@@ -567,7 +568,7 @@ test.describe('Word to PDF without the Office engine', () => {
 			await page.getByRole('button', { name: 'Word to PDF', exact: true }).click();
 			const pages = await pdfPages(await downloaded(await saveResult(page)));
 			expect(pages[0]!.text).toContain('Converted anyway.');
-			await expect(feed(page)).toContainText('Using the lite engine instead.');
+			await expect(notes(page)).toContainText('Using the lite engine instead.');
 
 			// Without a fallback, the tool says why and doesn't offer to run.
 			await page.goto('tools/powerpoint-to-pdf');

@@ -146,6 +146,25 @@ export async function cachedBytes(p: Pack): Promise<number> {
 	return n;
 }
 
+/** Whether all that a first run with these packs downloads is on this device already. */
+export async function onDevice(ids: string[]): Promise<boolean> {
+	if (!('caches' in globalThis)) return false;
+	const requests = await (await caches.open(PACK_CACHE)).keys();
+	const saved = new Set(requests.map((request) => request.url));
+	/** Files named after their content, in a folder of its own for each engine. */
+	const engine = (name: string) => {
+		const folder = fileUrl(`/vendor/${name}/`);
+		return [...saved].some((url) => url.startsWith(folder));
+	};
+	return ids.every((id) => {
+		const model = MODEL_PACKS.find((pack) => pack.id === id);
+		// Text recognition brings its own engine, and Office is one. All other models run on ONNX.
+		if (!model) return id === 'ocr-eng' && engine('tesseract');
+		const complete = model.files.every((file) => saved.has(fileUrl(file.path)));
+		return complete && (id === OFFICE_PACK || engine('ort'));
+	});
+}
+
 /** How much of these pack files (root-style paths) still has to download. */
 export async function missingBytes(paths: string[]): Promise<number> {
 	const files = MODEL_PACKS.flatMap((p) => p.files).filter((f) => paths.includes(f.path));

@@ -502,7 +502,7 @@ test.describe('recipes', () => {
 			}
 			expect(pngSize(files['icon-512.png']!)).toEqual({ width: 512, height: 512 });
 
-			await run.press('Enter');
+			await page.getByRole('button', { name: 'Run again' }).press('Enter');
 			await expect(results).toBeFocused();
 			await page.getByRole('button', { name: 'Clear sample' }).press('Enter');
 			await expect(demo).toBeEnabled();

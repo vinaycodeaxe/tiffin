@@ -1,6 +1,5 @@
 import { phrase, formatBytes, ToolError, uiLabel, type TFile } from '@tiffin/core';
 
-import { executor } from '#lib/engine/executor.js';
 import { catalogue } from '#lib/catalogue.js';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
 import { toasts } from '#lib/stores/toasts.svelte.js';
@@ -41,10 +40,13 @@ export async function downloadAll(
 	until?: AbortSignal
 ): Promise<void> {
 	if (files.length === 1) return download(files[0]!, until);
-	const zipTool = (await catalogue()).registry.require('archive.zip');
+	const [{ registry }, { executor }] = await Promise.all([
+		catalogue(),
+		import('#lib/engine/executor.js')
+	]);
 	until?.throwIfAborted();
 	const [zip] = await executor.run(
-		zipTool,
+		registry.require('archive.zip'),
 		// Plain copies: Svelte state proxies can't be structured-cloned into the worker.
 		files.map((f) => ({ name: f.name, type: f.type, blob: f.blob })),
 		{ name, level: 'auto' },

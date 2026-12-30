@@ -296,6 +296,17 @@ self.addEventListener('message', (event) => {
 	else if (type === 'adopt') event.waitUntil(adopt());
 });
 
+// The message that a long run is over (lib/run/bell.ts). A click on it brings its page to the front.
+self.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	event.waitUntil(bringBack(event.notification.data));
+});
+
+async function bringBack(url: unknown) {
+	const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+	await (pages.find((page) => page.url === url) ?? pages[0])?.focus();
+}
+
 /** How much of every tool is saved for offline use (Settings → Offline). */
 async function status(target: Client | null) {
 	const list = await offlineList();

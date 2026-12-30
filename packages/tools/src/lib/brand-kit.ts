@@ -17,7 +17,6 @@ export function withBrandKits(steps: PipelineStep[], executor: Executor): Execut
 			}
 			const palette = tool.id === 'image.favicon' && palettes.get(source);
 			if (!item || !palette) return executor.run(tool, files, params, hooks);
-			palettes.delete(source);
 			// An earlier map step can expand even one input into several images.
 			// A terminal set of loose files also has a Download all (.zip) action.
 			const next = steps[item.step + 1]?.tool;

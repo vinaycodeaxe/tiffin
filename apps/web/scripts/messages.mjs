@@ -188,7 +188,7 @@ function visit(node, file) {
 		)
 			collect(node.arguments[0]);
 		if (name === 'problem') collect(node.arguments[1]);
-		if (name === 'progress') collect(node.arguments.at(-1));
+		if (name === 'progress') collect(node.arguments[1] ?? node.arguments[0]);
 		if (file === 'lib/pii.ts' && name === 'add') collect(node.arguments[0]);
 		if (name === 'details' && file === 'lib/business-docs.ts')
 			for (const argument of node.arguments.slice(1)) add(argument.value?.toLowerCase());

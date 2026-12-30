@@ -4,7 +4,9 @@
 	import { guideCopy } from '#lib/i18n/guide.js';
 	import { untrack } from 'svelte';
 	import { formatBytes, phrase, type MessageValues, type UiMessage } from '@tiffin/core';
+	import { PACK_CACHE } from '#lib/cache-names.js';
 	import { link } from '#lib/paths.js';
+	import { tab } from '#lib/run/tab.svelte.js';
 	import { pageTitle } from '#lib/site.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
@@ -57,6 +59,24 @@
 	const download = $derived(
 		tool.packs?.some((id) => id === 'office' || id === 'engine-grammar') ? 0 : data.download
 	);
+	/** The download is on this device already. Looked up again after each run. */
+	let here = $state(false);
+	$effect(() => {
+		const { packs } = tool;
+		here = false;
+		if (!download || !packs || tab.working) return;
+		void inCache(packs).then((found) => {
+			if (tool.packs === packs) here = found;
+		});
+	});
+	async function inCache(packs: string[]) {
+		try {
+			if (!(await caches.has(PACK_CACHE))) return false;
+			return await (await import('#lib/packs.js')).onDevice(packs);
+		} catch {
+			return false;
+		}
+	}
 	const guideSlots = $derived.by(() => {
 		const slots = language.messages?.index.guideSlots[tool.id];
 		return slots && new Map(guideCopy(tool.seo).map((text, i) => [text, slots[i]]));
@@ -148,7 +168,7 @@
 		<p class="lead muted">{guide(seo.lead ?? tool.summary)}</p>
 		<div class="privacy"><PrivacyLine /></div>
 		{#if download}
-			<p class="download no-print">
+			<p class="download no-print" class:gone={here || tab.working}>
 				<Icon name="download" size={16} />
 				{tr('The first run downloads {size} once. After that it works offline.', {
 					size: formatBytes(download, download < 10_000_000 ? 1 : 0)
@@ -331,6 +351,10 @@
 		gap: 7px;
 		color: var(--muted);
 		font-size: var(--fs-14);
+	}
+	/* Keeps its place, so that the tool below stays where it is. */
+	.download.gone {
+		visibility: hidden;
 	}
 	.download > :global(svg) {
 		flex: none;

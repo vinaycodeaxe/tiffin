@@ -7,7 +7,7 @@ import type { Block } from '../lib/pdf-layout';
 import { makeFile, str, throwIfAborted } from '../lib/util';
 
 export const run: RunFn = async (files, params, ctx) => {
-	ctx.log('Loading the on-device OCR engine…');
+	ctx.progress(0, 'Loading OCR engine');
 	let done = 0;
 	/** How much of a picture this reading of it is: it's read twice, and its columns once more. */
 	let share = 1 / 3;

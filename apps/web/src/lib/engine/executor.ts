@@ -7,6 +7,7 @@ import {
 	type DeviceInfo,
 	type Executor,
 	type JobHooks,
+	type Look,
 	type Params,
 	type TFile,
 	type UiMessage,
@@ -14,6 +15,7 @@ import {
 } from '@tiffin/core';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
 import { assetUrl, packsUrl } from '#lib/paths.js';
+import { paced } from './pace.js';
 
 let device: DeviceInfo | null = null;
 export function getDevice(): DeviceInfo {
@@ -73,12 +75,21 @@ class Gate {
 
 /** Messages posted back by tool.worker.ts. */
 interface WorkerReply {
-	type: 'progress' | 'log' | 'done' | 'error';
+	type: 'progress' | 'log' | 'show' | 'done' | 'error';
 	id: number;
 	fraction?: number;
 	message?: UiMessage;
+	stage?: 'prepare';
+	look?: Look;
 	files?: TFile[];
-	error?: { name: string; message: string; detail?: UiMessage; hint?: UiMessage };
+	error?: ThrownError;
+}
+interface ThrownError {
+	name: string;
+	message: string;
+	detail?: UiMessage;
+	hint?: UiMessage;
+	technical?: string;
 }
 
 interface Slot {
@@ -91,6 +102,19 @@ interface Job {
 	reject: (e: unknown) => void;
 	hooks: JobHooks;
 	slot: Slot;
+}
+
+/** The error as the tool threw it. One that nobody wrote for people stays recognisable as that. */
+function thrown({ name, message, detail, hint, technical }: ThrownError): Error {
+	return detail
+		? new ToolError(detail, hint, { cause: technical })
+		: Object.assign(new Error(message), { name, hint });
+}
+
+/** A picture that nobody would see is let go at once. */
+function show(look: Look, hooks: JobHooks | undefined) {
+	if (look.kind === 'picture' && (document.hidden || !hooks?.onShow)) look.picture.close();
+	else hooks?.onShow?.(look);
 }
 
 /** A dedicated instance can be terminated without affecting the pool or bundling codecs twice. */
@@ -160,8 +184,8 @@ class WorkerPool {
 					? loadFailure()
 					: new ToolError(
 							'The tool stopped unexpectedly.',
-							message ||
-								'The file may be too large for this device — try a smaller one or a computer.'
+							'The file may be too large for this device — try a smaller one or a computer.',
+							{ cause: message || undefined }
 						)
 			);
 		}
@@ -176,8 +200,9 @@ class WorkerPool {
 
 	private onMessage(msg: WorkerReply) {
 		const job = this.jobs.get(msg.id);
+		if (msg.look) return show(msg.look, job?.hooks);
 		if (!job) return;
-		if (msg.type === 'progress') job.hooks.onProgress(msg.fraction ?? 0, msg.message);
+		if (msg.type === 'progress') job.hooks.onProgress(msg.fraction ?? 0, msg.message, msg.stage);
 		else if (msg.type === 'log') job.hooks.onLog(msg.message ?? '');
 		else if (msg.type === 'done' || msg.type === 'error') {
 			this.jobs.delete(msg.id);
@@ -185,13 +210,7 @@ class WorkerPool {
 			if (msg.type === 'done') job.resolve(msg.files ?? []);
 			else if (msg.error?.name === 'AbortError') job.reject(new CancelledError());
 			else if (isLoadFailure(msg.error?.message)) job.reject(loadFailure());
-			else
-				job.reject(
-					new ToolError(
-						msg.error?.detail ?? msg.error?.message ?? 'Something went wrong.',
-						msg.error?.hint
-					)
-				);
+			else job.reject(thrown(msg.error!));
 		}
 	}
 
@@ -255,8 +274,9 @@ async function runMain(
 		const mod = await load();
 		return await mod.run(files, params, {
 			signal: hooks.signal,
-			progress: hooks.onProgress,
+			progress: paced(hooks.onProgress),
 			log: hooks.onLog,
+			show: (look) => show(look, hooks),
 			device: getDevice(),
 			assetUrl,
 			packsUrl: packsUrl()

@@ -16,6 +16,7 @@
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { recipeIcon } from '#lib/recipes/icons.js';
 	import RecipeRunner from '#lib/recipes/RecipeRunner.svelte';
+	import { tabTitle } from '#lib/run/tab.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -28,6 +29,9 @@
 	let shared = $state(false);
 	let problem = $state<UiMessage | null>(null);
 	let loaded = $state(false);
+	const title = $derived(
+		pageTitle(recipe ? tr('{name} — recipe', { name: recipe.name }) : tr('Run a recipe'))
+	);
 
 	async function read() {
 		problem = null;
@@ -78,9 +82,7 @@
 </script>
 
 <svelte:head>
-	<title
-		>{pageTitle(recipe ? tr('{name} — recipe', { name: recipe.name }) : tr('Run a recipe'))}</title
-	>
+	<title>{tabTitle(title)}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 

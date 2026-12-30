@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 import {
+	explainError,
+	MessageError,
 	phrase,
 	ToolError,
 	uiLabel,
@@ -14,6 +16,7 @@ import type { SoundRequest, SoundResult } from '@tiffin/tools/media/sound';
 import { workerRunners } from '@tiffin/tools/runners.worker';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
 import { jobs } from './jobs/index.js';
+import { paced } from './pace.js';
 import { work, type WorkMessage } from './work.js';
 
 type RunMessage = {
@@ -33,7 +36,8 @@ export type SoundMessage = { type: 'sound'; request: SoundRequest; mobile: boole
 export type SoundReply = SoundResult | { kind: 'error'; message: UiMessage };
 
 const controllers = new Map<number, AbortController>();
-const post = (m: unknown) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
+const post = (m: unknown, transfer: Transferable[] = []) =>
+	(self as unknown as DedicatedWorkerGlobalScope).postMessage(m, transfer);
 
 self.onmessage = async (
 	e: MessageEvent<RunMessage | CancelMessage | SoundMessage | WorkMessage>
@@ -61,21 +65,18 @@ self.onmessage = async (
 	const { id } = msg;
 	const controller = new AbortController();
 	controllers.set(id, controller);
-	let lastProgress = 0;
 	try {
 		const load = workerRunners[msg.tool];
 		if (!load) throw new ToolError(phrase('Unknown tool {tool}', { tool: msg.tool }));
 		const mod = await load();
 		const files = await mod.run(msg.files, msg.params, {
 			signal: controller.signal,
-			progress: (fraction, message) => {
-				const now = performance.now();
-				// ≤10 updates per second keeps the main thread free.
-				if (now - lastProgress < 100 && fraction < 1) return;
-				lastProgress = now;
-				post({ type: 'progress', id, fraction, message });
-			},
+			progress: paced((fraction, message, stage) =>
+				post({ type: 'progress', id, fraction, message, stage })
+			),
 			log: (message) => post({ type: 'log', id, message }),
+			show: (look) =>
+				post({ type: 'show', id, look }, look.kind === 'picture' ? [look.picture] : []),
 			device: msg.device,
 			assetUrl: (p) => new URL(vendorPath(p).replace(/^\/+/, ''), msg.assets).href,
 			packsUrl: msg.packs
@@ -89,8 +90,9 @@ self.onmessage = async (
 			error: {
 				name: e2?.name ?? 'Error',
 				message: e2?.message ?? String(err),
-				detail: err instanceof ToolError ? err.detail : undefined,
-				hint: err instanceof ToolError ? err.advice : e2?.hint
+				detail: err instanceof MessageError ? err.detail : undefined,
+				hint: err instanceof ToolError ? err.advice : e2?.hint,
+				technical: explainError(err).technical
 			}
 		});
 	} finally {

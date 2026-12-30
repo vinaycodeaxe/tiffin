@@ -54,6 +54,14 @@ Only the public tasks in `apps/web/src/lib/i18n/tool-pages.ts` have separate tra
 4. Check search terms and link the task from a relevant existing tool in `apps/web/src/routes/[[lang]]/tools/[slug]/+page.server.ts`. The catalogue and sitemap include shortcuts, but only distinct tasks count. Magic Drop uses file compatibility; only transforms can be recipe steps.
 5. A new tool appears on its category's page, in the A to Z list and in `/llms.txt` by itself. To feature it, add its ID to the category's first six in `apps/web/src/lib/categories.ts`, to Home's popular tools (`FEATURED` in `apps/web/src/lib/registry.ts`) or to one of Home's goals (`apps/web/src/lib/home/goals.server.ts`).
 
+People can wait for minutes while a tool runs, so `run()` tells them what they want to know:
+
+- `ctx.progress(fraction, message)` says how much of the whole job is done, as a share of the time it takes. The app works out the minutes left from it, so a fraction that jumps, or waits at 99%, misleads people. If a job can take long, say what it does and where it is, each as a phrase of its own: `phrase('{what} · {where}', { what: phrase('Listening'), where: phrase('{count} of {total}', { count: '24:10', total: '1:52:52' }) })`.
+- When something has to download first, report that from 0 to 1 with `'prepare'` as the third argument, but not when it comes from the cache. The job itself then starts at 0.
+- `ctx.log(message)` is for what people should know about the result, such as a file that was skipped. The last four show right below it, and all of them behind “Finished in …”. Never use it for progress.
+- `ctx.show?.(look)` gives people something real to look at: the newest words, or about once a second a small picture of what is being made. The app closes the pictures.
+- When it can't be done, throw `new ToolError('What went wrong.', 'What to do about it.', { cause: error })`. The browser's or an engine's own words belong in `cause`: they show only under “What happened”.
+
 When most people want one of a few values, such as a size limit, add `quick: { label, choices: [{ label, params }] }`. One tap on a choice sets all it needs, for example the mode and the size. The choices show above the options before and after a file is added, and in the recipe builder.
 
 When many people search for one of those values, such as “compress pdf to 100kb”, it can get a page of its own in `apps/web/src/lib/exact-sizes.server.ts`. The page opens the tool with the size set. The tool's own page, the A to Z list, the sitemap and `/llms.txt` link it by themselves. Search engines treat pages that differ only in a number as spam, so add a size only with results you measured and advice that fits no other size. Measure again after changing a compressor.
@@ -62,7 +70,7 @@ When many people search for one of those values, such as “compress pdf to 100k
 
 Keep catalogue metadata out of landing-page JavaScript. Project cards in `+page.server.ts` and use `catalogue()` on demand. The full `ToolDefinition` includes the guide for prerendering; `@tiffin/tools/catalogue` provides just the runtime `ToolMeta` for search, recipes and handoffs. Run `pnpm --filter web budget:growth` to compare first loads with ten extra placeholder tools. Only the real build generates the offline pack and checks the hosting configuration.
 
-For each public starter in `packages/tools/src/recipes.ts`, add its searchable page title and task groups to `apps/web/src/lib/recipes/tasks.ts`. Add the summary, practical tip and related starter IDs to `apps/web/src/routes/recipes/[id]/guides.server.ts` so only that page gets the full guide. Keep both separate from the recipe itself and out of saved settings and share codes.
+For each public starter in `packages/tools/src/recipes.ts`, add its searchable page title and task groups to `apps/web/src/lib/recipes/tasks.ts`. Add the summary, practical tip and related starter IDs to `apps/web/src/routes/recipes/[id]/guides.server.ts` so only that page gets the full guide. If a run can take long, also list the settings that decide whether it was worth it, for each step under `choices`. The page then offers them with the tools' own form, and links, copies and the builder take them along. Keep all this separate from the recipe itself and out of saved settings and share codes.
 
 Use the prerendered tool or starter path for public links, never the current address or a saved recipe. For a featured sharing card, add the text in `apps/web/src/lib/previews.server.ts` and the illustration in `apps/web/scripts/make-preview.mjs`. Run `node apps/web/scripts/make-preview.mjs` and commit the generated PNG. These images are for link previews only, not page content or offline downloads.
 
@@ -91,6 +99,8 @@ Letters in Urdu hang into the next line. Where text can wrap, write a line heigh
 Don't repeat what is true of every tool. `PrivacyLine.svelte` says once per page that a tool runs on the device. Cards name only exceptions: a first download of 5 MB or more, worked out from `packs.json`, or a model that only Google Chrome has (`needs: ['chrome-ai']`).
 
 A tool's screen has one order: add a file, choose options, download. Next to Download, `Results.svelte` keeps three next steps and the optional tip. Everything else goes under **More**. `RunPanel.svelte` keeps the main button in view from the first file until the result is there, so give a screen only one.
+
+While a tool or a recipe works, everything else makes way for `lib/run/WorkCard.svelte`: how long it still takes, what it does and what comes next. A run that ends within 0.6 seconds shows only in its button. Nobody loses work by accident: `RunGuard.svelte` asks before they leave, Stop asks once there is work to lose, and `RunState` keeps the files of the last finished step, so that a failed one can be tried again. Screen readers hear only the start, each step, every quarter and the end. In browser tests, `scriptTools()` from `tests/scripted-tools.ts` stands in for the tools, so that an hour passes in a moment.
 
 In a studio, give the first step's `DropZone` the variant `hero` until a file is there, then `compact`. The file button is then the page's main button, and the tool's own action takes over once it has something to work on. The title says what to add (“Add a PDF”), the hint which types and sizes fit. Don't mention dropping or pasting: `DropZone` does where there's a mouse, and elsewhere the classes `with-mouse` and `with-touch` show the right words. Show settings, formats and downloads only when there's something to save.
 

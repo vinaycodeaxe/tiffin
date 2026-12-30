@@ -13,7 +13,7 @@ export const entries: EntryGenerator = () => starterRecipes.map((r) => ({ id: r.
 export const load: PageServerLoad = ({ params }) => {
 	const recipe = starterRecipes.find((r) => r.id === params.id);
 	if (!recipe) error(404, uiLabel('Recipe not found'));
-	const { related, ...guide } = starterGuide(recipe.id);
+	const { related, choices, ...guide } = starterGuide(recipe.id);
 	const path = `/recipes/${recipe.id}` as const;
 	return {
 		recipe,
@@ -21,7 +21,7 @@ export const load: PageServerLoad = ({ params }) => {
 		path,
 		preview: previewFor(path),
 		sampleLogo: recipe.id === 'brand-kit' ? sampleLogo : undefined,
-		info: recipeInfo(recipe),
+		info: recipeInfo(recipe, choices),
 		guide,
 		related: related.map((id) => ({ href: link(`/recipes/${id}`), title: starterGuide(id).title })),
 		checker: ['form-upload-photo', 'exam-form-photo'].includes(recipe.id)

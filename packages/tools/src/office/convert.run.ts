@@ -1,8 +1,8 @@
-import { phrase, formatBytes, OFFICE_TYPES, renameFile, resolveParams, ToolError, type RunContext, type RunFn, type TFile, type UiMessage } from '@tiffin/core';
+import { phrase, formatBytes, OFFICE_TYPES, renameFile, renderMessage, resolveParams, ToolError, type RunContext, type RunFn, type TFile, type UiMessage } from '@tiffin/core';
 import { INDIC_SCRIPTS, fontPath } from '../lib/fonts';
 import type { Fit, Orientation, PageSetup, Paper } from '../lib/office-layout';
 import { usualPaper } from '../lib/paper';
-import { cacheStore, chunkUrl, downloadChunks, downloadOffice, freeSpace, memoryStore, missingChunks, officeChunks, officeSize, pruneOldChunks, type ChunkStore, type PackChunk } from '../lib/office-pack';
+import { cacheStore, chunkUrl, downloadChunks, downloadOffice, freeSpace, memoryStore, missingChunks, officeChunks, officeSize, pruneOldChunks, type ChunkStore, type DownloadProgress, type PackChunk } from '../lib/office-pack';
 import { officeEnvironment, officeSupport } from '../lib/office-support';
 import { bool, makeFile, str, throwIfAborted } from '../lib/util';
 import type { EngineConvert, EngineInit, EngineReply } from './engine.worker';
@@ -44,6 +44,9 @@ const convertTimeout = (bytes: number) => 120_000 + (bytes / 1_048_576) * 10_000
  * SPARE_THREADS): it may wait for that thread forever, so the engine is replaced and the document tried again.
  */
 const SHORT_GRACE_MS = 10_000;
+/** How far a job is while the engine starts, and while it converts. LibreOffice itself doesn't say. */
+const STARTING = 0.05;
+const CONVERTING = 0.3;
 
 interface Waiting {
 	resolve: (r: { bytes: ArrayBuffer; kind: string }) => void;
@@ -108,7 +111,7 @@ class Engine {
 			};
 			this.worker.onerror = (e) => {
 				e.preventDefault();
-				const err = new ToolError('The Office engine stopped unexpectedly.', e.message || 'Please try again; a computer with more free memory helps.');
+				const err = stoppedEngine(e.message);
 				reject(err);
 				for (const w of this.waiting.values()) w.reject(err);
 				this.waiting.clear();
@@ -196,9 +199,12 @@ function engineMessage(code: string, message: UiMessage): Error {
 		case 'missing':
 			return new ToolError(message);
 		default:
-			return new ToolError('The Office engine stopped unexpectedly.', message);
+			return stoppedEngine(renderMessage(message));
 	}
 }
+
+const stoppedEngine = (why: string) =>
+	new ToolError('The Office engine stopped unexpectedly.', 'Please try again; a computer with more free memory helps.', { cause: why || undefined });
 
 let engine: Engine | null = null;
 let sessionStore: ChunkStore | null = null;
@@ -221,11 +227,19 @@ async function store(): Promise<{ store: ChunkStore; persistent: boolean }> {
 	return { store: sessionStore, persistent: false };
 }
 
+/** Reports a download of the engine. It comes before the job and isn't part of it. */
+const downloading = (ctx: Pick<RunContext, 'progress'>) => (p: DownloadProgress) =>
+	ctx.progress(
+		p.done / p.total,
+		phrase('{what} · {where}', {
+			what: phrase('Office engine download'),
+			where: phrase('{count} of {total}', { count: formatBytes(p.transferred), total: formatBytes(p.transferTotal) })
+		}),
+		'prepare'
+	);
+
 /** Downloads whatever the engine still needs. Returns false when it was all there. */
-export async function ensureOfficePack(
-	ctx: Pick<RunContext, 'assetUrl' | 'packsUrl' | 'signal'>,
-	onProgress: (fraction: number, message: UiMessage) => void
-): Promise<boolean> {
+export async function ensureOfficePack(ctx: Pick<RunContext, 'assetUrl' | 'packsUrl' | 'signal' | 'progress'>): Promise<boolean> {
 	const { store: s, persistent } = await store();
 	const missing = await missingChunks(ctx, s);
 	if (!missing.length) return false;
@@ -241,14 +255,7 @@ export async function ensureOfficePack(
 				'Free up disk space, or remove other offline downloads in Settings.'
 			)
 		);
-	await downloadOffice(ctx, s, {
-		signal: ctx.signal,
-		onProgress: (p) =>
-			onProgress(p.done / p.total, phrase('Downloading the Office engine · {transferred} of {total}', {
-				transferred: formatBytes(p.transferred),
-				total: formatBytes(p.transferTotal)
-			}))
-	}).catch(unavailable);
+	await downloadOffice(ctx, s, { signal: ctx.signal, onProgress: downloading(ctx) }).catch(unavailable);
 	const chunks = officeChunks();
 	await pruneOldChunks(s, new Set([...chunks.wasm, ...chunks.data].map((f) => chunkUrl(ctx, f))));
 	return true;
@@ -298,24 +305,14 @@ async function directChunks(ctx: RunContext, s: ChunkStore, files: PackChunk[]):
 	}
 	if (Object.keys(out).length === files.length) return out;
 	const temp = memoryStore();
-	await downloadChunks(ctx, temp, {
-		signal: ctx.signal,
-		onProgress: (p) =>
-			ctx.progress(
-				0.7 * (p.done / p.total),
-				phrase('Downloading the Office engine · {transferred} of {transferTotal}', {
-					transferred: formatBytes(p.transferred),
-					transferTotal: formatBytes(p.transferTotal)
-				})
-			)
-	}, files).catch(unavailable);
+	await downloadChunks(ctx, temp, { signal: ctx.signal, onProgress: downloading(ctx) }, files).catch(unavailable);
 	for (const f of files) out[chunkUrl(ctx, f)] = (await temp.get(chunkUrl(ctx, f)))!.buffer as ArrayBuffer;
 	return out;
 }
 
 /** Starts an engine and waits until it's ready (or stops it, when the run is cancelled meanwhile). */
 async function launch(init: EngineInit, ctx: RunContext): Promise<Engine> {
-	const e = new Engine(init, (m) => ctx.progress(0.75, m));
+	const e = new Engine(init, (m) => ctx.progress(STARTING, m));
 	engine = e;
 	const abort = () => e.stop();
 	ctx.signal.addEventListener('abort', abort, { once: true });
@@ -338,7 +335,7 @@ export interface OfficeOptions {
 export async function convertWithEngine(file: TFile, opts: OfficeOptions, ctx: RunContext): Promise<TFile> {
 	const support = officeSupport(officeEnvironment(ctx.device.platform));
 	if (!support.ok) throw new ToolError(support.message, support.hint);
-	if (await ensureOfficePack(ctx, (f, m) => ctx.progress(f * 0.7, m))) ctx.log(
+	if (await ensureOfficePack(ctx)) ctx.log(
 		phrase('Office engine downloaded ({officeSize}, kept for offline use)', {
 			officeSize: formatBytes(officeSize().download)
 		})
@@ -347,7 +344,7 @@ export async function convertWithEngine(file: TFile, opts: OfficeOptions, ctx: R
 	const fresh = !engine || engine.dead;
 	const e = await startEngine(ctx);
 	if (fresh) ctx.log('Office engine ready — LibreOffice is running on this device');
-	ctx.progress(0.85, phrase('Converting {name}…', { name: file.name }));
+	ctx.progress(CONVERTING, phrase('Converting {name}…', { name: file.name }));
 	const job = async () => ({ name: file.name, input: await file.blob.arrayBuffer(), to: opts.to, layout: opts.layout, pdf: opts.pdf });
 	let result: { bytes: ArrayBuffer; kind: string };
 	try {

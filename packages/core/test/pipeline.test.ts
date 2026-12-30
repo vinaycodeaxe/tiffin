@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ToolRegistry } from '../src/registry';
 import { renderMessage } from '../src/message';
-import { runPipeline, type Executor, type ItemState } from '../src/pipeline';
-import type { TFile, ToolDefinition, ToolMeta } from '../src/types';
+import { runPipeline, type Checkpoint, type Executor, type ItemState, type JobHooks, type StepProgress } from '../src/pipeline';
+import { ToolError, type TFile, type ToolDefinition, type ToolMeta } from '../src/types';
 
 const seo = { answer: 'x', steps: [] };
 const base: Pick<
@@ -90,7 +90,7 @@ function executor(log: string[] = []): Executor {
 					return t.split(',').map((part, i) => txt(`${files[0]!.name}#${i}`, part));
 				}
 				case 'img.fail':
-					if ((await read(files[0]!)).includes('bad')) throw new Error('broken file');
+					if ((await read(files[0]!)).includes('bad')) throw new ToolError('broken file');
 					return files;
 				case 'zip':
 					return [txt('joined.txt', (await Promise.all(files.map(read))).join('|'))];
@@ -112,7 +112,7 @@ describe('runPipeline', () => {
 				registry,
 				executor: executor(calls),
 				concurrency: 1,
-				events: { onProgress: (p) => progress.push(p) }
+				events: { onProgress: (p) => progress.push(p.fraction) }
 			}
 		);
 		expect(calls).toEqual([
@@ -129,26 +129,26 @@ describe('runPipeline', () => {
 
 	it('passes through files a step cannot accept, and says so', async () => {
 		const pdf: TFile = { name: 'doc.pdf', type: 'application/pdf', blob: new Blob(['%PDF']) };
-		const logs: string[] = [];
+		const warnings: string[] = [];
 		const result = await runPipeline([{ tool: 'img.upper' }], [pdf, txt('a', 'hi'), pdf], {
 			registry,
 			executor: executor(),
-			events: { onLog: (m) => logs.push(renderMessage(m)) }
+			events: { onWarning: (id, m) => (warnings[id] = renderMessage(m)) }
 		});
 		expect(result.files.map((f) => f.name)).toEqual(['doc.pdf', 'a', 'doc.pdf']);
 		expect(await read(result.files[1]!)).toBe('HI');
-		expect(logs).toEqual(['Upper: 2 file(s) passed through unchanged']);
+		expect(warnings).toEqual(['Upper: 2 file(s) passed through unchanged']);
 	});
 
 	it('skips a reduce step with no matching files', async () => {
-		const logs: string[] = [];
+		const warnings: string[] = [];
 		const result = await runPipeline([{ tool: 'pdf.only' }], [txt('a', 'x')], {
 			registry,
 			executor: executor(),
-			events: { onLog: (m) => logs.push(renderMessage(m)) }
+			events: { onWarning: (id, m) => (warnings[id] = renderMessage(m)) }
 		});
 		expect(result.files.map((f) => f.name)).toEqual(['a']);
-		expect(logs.some((l) => l.includes('skipped'))).toBe(true);
+		expect(warnings).toEqual(['PDF only skipped: needs at least 1 matching file(s)']);
 	});
 
 	it('collects per-file errors and keeps going by default', async () => {
@@ -159,7 +159,7 @@ describe('runPipeline', () => {
 			{ registry, executor: executor(), events: { onItem: (s) => items.push(s) } }
 		);
 		expect(result.files.map((f) => f.name)).toEqual(['good', 'good2']);
-		expect(result.errors).toEqual([{ step: 0, tool: 'img.fail', file: 'bad', message: 'broken file' }]);
+		expect(result.errors).toEqual([{ step: 0, tool: 'img.fail', file: 'bad', item: 1, message: 'broken file' }]);
 		expect(items.filter((s) => s.status === 'error').map((s) => s.name)).toEqual(['bad']);
 	});
 
@@ -236,5 +236,225 @@ describe('runPipeline', () => {
 		};
 		expect(await run({ output: 'all' })).toEqual(['img.one-or-all:a+b+c']);
 		expect(await run()).toEqual(['img.one-or-all:a', 'img.one-or-all:b', 'img.one-or-all:c']);
+	});
+
+	it('says which step is really running, and how far that one is', async () => {
+		const seen: string[] = [];
+		const steps = [{ tool: 'img.upper' }, { tool: 'pdf.only' }, { tool: 'img.split' }, { tool: 'zip' }];
+		const events = {
+			onStep: (i: number, phase: string) => seen.push(`${i} ${phase}`),
+			onProgress: ({ step, fraction }: StepProgress) => seen.push(`${step} ${fraction}`)
+		};
+		await runPipeline(steps, [txt('a', 'x,y')], { registry, executor: executor(), events });
+		expect(seen.filter((line, i) => line !== seen[i - 1])).toEqual([
+			...['0 start', '0 0', '0 0.5', '0 1', '0 done'],
+			'1 skipped',
+			...['2 start', '2 0', '2 0.5', '2 1', '2 done'],
+			...['3 start', '3 0', '3 0.5', '3 1', '3 done']
+		]);
+	});
+
+	it('starts a step with its first file and ends it with its last one', async () => {
+		const seen: string[] = [];
+		const events = { onStep: (i: number, phase: string) => seen.push(`${i} ${phase}`) };
+		const files = [txt('a', 'x'), txt('b', 'y'), txt('c', 'z')];
+		await runPipeline([{ tool: 'img.upper' }, { tool: 'img.split' }], files, { registry, executor: executor(), events, concurrency: 1 });
+		expect(seen).toEqual(['0 start', '1 start', '0 done', '1 done']);
+	});
+
+	it('counts the time each step takes once it is known, and big files for more', async () => {
+		vi.useFakeTimers({ toFake: ['performance'] });
+		const slow: Executor = {
+			run: async (tool, files) => {
+				vi.advanceTimersByTime((tool.id === 'img.upper' ? 9 : 1) * files[0]!.blob.size);
+				return files;
+			}
+		};
+		const seen: number[] = [];
+		await runPipeline([{ tool: 'img.upper' }, { tool: 'img.split' }], [txt('small', 'x'), txt('big', 'x'.repeat(98))], {
+			registry,
+			executor: slow,
+			concurrency: 1,
+			events: { onProgress: ({ together }) => seen.push(Math.round(together * 10) / 10) }
+		});
+		vi.useRealTimers();
+		// The small file is next to nothing. Of the big one, the first step is nine tenths.
+		expect(seen.filter((share, i) => share !== seen[i - 1])).toEqual([0, 0.1, 0.9, 1]);
+	});
+
+	it('keeps ticks out of the notes, and downloads out of the progress', async () => {
+		const [notes, seen]: [string[], string[]] = [[], []];
+		const loading: Executor = {
+			async run(_tool, files, _params, { onProgress, onLog, onShow }) {
+				onProgress(0.25, '1 of 4 MB', 'prepare');
+				onProgress(0.5, 'Listening');
+				onShow?.({ kind: 'words', lines: [{ at: 1, text: 'Hello' }] });
+				onLog('12 words');
+				return files;
+			}
+		};
+		const said: string[] = [];
+		for (const tool of ['img.upper', 'zip'])
+			await runPipeline([{ tool }], [txt('a', 'x')], {
+				registry,
+				executor: loading,
+				events: {
+					onLog: (m) => notes.push(renderMessage(m)),
+					onShow: (look) => said.push(look.kind === 'words' ? look.lines[0]!.text : ''),
+					onProgress: ({ fraction, message, prepare }) => message && seen.push(`${renderMessage(message)}: ${prepare ?? '-'} ${fraction}`)
+				}
+			});
+		expect(notes).toEqual(['12 words', '12 words']);
+		expect(said).toEqual(['Hello', 'Hello']);
+		expect(seen).toEqual(['1 of 4 MB: 0.25 0', 'Listening: - 0.5', '1 of 4 MB: 0.25 0', 'Listening: - 0.5']);
+	});
+
+	it('shows a download only while no other file is worked on', async () => {
+		const jobs: { hooks: JobHooks; done: () => void }[] = [];
+		const waiting: Executor = { run: (_tool, files, _params, hooks) => new Promise((resolve) => jobs.push({ hooks, done: () => resolve(files) })) };
+		const seen: (number | undefined)[] = [];
+		const run = runPipeline([{ tool: 'img.upper' }], [txt('a', 'x'), txt('b', 'y')], {
+			registry,
+			executor: waiting,
+			events: { onProgress: ({ message, prepare }) => message && seen.push(prepare) }
+		});
+		await vi.waitFor(() => expect(jobs).toHaveLength(2));
+		const [a, b] = jobs.map((job) => job.hooks.onProgress);
+		// The other one waits for its turn, as only one heavy job runs at a time.
+		jobs[0]!.hooks.onStart?.();
+		a!(0.1, 'loading', 'prepare');
+		jobs[1]!.hooks.onStart?.();
+		a!(0.15, 'loading', 'prepare');
+		b!(0.2, 'loading', 'prepare');
+		b!(0.1, 'working');
+		a!(0.3, 'loading', 'prepare');
+		jobs.forEach((job) => job.done());
+		await run;
+		expect(seen).toEqual([0.1, 0.2, undefined]);
+	});
+
+	it('tells people what a technical error means, with its text apart', async () => {
+		const broken = (error: unknown): Executor => ({ run: () => Promise.reject(error) });
+		const outcome = async (error: unknown) => {
+			const { errors } = await runPipeline([{ tool: 'img.upper' }], [txt('a', 'x')], { registry, executor: broken(error) });
+			return [renderMessage(errors[0]!.message), errors[0]!.technical];
+		};
+		expect(await outcome(new ToolError('This photo is damaged.', 'Try another one.'))).toEqual(['This photo is damaged. Try another one.', undefined]);
+		expect(await outcome(new ToolError('Converting failed.', undefined, { cause: new TypeError('x is undefined') }))).toEqual(['Converting failed.', 'TypeError: x is undefined']);
+		expect(await outcome(new TypeError('x is undefined'))).toEqual(['Something went wrong.', 'TypeError: x is undefined']);
+		expect((await outcome(new RangeError('Array buffer allocation failed')))[0]).toContain('ran out of memory');
+		expect((await outcome(new DOMException('gone', 'NotReadableError')))[0]).toContain('can’t be read any more');
+		expect((await outcome(new DOMException('full', 'QuotaExceededError')))[0]).toContain('enough free space');
+	});
+});
+
+describe('going on from finished work', () => {
+	/** Runs until `stopAt` starts, then stops, and hands back what was kept. */
+	async function until(stopAt: string, steps: { tool: string }[], files: TFile[]) {
+		const [kept, calls]: [Checkpoint[], string[]] = [[], []];
+		const controller = new AbortController();
+		const inner = executor(calls);
+		await expect(
+			runPipeline(steps, files, {
+				registry,
+				concurrency: 1,
+				signal: controller.signal,
+				executor: {
+					run(tool, inputs, params, hooks) {
+						if (`${tool.id}:${inputs[0]!.name}` === stopAt) controller.abort();
+						return inner.run(tool, inputs, params, hooks);
+					}
+				},
+				events: { onCheckpoint: (c) => kept.push(c) }
+			})
+		).rejects.toMatchObject({ name: 'AbortError' });
+		return kept.at(-1);
+	}
+
+	it('runs only what is left, with other settings for that', async () => {
+		const steps = [{ tool: 'img.upper' }, { tool: 'img.split' }, { tool: 'img.one-or-all' }];
+		const files = [txt('a', 'x,y')];
+		const from = await until('img.one-or-all:a#0', steps, files);
+		expect(from).toMatchObject({ finished: 2, settled: 2 });
+		const [calls, begun]: [string[], number[]] = [[], []];
+		const result = await runPipeline([...steps.slice(0, 2), { tool: 'img.one-or-all', params: { output: 'all' } }], files, {
+			registry,
+			executor: executor(calls),
+			from,
+			events: { onStep: (i, phase) => phase === 'start' && begun.push(i) }
+		});
+		expect(calls).toEqual(['img.one-or-all:a#0+a#1']);
+		expect(begun).toEqual([2]);
+		expect(await Promise.all(result.files.map(read))).toEqual(['X', 'Y']);
+		expect(result.inputBytes).toBe(3);
+	});
+
+	it('keeps the files of a batch that are through, and the errors of the others', async () => {
+		const steps = [{ tool: 'img.fail' }, { tool: 'img.upper' }, { tool: 'zip' }];
+		const files = [txt('a', 'one'), txt('b', 'bad'), txt('c', 'three'), txt('d', 'four')];
+		const from = await until('img.fail:d', steps, files);
+		expect(from).toMatchObject({ finished: 0, settled: 2 });
+		expect(from!.made.map((made) => made?.length)).toEqual([1, 0, 1, undefined]);
+		const calls: string[] = [];
+		const items: ItemState[] = [];
+		const result = await runPipeline(steps, files, { registry, executor: executor(calls), from, events: { onItem: (s) => items.push(s) } });
+		expect(calls).toEqual(['img.fail:d', 'img.upper:d', 'zip:a+c+d']);
+		expect(await read(result.files[0]!)).toBe('ONE|THREE|FOUR');
+		expect(result.errors.map((e) => e.file)).toEqual(['b']);
+		expect(items.slice(0, 3).map((s) => s.status)).toEqual(['done', 'error', 'done']);
+	});
+
+	it('still knows which files failed or were let through, also under a new name', async () => {
+		const pdf: TFile = { name: 'c.pdf', type: 'application/pdf', blob: new Blob(['%PDF']) };
+		const steps = [{ tool: 'img.split' }, { tool: 'img.fail' }];
+		const files = [txt('a', 'one'), txt('b', 'bad'), pdf, txt('d', 'four'), pdf];
+		const from = await until('img.split:d', steps, files);
+		const items: ItemState[] = [];
+		const warnings: string[] = [];
+		await runPipeline(steps, files, {
+			registry,
+			executor: executor(),
+			from,
+			events: { onItem: (s) => items.push(s), onWarning: (id, m) => (warnings[id] = renderMessage(m)) }
+		});
+		expect(items.slice(0, 3)).toMatchObject([{ status: 'done' }, { name: 'b', status: 'error', error: 'broken file' }, { status: 'done' }]);
+		expect(warnings).toEqual(['Split: 2 file(s) passed through unchanged', 'Fail: 2 file(s) passed through unchanged']);
+	});
+
+	it('keeps nothing of a batch in which every file failed, so that all are tried again', async () => {
+		const onCheckpoint = vi.fn();
+		await runPipeline([{ tool: 'img.fail' }], [txt('a', 'bad'), txt('b', 'bad')], { registry, executor: executor(), events: { onCheckpoint } });
+		expect(onCheckpoint).not.toHaveBeenCalled();
+	});
+
+	it('keeps what was converted when combining it fails', async () => {
+		const steps = [{ tool: 'img.upper-then-join', params: { join: true } }];
+		const from = await until('zip:a', steps, [txt('a', 'x'), txt('b', 'y')]);
+		expect(from).toMatchObject({ finished: 0, settled: 1 });
+		const calls: string[] = [];
+		const phases: string[] = [];
+		const events = { onStep: (_: number, phase: string) => phases.push(phase) };
+		const result = await runPipeline(steps, [], { registry, executor: executor(calls), from, events });
+		expect(calls).toEqual(['zip:a+b']);
+		expect(phases).toEqual(['start', 'done']);
+		expect(result.files.map((f) => f.name)).toEqual(['joined.txt']);
+	});
+
+	it('ends with the step that failed, and what came before it is kept', async () => {
+		const kept: Checkpoint[] = [];
+		const phases: string[] = [];
+		const steps = [{ tool: 'img.upper' }, { tool: 'img.fail' }, { tool: 'img.split' }, { tool: 'zip' }];
+		const damaged: Executor = {
+			run: (tool, files, params, hooks) => (tool.id === 'img.fail' ? Promise.reject(new ToolError('broken file')) : executor().run(tool, files, params, hooks))
+		};
+		const result = await runPipeline(steps, [txt('a', 'x')], {
+			registry,
+			executor: damaged,
+			events: { onCheckpoint: (c) => kept.push(c), onStep: (i, phase) => phases.push(`${i} ${phase}`), onLog: (m) => phases.push(renderMessage(m)) }
+		});
+		expect(result).toMatchObject({ files: [], errors: [{ step: 1, message: 'broken file' }] });
+		expect(phases).toEqual(['0 start', '0 done', '1 start', '1 failed']);
+		expect(kept.at(-1)).toMatchObject({ finished: 1 });
+		expect(await read(kept.at(-1)!.files[0]!)).toBe('X');
 	});
 });

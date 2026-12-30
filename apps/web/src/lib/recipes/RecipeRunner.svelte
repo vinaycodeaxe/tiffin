@@ -1,11 +1,18 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onMount, tick } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import {
 		accepts,
+		applySettings,
 		CancelledError,
 		formatBytes,
+		readSettings,
+		startParams,
+		writeSettings,
+		type Executor,
+		type Params,
 		type PipelineStep,
 		type Recipe,
 		type TFile,
@@ -13,11 +20,12 @@
 	} from '@tiffin/core';
 	import { withBrandKits } from '@tiffin/tools/lib/brand-kit';
 	import type { RecipeInfo } from '#lib/registry.js';
-	import { MODEL_PACKS, packTransfer, type Pack } from '#lib/packs.js';
+	import { MODEL_PACKS, onDevice, packTransfer, type Pack } from '#lib/packs.js';
 	import { focusFile, holdFocus, keepFocus } from '#lib/focus.js';
 	import { link } from '#lib/paths.js';
 	import { executor } from '#lib/engine/executor.js';
-	import { RunState } from '#lib/engine/run.svelte.js';
+	import { loadEngine, RunState } from '#lib/engine/run.svelte.js';
+	import { FileLine, RunGuard, RunView, StopButton } from '#lib/run/screen.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
@@ -26,11 +34,9 @@
 	import CameraButton from '#lib/ui/CameraButton.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileList from '#lib/ui/FileList.svelte';
+	import ParamsForm from '#lib/ui/ParamsForm.svelte';
 	import RunPanel from '#lib/ui/RunPanel.svelte';
-	import WorkFeed from '#lib/ui/WorkFeed.svelte';
-	import BatchQueue from '#lib/ui/BatchQueue.svelte';
 	import Results from '#lib/ui/Results.svelte';
-	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import RecipeSteps from './RecipeSteps.svelte';
@@ -59,8 +65,46 @@
 	let photos = $state.raw<PhotoPack>();
 	let pack = $state<(() => void) | undefined>();
 	let scanChecked = $state(false);
-	let output = $state<HTMLElement>();
 	const saves = studioDownloads();
+
+	/**
+	 * What can be chosen here before the run, as one tool's settings, so that a link carries them
+	 * (`#language=hindi&size=large`).
+	 */
+	const offered = $derived({
+		kind: 'transform' as const,
+		params: info.steps.flatMap((step) => step.choices)
+	});
+	let chosen = $state<Params>(untrack(() => startParams(offered.params)));
+	/** The recipe as it is set now. */
+	const tuned = $derived<Recipe>({
+		...recipe,
+		steps: recipe.steps.map((step, i) => {
+			const own = info.steps[i]!.choices.map(({ id }) => [id, chosen[id]!] as const);
+			return { ...step, params: { ...step.params, ...Object.fromEntries(own) } };
+		})
+	});
+	const steps = $derived(
+		tuned.steps.map(({ tool, params, onError }, i): PipelineStep => {
+			const extra: Record<string, string> = {};
+			for (const a of asks)
+				if (a.step === i) extra[a.param] = secrets[`${a.step}.${a.param}`] ?? '';
+			return { tool, params: { ...params, ...extra }, onError };
+		})
+	);
+	/** The steps as they last ran, to tell what changed since. */
+	let ran = $state.raw<PipelineStep[]>([]);
+	const unchanged = (count: number) =>
+		JSON.stringify(ran.slice(0, count)) === JSON.stringify(steps.slice(0, count));
+	/** What the last run needs, also to go on: the steps before may have left something in it. */
+	let runner: Executor;
+	let checks: UiMessage[][] = [];
+	let zipRequested = false;
+	/** It's in “Your recipes”, set as it is now. */
+	let savedAs = $state('');
+	const keptRecipe = $derived(savedAs === JSON.stringify(tuned));
+	/** What the first run downloads is here already. */
+	let here = $state(false);
 
 	const example = $derived<Example | undefined>(
 		sampleLogo
@@ -76,7 +120,7 @@
 	const cost = $derived(
 		[
 			example === 'pages' ? tr('Printed English only.') : '',
-			info.download
+			info.download && !here
 				? tr('The first run downloads {size} once. After that it works offline.', {
 						size: formatBytes(info.download)
 					})
@@ -109,25 +153,51 @@
 			.map((id) => MODEL_PACKS.find((p) => p.id === id && p.optional))
 			.filter((p): p is Pack => !!p)
 	);
-	const activeStep = $derived(
-		run.running ? run.step : run.status === 'done' ? recipe.steps.length : -1
-	);
 	const completed = $derived(run.items.filter((item) => item.status === 'done'));
 	const finished = $derived(run.status === 'done' && run.results.length > 0);
+	/** Long enough to show. */
+	const working = $derived(run.running && run.shown);
+	/** It failed or was stopped. On phones, what to do now comes before the steps, not after them. */
+	const ended = $derived(run.status === 'error' || run.status === 'cancelled');
+	/** The rest of it still fits what is set now. */
+	const canGoOn = $derived(!run.running && !!run.kept && unchanged(run.kept.settled));
 	/** How many files there are. The keyboard goes there when the button that added them makes way for them. */
 	let count = $state<HTMLElement>();
+
+	$effect(() => {
+		if (files.length) void loadEngine().catch(() => {});
+	});
+
+	// A link can bring settings, also while the page is open.
+	$effect(() => {
+		const given = readSettings(offered, page.url.hash);
+		if (!Object.keys(given).length) return;
+		untrack(() => {
+			if (!run.running) chosen = applySettings(offered, chosen, given);
+		});
+	});
 
 	onMount(() => {
 		if (ui.handoff.length) {
 			add(shelf.get(ui.handoff));
 			ui.handoff = [];
 		}
+		void lookForPacks();
 		return () => {
 			revision++;
 			preparing = false;
 			run.reset();
 		};
 	});
+
+	/** For the link to this page, as it is set now. */
+	export const settings = () => writeSettings(offered, chosen);
+	/** For the recipe builder. */
+	export const asSet = () => $state.snapshot(tuned);
+
+	async function lookForPacks() {
+		here = info.packs.length > 0 && (await onDevice(info.packs).catch(() => false));
+	}
 
 	function resetRun() {
 		run.reset();
@@ -160,6 +230,7 @@
 	}
 
 	async function onfiles(list: File[]) {
+		if (run.running) return;
 		if (sample) clear();
 		if (preparing) revision++;
 		const started = revision;
@@ -253,16 +324,10 @@
 	async function start() {
 		if (!ready) return;
 		resetRun();
-		const steps: PipelineStep[] = recipe.steps.map((s, i) => {
-			const extra: Record<string, string> = {};
-			for (const a of asks)
-				if (a.step === i) extra[a.param] = secrets[`${a.step}.${a.param}`] ?? '';
-			return { tool: s.tool, params: { ...s.params, ...extra }, onError: s.onError };
-		});
+		checks = [];
+		zipRequested = false;
 		const job = run;
-		const checks: UiMessage[][] = [];
-		let zipRequested = false;
-		const runner = withBrandKits(steps, {
+		runner = withBrandKits(steps, {
 			async run(tool, inputs, params, hooks) {
 				if (example === 'csv' && hooks.item && tool.id !== 'data.json-format') {
 					const report = (checks[hooks.item.index] ??= []);
@@ -279,7 +344,7 @@
 					hooks.signal.throwIfAborted();
 					photos = photoPack(inputs, photoLimit);
 					inputs = photos.entries;
-					await waitForZip(hooks.signal);
+					await job.hold(waitForZip(hooks.signal));
 					zipRequested = true;
 				} else if (tool.id === 'archive.zip' && example === 'logo') {
 					hooks.signal.throwIfAborted();
@@ -288,16 +353,21 @@
 				return executor.run(tool, inputs, params, hooks);
 			}
 		});
-		const started = job.start(steps, files, {
-			recipe: true,
-			recipeName: recipe.name,
-			sample,
-			executor: runner
-		});
-		void showRun();
-		const ok = await started;
-		if (job !== run) return;
-		if (run.status === 'error') void showRun();
+		await follow(job, () => job.start(steps, files, options()));
+	}
+
+	/** The rest of a run that failed or was stopped, with what its finished steps made. */
+	async function goOn() {
+		const job = run;
+		if (canGoOn) await follow(job, () => job.resume(steps, files, options()));
+	}
+
+	const options = () => ({ recipe: true, sample, executor: runner });
+
+	async function follow(job: RunState, begin: () => Promise<boolean>) {
+		ran = $state.snapshot(steps);
+		const ok = await begin();
+		if (job !== run || run.running) return;
 		pack = undefined;
 		if (run.status === 'cancelled') {
 			saves.reset();
@@ -313,20 +383,16 @@
 		if (zipRequested) save(run.results[0]!);
 	}
 
-	/** The main button is always in view. What it starts, and why that failed, can be further down. */
-	async function showRun() {
-		await tick();
-		output?.scrollIntoView({ block: 'nearest' });
-	}
-
 	function saveCopy() {
-		const saved = recipes.save($state.snapshot(recipe));
+		const saved = recipes.save(asSet());
 		toasts.show({
 			kind: 'success',
 			title: 'Saved to your recipes',
 			body: 'Find it on the Recipes page — it stays in this browser.'
 		});
-		void goto(link(`/recipes/run?id=${saved.id}`), { replace: true });
+		// What a run made, or kept, is only on this page.
+		if (run.status === 'idle') void goto(link(`/recipes/run?id=${saved.id}`), { replace: true });
+		else savedAs = JSON.stringify(tuned);
 	}
 </script>
 
@@ -389,6 +455,25 @@
 	{/if}
 {/snippet}
 
+{#snippet work()}
+	<RunView
+		{run}
+		inputs={files}
+		steps={info.steps.map((step) => step.title)}
+		ongoon={canGoOn ? goOn : undefined}
+		onagain={start}
+	/>
+{/snippet}
+
+{#snippet choices(i: number)}
+	<ParamsForm
+		specs={info.steps[i]!.choices}
+		idPrefix="step-{i + 1}"
+		bind:values={() => ({ ...recipe.steps[i]!.params, ...chosen }), (values) => (chosen = values)}
+	/>
+{/snippet}
+
+<RunGuard {run} title={starterPath ? tr(recipe.name) : recipe.name} onended={lookForPacks} />
 <div class="runner">
 	<div class="col main">
 		{#if errors.length}
@@ -418,6 +503,8 @@
 				/>
 				{#if example === 'pages'}<CameraButton {onfiles} />{/if}
 			</div>
+		{:else if working || run.kept}
+			<FileLine {files} precious={run.precious} onclear={run.running ? undefined : clear} />
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>
@@ -468,27 +555,36 @@
 				})}
 			</p>
 		{/if}
+
+		{#if ended}{@render work()}{/if}
 	</div>
 
-	<RunPanel pinned={files.length > 0 && !finished}>
+	<RunPanel pinned={files.length > 0 && !finished && !canGoOn} working={working && !run.waiting}>
 		<section class="card panel" aria-labelledby="steps-h">
 			<h2 id="steps-h" class="eyebrow">
 				{tr(recipe.steps.length === 1 ? '{count} step' : '{count} steps', {
 					count: recipe.steps.length
 				})}
 			</h2>
-			<RecipeSteps steps={info.steps} active={activeStep} />
-			{#each downloads as p (p.id)}
-				<p class="muted small">
-					<Icon name="download" size={14} />
-					{tr('{title}: {packTransfer} to download the first time, then it works offline.', {
-						title: tr(p.title),
-						packTransfer: formatBytes(packTransfer(p))
-					})}
-				</p>
-			{/each}
+			<RecipeSteps
+				steps={info.steps}
+				states={run.steps}
+				preparing={run.preparing !== null}
+				choices={working ? undefined : choices}
+			/>
+			{#if run.status === 'idle' && !here}
+				{#each downloads as p (p.id)}
+					<p class="muted small">
+						<Icon name="download" size={14} />
+						{tr('{title}: {packTransfer} to download the first time, then it works offline.', {
+							title: tr(p.title),
+							packTransfer: formatBytes(packTransfer(p))
+						})}
+					</p>
+				{/each}
+			{/if}
 
-			{#if required.length}
+			{#if required.length && !working}
 				<div class="secrets">
 					<p class="muted small">
 						<Icon name="key-round" size={14} />
@@ -507,7 +603,7 @@
 					{/each}
 				</div>
 			{/if}
-			{#if optional.length}
+			{#if optional.length && !working}
 				<details class="secrets">
 					<summary>
 						<Icon name="key-round" size={14} />
@@ -528,48 +624,54 @@
 				</details>
 			{/if}
 
-			{#if cost && files.length}
+			{#if cost && files.length && run.status === 'idle'}
 				<p class="muted cost"><Icon name="download" size={16} /> {cost}</p>
 			{/if}
 		</section>
-		{#snippet button()}
-			{#if pack}
-				<strong>{tr('Review before saving')}</strong>
+		{#snippet button(free: boolean)}
+			{#if working}
+				{#if run.waiting}<strong>{tr('Review before saving')}</strong>{/if}
+				<StopButton {run} />
 			{:else}
-				<!-- Once there is a result, downloading it is the main action. -->
+				<!-- Once there is a result, or something to go on with, that is the main action. -->
 				<Button
-					variant={finished ? 'secondary' : 'primary'}
+					variant={(finished && unchanged(steps.length)) || canGoOn ? 'secondary' : 'primary'}
 					size="lg"
 					full
-					icon={run.running ? undefined : 'play'}
+					icon="play"
 					busy={run.running}
-					disabled={!ready}
+					disabled={!ready || !free}
 					onclick={start}
 				>
-					{run.running
-						? tr(run.stepLabel) || tr('Working…')
-						: files.length > 1
-							? tr('Run on {count} files', { count: files.length })
-							: tr('Run recipe')}
+					{run.kept && !run.running
+						? tr('Start over')
+						: finished
+							? tr('Run again')
+							: files.length > 1
+								? tr('Run on {count} files', { count: files.length })
+								: tr('Run recipe')}
 				</Button>
 			{/if}
-			{#if run.running}<Button variant="ghost" full icon="square" onclick={() => run.cancel()}>
-					{tr('Cancel')}
-				</Button>{/if}
 		{/snippet}
 		{#snippet after()}
-			{#if !savedId}
+			{#if !savedId && !working}
 				<div class="keep">
-					<Button variant="ghost" full icon="plus" onclick={saveCopy}>
-						{tr('Save to my recipes')}
+					<Button
+						variant="ghost"
+						full
+						icon={keptRecipe ? 'check' : 'plus'}
+						disabled={keptRecipe}
+						onclick={saveCopy}
+					>
+						{keptRecipe ? tr('Saved') : tr('Save to my recipes')}
 					</Button>
 				</div>
 			{/if}
 		{/snippet}
 	</RunPanel>
 
-	{#if run.status !== 'idle'}
-		<div class="col output" bind:this={output}>
+	{#if run.status !== 'idle' && !ended}
+		<div class="col output">
 			{#if photos}
 				{#await import('./PhotoReview.svelte') then { default: PhotoReview }}
 					<PhotoReview
@@ -587,21 +689,11 @@
 				{/await}
 			{/if}
 
-			{#if run.status === 'error'}
-				<section class="card oops" role="alert">
-					<TiffinBot mood="oops" size={72} />
-					<div>
-						<strong>{tr('The recipe stopped')}</strong>
-						<p>{tr(run.error)}</p>
-						<Button size="sm" icon="refresh-cw" onclick={start}>{tr('Try again')}</Button>
-					</div>
-				</section>
-			{/if}
-
 			{#if run.status === 'done' && run.results.length}
 				<Results
 					{sample}
 					{review}
+					outdated={!unchanged(steps.length)}
 					replaceSample={sample ? ownFiles : undefined}
 					results={run.results}
 					inputs={files}
@@ -619,12 +711,13 @@
 				{/if}
 			{/if}
 
-			{#if !pack}<WorkFeed {run} />{/if}
-			{#if run.items.length > 1 && !reduceFirst}
-				<BatchQueue items={run.items} steps={info.steps.map((s) => s.title)} />
-			{/if}
+			{@render work()}
 		</div>
 	{/if}
+	<!-- Only what matters: every tick would drown out the rest. -->
+	<p class="visually-hidden" aria-live="polite">
+		{run.said.map((text) => tr(text)).join('. ')}
+	</p>
 </div>
 
 <style>
@@ -674,8 +767,7 @@
 	.cost {
 		font-size: var(--fs-14);
 	}
-	.problems,
-	.oops {
+	.problems {
 		display: flex;
 		gap: var(--s-3);
 		padding: var(--s-4);
@@ -688,12 +780,6 @@
 		margin: 6px 0 0;
 		padding-inline-start: 1.1em;
 		color: var(--text);
-	}
-	.oops div {
-		display: flex;
-		flex-direction: column;
-		gap: var(--s-2);
-		align-items: flex-start;
 	}
 	.warn {
 		display: flex;

@@ -10,9 +10,11 @@ import {
 	resultSuggestions,
 	searchCatalogue,
 	searchTools,
+	starterRecipes,
 	taskLinks,
 	toolSlug
 } from './registry';
+import { starterGuide } from '../routes/recipes/[id]/guides.server';
 
 const results = (query: string) =>
 	searchCatalogue(query, 12).map((hit) => (hit.kind === 'tool' ? hit.tool.id : hit.recipe.id));
@@ -402,6 +404,23 @@ it('says beside a recipe’s step when it can’t use the files before it, so th
 		["Redact PDF can't use the files from the previous step; they'll pass through unchanged."]
 	]);
 	expect(warnings('pdf.compress', 'pdf.redact')).toEqual([[], []]);
+});
+
+it('offers a step’s settings the way the recipe has them, and none twice, as a link knows them by their name', () => {
+	const step = { tool: 'media.subtitles', v: 1, params: { size: 'large' } };
+	const { steps } = recipeInfo({ schema: 'recipe/1', name: 'x', steps: [step] }, [
+		['size', 'position']
+	]);
+	expect(steps[0]!.choices.map(({ id, default: start }) => [id, start])).toEqual([
+		['size', 'large'],
+		['position', 'bottom']
+	]);
+	const offered = starterRecipes.map((recipe) => {
+		const { choices } = starterGuide(recipe.id);
+		return recipeInfo(recipe, choices).steps.flatMap((s) => s.choices.map(({ id }) => id));
+	});
+	expect(offered.some((ids) => ids.length)).toBe(true);
+	for (const ids of offered) expect(ids).toEqual([...new Set(ids)]);
 });
 
 it('matches applicant searches with or without a space before KB', () => {

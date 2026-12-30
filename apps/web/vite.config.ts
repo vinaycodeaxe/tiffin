@@ -150,12 +150,12 @@ export default defineConfig(({ command }) => ({
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
-				// Studios and tool assists render only in the browser, from the lazy imports in studios/loaders.ts and
-				// TransformWorkspace. SvelteKit links the CSS of every dynamic import on each page that might load it,
-				// so they carry their styles in their own chunks instead of adding them to every tool page's
-				// first load. So does the error page, which SvelteKit loads before it starts any page (hooks.server.ts).
+				// Studios, tool assists and a run at work (lib/run) render only in the browser, from the lazy imports in
+				// studios/loaders.ts and TransformWorkspace. SvelteKit links the CSS of every dynamic import on each page
+				// that might load it, so they carry their styles in their own chunks instead of adding them to every tool
+				// page's first load. So does the error page, which SvelteKit loads before it starts any page (hooks.server.ts).
 				css: ({ filename }) =>
-					/[/\\](lib[/\\](studios[/\\](?!StudioHost\.svelte$)(?:[^/\\]+[/\\])*[^/\\]+|tool-ui[/\\]\w+Assist|ui[/\\](ToolSettings|TiffinBot))|routes[/\\]\+error)\.svelte$/.test(
+					/[/\\](lib[/\\](studios[/\\](?!StudioHost\.svelte$)(?:[^/\\]+[/\\])*[^/\\]+|tool-ui[/\\]\w+Assist|run[/\\]\w+|ui[/\\](ToolSettings|TiffinBot|BatchQueue|ProgressRibbon))|routes[/\\]\+error)\.svelte$/.test(
 						filename
 					)
 						? 'injected'

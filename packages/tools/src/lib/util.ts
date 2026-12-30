@@ -45,7 +45,7 @@ export async function explained<T>(job: () => Promise<T>, detail: UiMessage, adv
 		return await job();
 	} catch (e) {
 		if (e instanceof ToolError || (e instanceof Error && (e.name === 'AbortError' || isLoadFailure(e.message)))) throw e;
-		throw new ToolError(detail, advice);
+		throw new ToolError(detail, advice, { cause: e });
 	}
 }
 

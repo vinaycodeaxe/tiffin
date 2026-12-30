@@ -2,6 +2,7 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { versions as toolVersions } from '#lib/i18n/tool-pages.js';
 	import { link } from '#lib/paths.js';
+	import { tabTitle } from '#lib/run/tab.svelte.js';
 	import { publicUrl, SITE } from '#lib/site.js';
 
 	let {
@@ -47,7 +48,7 @@
 </script>
 
 <svelte:head>
-	<title>{title}</title>
+	<title>{tabTitle(title)}</title>
 	<meta name="description" content={description} />
 	<link rel="canonical" href={url} />
 	{#if versions}
