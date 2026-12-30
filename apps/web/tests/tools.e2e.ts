@@ -285,6 +285,7 @@ test.describe('media tools', () => {
 				if (card) said.push(card.innerText.replaceAll('\n', ' '));
 			}).observe(document, { childList: true, characterData: true, subtree: true });
 		});
+		await page.clock.install();
 		await page.goto('tools/transcribe-audio-video');
 		// "Hello world. This is a test.", spoken by Kokoro (tests/assets/hello-world.wav, 16 kHz), again and again:
 		// Whisper hears 30 seconds at a time, so these 35 take two windows.
@@ -298,6 +299,8 @@ test.describe('media tools', () => {
 			.setInputFiles([{ name: 'hello.wav', mimeType: 'audio/wav', buffer: speech }]);
 		await page.getByRole('radio', { name: 'Text (.txt)' }).click();
 		await page.getByRole('button', { name: 'Transcribe audio & video', exact: true }).click();
+		// The card comes after a second. By then a fast machine has the model already.
+		await page.clock.runFor(1000);
 		await expect(page.getByRole('region', { name: 'Results' })).toContainText(
 			/hello,? world[.,]? this is a test/i,
 			{ timeout: 200_000 }

@@ -125,7 +125,7 @@ test('shows only in the button when it takes less than a moment', async ({ page 
 	const button = page.getByRole('button', { name: 'Remove background noise', exact: true });
 	await button.click();
 	await expect(button).toHaveAttribute('aria-busy', 'true');
-	await pass(0.2);
+	await pass(0.9);
 	await say(0, ready);
 	await expect(results(page)).toBeVisible();
 	await pass(2);

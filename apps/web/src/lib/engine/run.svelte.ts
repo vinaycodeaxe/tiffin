@@ -73,7 +73,7 @@ const SENSITIVE = new Set([
 ]);
 
 /** A run that ends sooner only shows in its button. */
-const BRIEF = 600;
+const BRIEF = 1000;
 /** So many seconds of work are worth a question before they are thrown away. */
 const PRECIOUS = 30;
 /** Even in hidden tabs, timers go off once a minute. After a longer silence the computer was asleep. */
