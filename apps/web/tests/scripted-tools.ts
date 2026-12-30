@@ -97,6 +97,11 @@ export async function scriptTools(page: Page) {
 
 	const pass = (seconds: number) => page.clock.runFor(seconds * 1000);
 
+	/** From here on, time passes only as fast as the test says, however busy the machine is. */
+	const still = () => page.clock.pauseAt(Date.now() + 60_000);
+	/** It passes by itself again, too: the page needs that to lead to another one, and to draw anything. */
+	const flow = () => page.clock.resume();
+
 	/** Progress from one share to another, evenly over this many seconds. */
 	async function work(job: number, from: number, to: number, seconds: number, message?: Text) {
 		const parts = 20;
@@ -106,5 +111,5 @@ export async function scriptTools(page: Page) {
 		}
 	}
 
-	return { jobs, say, pass, work };
+	return { jobs, say, pass, still, flow, work };
 }

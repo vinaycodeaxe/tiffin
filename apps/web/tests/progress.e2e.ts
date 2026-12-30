@@ -28,11 +28,12 @@ const doing = (what: Text, count: string, total: string): Text => ({
 	values: { what, where: { source: '{count} of {total}', values: { count, total } } }
 });
 
-/** Two steps, both in a worker: reduce the noise, then even out the sound. */
+/** Two steps, both in a worker: reduce the noise, then even out the sound. Time stands still from the start on. */
 async function start(page: Page, files: (typeof episode)[] = [episode]) {
 	const tools = await scriptTools(page);
 	await page.goto('recipes/podcast-ready-audio');
 	await page.locator('input[type=file]').first().setInputFiles(files);
+	await tools.still();
 	await press(page, files.length > 1 ? `Run on ${files.length} files` : 'Run recipe');
 	await tools.jobs(1);
 	return tools;
@@ -112,7 +113,7 @@ test('says what it does, how long that still takes, what comes next and how it w
 });
 
 test('shows only in the button when it takes less than a moment', async ({ page }) => {
-	const { say, pass } = await scriptTools(page);
+	const { say, pass, still } = await scriptTools(page);
 	await page.goto('tools/remove-background-noise');
 	await page.locator('input[type=file]').first().setInputFiles(episode);
 	await page.evaluate(() => {
@@ -120,8 +121,7 @@ test('shows only in the button when it takes less than a moment', async ({ page 
 			if (document.querySelector('.work, .run .now')) document.documentElement.dataset.flashed = '';
 		}).observe(document.body, { childList: true, subtree: true });
 	});
-	// Only as fast as the test says, however busy the machine is.
-	await page.clock.pauseAt(Date.now() + 60_000);
+	await still();
 	const button = page.getByRole('button', { name: 'Remove background noise', exact: true });
 	await button.click();
 	await expect(button).toHaveAttribute('aria-busy', 'true');
@@ -172,7 +172,7 @@ test('shows the words it hears and the picture it makes', async ({ page }) => {
 test('stops at once, but asks when there is work to lose, and goes on from what is finished', async ({
 	page
 }) => {
-	const { jobs, say, pass, work } = await start(page);
+	const { jobs, say, pass, flow, work } = await start(page);
 	await pass(5);
 	await press(page, 'Stop');
 	await expect(page.getByText('Stopped. Nothing was saved.')).toBeVisible();
@@ -216,6 +216,7 @@ test('stops at once, but asks when there is work to lose, and goes on from what 
 		asked.push(dialog.message());
 		await dialog.dismiss();
 	});
+	await flow();
 	await page.getByRole('link', { name: 'Tiffin — home' }).click();
 	await expect.poll(() => asked).toEqual(['What’s done so far would be lost.']);
 	const saved = page.waitForEvent('download');
@@ -236,7 +237,7 @@ test('stops at once, but asks when there is work to lose, and goes on from what 
 test('says why a step failed, keeps the finished ones and tries only that one again', async ({
 	page
 }) => {
-	const { jobs, say, pass } = await start(page);
+	const { jobs, say, pass, flow } = await start(page);
 	await pass(100);
 	await say(0, quiet);
 	await jobs(2);
@@ -253,6 +254,7 @@ test('says why a step failed, keeps the finished ones and tries only that one ag
 	await expect(page.getByRole('progressbar')).toHaveCount(0);
 	await expect(page.getByText(/Finished in|100%/)).toHaveCount(0);
 	await expect(steps(page)).toContainText([/Done in 1:[45]\d/, 'Didn’t finish']);
+	await flow();
 	await layout(page);
 
 	await press(page, 'Try step 2 again');
@@ -401,7 +403,7 @@ test('keeps the finished files of a private tool while somebody tries other sett
 });
 
 test('can’t be lost by accident', async ({ page, isMobile }) => {
-	const { say, pass } = await start(page);
+	const { say, pass, flow } = await start(page);
 	await pass(1);
 	await expect(card(page)).toBeVisible();
 	for (const name of ['Clear', 'Remove episode.mp3', 'Choose files', 'Save to my recipes'])
@@ -426,6 +428,7 @@ test('can’t be lost by accident', async ({ page, isMobile }) => {
 	const tools = page
 		.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' })
 		.getByRole('link', { name: 'Tools', exact: true });
+	await flow();
 	await tools.click();
 	await expect.poll(() => asked).toEqual(['This is still running. Leave and lose it?']);
 	await expect(card(page)).toBeVisible();
