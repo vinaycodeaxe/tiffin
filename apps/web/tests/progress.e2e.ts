@@ -67,7 +67,7 @@ test('says what it does, how long that still takes, what comes next and how it w
 	await expect(card(page)).toContainText('Getting the model · only this once');
 	await expect(card(page)).toContainText('12 of 48 MB');
 	await expect(page).toHaveTitle(`12 of 48 MB · ${title}`);
-	await listed('Preparing…', 'Next');
+	await listed('Preparing…', 'Up next');
 	await pass(20);
 
 	// Nobody can tell from the first percent how long it takes.
@@ -82,7 +82,7 @@ test('says what it does, how long that still takes, what comes next and how it w
 	await expect(bar).toHaveAttribute('aria-valuenow', '50');
 	await expect(bar).toHaveAttribute('aria-valuetext', '50% · About 2 min left');
 	await expect(page).toHaveTitle(`50% · About 2 min left · ${title}`);
-	await listed('Now', 'Next');
+	await listed('Now', 'Up next');
 
 	await say(0, { type: 'log', message: 'Noise reduced by 12 dB' });
 	await say(0, quiet);

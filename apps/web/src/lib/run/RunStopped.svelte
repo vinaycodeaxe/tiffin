@@ -112,7 +112,7 @@
 				<span>
 					<strong>
 						{#if ready}
-							{tr('{done} of {count} files done', { done: ready, count: run.kept!.made.length })}.
+							{tr('{done} of {count} files done.', { done: ready, count: run.kept!.made.length })}
 						{:else if finished > 1}
 							{tr('Steps 1 to {step} are safe.', { step: finished })}
 						{:else if finished}

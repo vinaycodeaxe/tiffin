@@ -27,7 +27,7 @@
 		!kept
 			? ''
 			: run.files > 1 && run.through
-				? tr('{done} of {count} files done', { done: run.through, count: run.files }) + '.'
+				? tr('{done} of {count} files done.', { done: run.through, count: run.files })
 				: step
 					? tr('Step {step} isn’t finished.', { step })
 					: ''

@@ -29,7 +29,7 @@
 		if (phase === 'skipped') return tr('Skipped');
 		if (phase === 'failed') return tr('Didn’t finish');
 		if (phase === 'stopped') return tr('Stopped');
-		return i === next ? tr('Next') : '';
+		return i === next ? tr('Up next') : '';
 	}
 </script>
 
