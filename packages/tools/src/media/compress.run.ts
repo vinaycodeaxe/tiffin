@@ -11,7 +11,8 @@ import {
 	videoBitrate,
 	type SizeAttempt
 } from '../lib/media';
-import { makeFile, num, str, u8Part } from '../lib/util';
+import { dropResult } from '../lib/result-file';
+import { makeFile, num, str } from '../lib/util';
 
 /** Common upload limits, in MB. */
 export const TARGET_MB: Record<string, number> = { whatsapp: 16, email: 20, discord: 10 };
@@ -41,7 +42,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	} finally {
 		input.dispose();
 	}
-	const named = (bytes: Uint8Array<ArrayBuffer>) => [makeFile(renameFile(f.name, { ext: 'mp4', suffix: 'compressed' }), 'video/mp4', u8Part(bytes))];
+	const named = (blob: Blob) => [makeFile(renameFile(f.name, { ext: 'mp4', suffix: 'compressed' }), 'video/mp4', blob)];
 	const short = (videoBps?: number) =>
 		resolution === 'auto' ? (videoBps ? autoShortSide(videoBps, shortSide, fps) : Math.min(1080, shortSide)) : Number(resolution);
 
@@ -49,9 +50,9 @@ export const run: RunFn = async (files, params, ctx) => {
 		const quality = str(params.quality, 'medium') === 'high' ? 'high' : str(params.quality) === 'low' ? 'low' : 'medium';
 		const out = await transcode(f, { container: 'mp4', video: { shortSide: short(), quality, forceTranscode: true }, audio: { quality: 'medium' }, stripTags: strip }, ctx);
 		ctx.log(
-			phrase('{value} MB → {value2} MB', { value: (f.blob.size / 1e6).toFixed(1), value2: (out.bytes.length / 1e6).toFixed(1) })
+			phrase('{value} MB → {value2} MB', { value: (f.blob.size / 1e6).toFixed(1), value2: (out.blob.size / 1e6).toFixed(1) })
 		);
-		return named(out.bytes);
+		return named(out.blob);
 	}
 
 	const targetMB = mode === 'custom' ? Math.max(0.05, num(params.targetMB, 16)) : (TARGET_MB[mode] ?? 16);
@@ -59,10 +60,11 @@ export const run: RunFn = async (files, params, ctx) => {
 	if (f.blob.size <= target) {
 		// Already small enough: repackage as MP4 without re-encoding, so it plays everywhere.
 		const out = await transcode(f, { container: 'mp4', stripTags: strip }, ctx);
-		if (out.bytes.length <= target) {
+		if (out.blob.size <= target) {
 			ctx.log(phrase('Already under {targetMB} MB — packaged as MP4 without re-encoding.', { targetMB }));
-			return named(out.bytes);
+			return named(out.blob);
 		}
+		await dropResult(out.blob, ctx);
 	}
 	const budget = splitBudget(budgetBitrate(target, duration), hasAudio);
 	if (budget.video < 80_000) {
@@ -93,19 +95,21 @@ export const run: RunFn = async (files, params, ctx) => {
 			},
 			ctx
 		);
-		if (out.bytes.length <= target) {
-			ctx.log(`${mb(f.blob.size)} → ${mb(out.bytes.length)} (${out.videoCodec?.toUpperCase() ?? 'video'}, ${frame(plan)})`);
-			return named(out.bytes);
+		const { size } = out.blob;
+		if (size <= target) {
+			ctx.log(`${mb(f.blob.size)} → ${mb(size)} (${out.videoCodec?.toUpperCase() ?? 'video'}, ${frame(plan)})`);
+			return named(out.blob);
 		}
-		const actual = await videoBitrate(out.bytes);
+		const actual = await videoBitrate(out.blob);
+		await dropResult(out.blob, ctx);
 		const ignored = overshot(plan.video, actual);
-		stubborn ||= ignored || overshot(plan.video + (hasAudio ? plan.audio : 0), (out.bytes.length * 8) / duration);
-		const next = nextSizeAttempt(plan, out.bytes.length, target, actual);
+		stubborn ||= ignored || overshot(plan.video + (hasAudio ? plan.audio : 0), (size * 8) / duration);
+		const next = nextSizeAttempt(plan, size, target, actual);
 		if (!next) break;
 		// An encoder that keeps to the bitrate gets the sharpest frame size for it, never larger than the last try.
 		if (!ignored && resolution === 'auto') next.short = Math.min(next.short, short(next.video));
 		ctx.log(
-			phrase('{value} is still over {targetMB} MB — trying {value2}.', { value: mb(out.bytes.length), targetMB, value2: frame(next) })
+			phrase('{value} is still over {targetMB} MB — trying {value2}.', { value: mb(size), targetMB, value2: frame(next) })
 		);
 		plan = next;
 	}

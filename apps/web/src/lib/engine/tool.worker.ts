@@ -13,6 +13,7 @@ import { vendorPath } from '@tiffin/tools/lib/vendor';
 import type { SoundRequest, SoundResult } from '@tiffin/tools/media/sound';
 import { workerRunners } from '@tiffin/tools/runners.worker';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
+import { jobDisk } from '#lib/storage/work-files.js';
 import { jobs } from './jobs/index.js';
 import { work, type WorkMessage } from './work.js';
 
@@ -27,6 +28,9 @@ type RunMessage = {
 	assets: string;
 	/** Where optional model packs download from (PACKS_URL), if not this site. */
 	packs?: string;
+	/** The page's folder for large results, if it looks after one, and which of the files are in it (work-files.ts). */
+	tab?: string;
+	stored: (string | undefined)[];
 };
 type CancelMessage = { type: 'cancel'; id: number };
 export type SoundMessage = { type: 'sound'; request: SoundRequest; mobile: boolean };
@@ -66,6 +70,7 @@ self.onmessage = async (
 		const load = workerRunners[msg.tool];
 		if (!load) throw new ToolError(phrase('Unknown tool {tool}', { tool: msg.tool }));
 		const mod = await load();
+		msg.files.forEach((file, i) => (file.blob.stored = msg.stored[i]));
 		const files = await mod.run(msg.files, msg.params, {
 			signal: controller.signal,
 			progress: (fraction, message) => {
@@ -78,9 +83,10 @@ self.onmessage = async (
 			log: (message) => post({ type: 'log', id, message }),
 			device: msg.device,
 			assetUrl: (p) => new URL(vendorPath(p).replace(/^\/+/, ''), msg.assets).href,
-			packsUrl: msg.packs
+			packsUrl: msg.packs,
+			disk: msg.tab ? jobDisk(msg.tab, id, () => post({ type: 'disk', id })) : undefined
 		});
-		post({ type: 'done', id, files });
+		post({ type: 'done', id, files, stored: files.map((file) => file.blob.stored) });
 	} catch (err) {
 		const e2 = err as Error & { hint?: string };
 		post({

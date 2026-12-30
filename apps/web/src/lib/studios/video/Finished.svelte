@@ -3,6 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import { formatBytes, type TFile } from '@tiffin/core';
 	import { releaseMedia } from '#lib/files.js';
+	import { holdFiles } from '#lib/storage/held-files.js';
 	import Button from '#lib/ui/Button.svelte';
 	import PrivateDownload from '../PrivateDownload.svelte';
 
@@ -28,6 +29,7 @@
 	let url = $state('');
 	let unplayable = $state(false);
 
+	$effect(() => holdFiles([file]));
 	$effect(() => {
 		const made = URL.createObjectURL(file.blob);
 		url = made;

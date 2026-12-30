@@ -114,6 +114,8 @@ const quality = (def: string, advanced = true): ParamSpec & { type: 'select' } =
 			{ value: 'low', label: 'Low (smallest)' }
 		]
 });
+/** For a new picture made from one that's there. Recipes from before this choice existed keep "high". */
+const sameQuality: ParamSpec = { ...quality('high'), start: 'source', options: [{ value: 'source', label: 'Like the original' }, ...quality('high').options] };
 const strip: ParamSpec = { id: 'strip', label: 'Remove location and device details', type: 'boolean', default: true, advanced: true, guard: 'on' };
 const rotate: ParamSpec = {
 	id: 'rotate',
@@ -280,7 +282,7 @@ export const compressVideo = defineTool({
 
 export const convertMedia = defineTool({
 	id: 'media.convert',
-	version: 2,
+	version: 3,
 	title: 'Convert video & audio',
 	summary: 'MP4, WebM, MOV, MKV, MP3, M4A, WAV or OGG — repackaged without re-encoding whenever possible.',
 	category: 'media',
@@ -312,7 +314,7 @@ export const convertMedia = defineTool({
 				{ value: 'ogg', label: 'OGG Opus (audio only)' }
 			]
 		},
-		quality('high'),
+		sameQuality,
 		{ ...rotate, advanced: true, showIf: videoFormat },
 		{ ...flip, showIf: videoFormat },
 		strip
@@ -840,7 +842,7 @@ export const burnSubtitles = defineTool({
 
 export const mergeMedia = defineTool({
 	id: 'media.merge',
-	version: 2,
+	version: 3,
 	title: 'Join videos & audio',
 	summary: 'Put clips or recordings one after another in a single file — sizes and formats can differ.',
 	category: 'media',
@@ -871,7 +873,7 @@ export const mergeMedia = defineTool({
 				{ value: 'wav', label: 'WAV (sound only)' }
 			]
 		},
-		quality('high'),
+		sameQuality,
 		{ id: 'shortSide', label: 'Video short side', type: 'number', default: 0, min: 0, max: 4096, unit: 'px', advanced: true, showIf: videoJoin, help: '0 keeps the first video’s size. A smaller number scales it down without changing its shape.' },
 		{
 			id: 'fit',

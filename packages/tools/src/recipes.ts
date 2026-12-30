@@ -41,7 +41,7 @@ export const recipes: StarterRecipe[] = [
 		description: 'Cut out the background, square it on white, keep it under 300 KB and zip the set.',
 		audience: 'Online sellers and marketplaces',
 		steps: [
-			{ tool: 'image.remove-bg', v: 1, params: { model: 'fast', output: 'transparent', crop: true } },
+			{ tool: 'image.remove-bg', v: 2, params: { output: 'transparent', crop: true } },
 			{ tool: 'image.resize', v: 3, params: { preset: 'custom', fit: 'pad', width: 1080, height: 1080, background: '#ffffff', upscale: true } },
 			{ tool: 'image.compress', v: 3, params: { mode: 'target', targetKB: 300, format: 'jpeg' } },
 			{ tool: 'archive.zip', v: 1, params: { name: 'product-photos.zip' } }
@@ -93,7 +93,7 @@ export const recipes: StarterRecipe[] = [
 		emoji: '🎓',
 		description: 'Frame a photo on white at 3.5 × 4.5 cm and target 20–50 KB. For uploads only, not live capture.',
 		audience: 'Applicants whose form requests this photo size',
-		steps: [{ tool: 'image.passport', v: 1, params: { preset: 'in-exam', background: 'white', sheet: 'none' } }]
+		steps: [{ tool: 'image.passport', v: 2, params: { preset: 'in-exam', background: 'white', sheet: 'none' } }]
 	},
 	{
 		id: 'iphone-photos-web',

@@ -1,9 +1,9 @@
 import { phrase, messageDetail, renameFile, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
 import type { Input, InputAudioTrack, InputVideoTrack } from 'mediabunny';
-import { AUDIO_PREFS, CONTAINERS, containerFor, discardReason, mediabunny, openMedia, outputFormat, type Mediabunny } from '../lib/media';
+import { AUDIO_PREFS, CONTAINERS, containerFor, discardReason, mediabunny, openMedia, openOutput, outputFormat, type Mediabunny } from '../lib/media';
 import { soundtrack, SoundWriter, type MixSource } from '../lib/music-mix';
 import { checkMusic, copyLimitMB, type MediaFacts, type MusicReport } from '../lib/music-settings';
-import { makeFile, throwIfAborted, u8Part } from '../lib/util';
+import { makeFile, throwIfAborted } from '../lib/util';
 import { aacStartsOnTime, audioBlock } from '../lib/video-out';
 import { sampleClip, sampleTune } from './sample-clip';
 
@@ -68,6 +68,7 @@ async function add(videoFile: TFile, musicFile: TFile, settings: unknown, ctx: R
 		film.input.dispose();
 		throw error;
 	});
+	let place: Awaited<ReturnType<typeof openOutput>> | undefined;
 	try {
 		if (!film.video) throw new ToolError(phrase('“{name}” has no video.', { name: videoFile.name }), 'Choose a video first, then the music.');
 		if (!song.audio) throw new ToolError(phrase('“{name}” has no sound.', { name: musicFile.name }), 'Choose another music file.');
@@ -82,8 +83,7 @@ async function add(videoFile: TFile, musicFile: TFile, settings: unknown, ctx: R
 
 		const container = containerFor(await film.input.getMimeType(), true);
 		const M = await mediabunny(container);
-		const format = outputFormat(M, container);
-		if (format.negativeTimestampSupport !== 'full') {
+		if (outputFormat(M, container).negativeTimestampSupport !== 'full') {
 			// WebM and MKV can't hide frames before zero as MP4 does. Start everything at the first copied frame.
 			const key = await new M.EncodedPacketSink(film.video).getKeyPacket(film.start, { verifyKeyPackets: true });
 			if (key) film.start = Math.min(film.start, key.timestamp);
@@ -97,8 +97,10 @@ async function add(videoFile: TFile, musicFile: TFile, settings: unknown, ctx: R
 		if (!(duration > 0)) throw new ToolError(phrase('“{name}” is too short.', { name: videoFile.name }));
 
 		const { codec, rate } = await soundFormat(M, container, song.audio.sampleRate);
+		// The picture as it is, and new sound of 192 kbit/s.
+		const { target, format } = (place = await openOutput(M, container, videoFile.blob.size + 24_000 * duration, ctx));
 		const plan = async (mode: 'forced' | 'preferred') => {
-			const output = new M.Output({ format, target: new M.BufferTarget() });
+			const output = new M.Output({ format, target });
 			const picture = await M.Conversion.init({
 				input: film.input,
 				output,
@@ -157,15 +159,16 @@ async function add(videoFile: TFile, musicFile: TFile, settings: unknown, ctx: R
 			ctx.signal.removeEventListener('abort', cancel);
 			if (output.state !== 'finalized') await output.cancel();
 		}
-		const { buffer } = output.target;
-		if (!buffer) throw new ToolError('Adding the music produced no output.');
 		const { ext, mime } = CONTAINERS[container];
-		const file = makeFile(renameFile(videoFile.name, { ext, suffix: 'music' }), mime, u8Part(new Uint8Array(buffer)));
+		const file = makeFile(renameFile(videoFile.name, { ext, suffix: 'music' }), mime, await place.finish());
 		// Never hand over a file that lost its picture, its sound or its length on the way.
 		const result = await facts(file);
 		if (!result.picture || !result.sound || Math.abs(result.seconds - seconds) > 0.25)
 			throw new ToolError('The new video didn’t come out right, so nothing was saved.', 'Try another browser, or convert the video first.');
 		return [file, report({ seconds: result.seconds, copied } satisfies MusicReport)];
+	} catch (error) {
+		await place?.discard();
+		throw error;
 	} finally {
 		film.input.dispose();
 		song.input.dispose();

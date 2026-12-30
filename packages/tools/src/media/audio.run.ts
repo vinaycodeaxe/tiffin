@@ -14,7 +14,7 @@ import {
 	type Container
 } from '../lib/media';
 import { channelModes, linearGain, selectChannels } from '../lib/sound';
-import { makeFile, num, str, u8Part } from '../lib/util';
+import { makeFile, num, str } from '../lib/util';
 
 const MP3_KBPS: Record<string, number> = { high: 192, medium: 128, low: 96 };
 /** iPhone ringtones may be up to 40 seconds. */
@@ -128,7 +128,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		makeFile(
 			renameFile(f.name, { ext: ringtone ? 'm4r' : info.ext, ...(same ? { suffix: 'edited' } : {}) }),
 			ringtone ? 'audio/mp4' : info.mime,
-			u8Part(out.bytes)
+			out.blob
 		)
 	];
 };

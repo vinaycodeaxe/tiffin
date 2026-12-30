@@ -44,7 +44,9 @@ const DUPLICATES_ALLOWED = {
 	'@cantoo/fontkit':
 		"pdf-lib's font engine, shaping text (lib/pdf-text.ts) wherever pdf-lib writes PDFs: on the page and in the tool worker",
 	'@zip.js/zip.js':
-		'archives opened on the page (Extract RAR, 7z & TAR and its file list) and zipped in the tool worker'
+		'archives opened on the page (Extract RAR, 7z & TAR and its file list) and zipped in the tool worker',
+	mediabunny:
+		'how large a video gets, which transcribing has to know on the page (checkNewVideo), and all work on videos in the tool worker'
 };
 const PAGES = [
 	'index.html',

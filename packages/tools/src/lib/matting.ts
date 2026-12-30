@@ -1,5 +1,5 @@
-/** AI subject masks (U²-Net / BiRefNet), shared by background removal and passport photos. */
-import type { RunContext } from '@tiffin/core';
+/** AI subject masks (U²-Net), shared by background removal and passport photos. */
+import { uiLabel, type RunContext } from '@tiffin/core';
 import { createCanvas, ctx2d, resizeTo } from './image';
 import { getOrt, getSession, toPlanar } from './ort';
 import { throwIfAborted } from './util';
@@ -7,47 +7,33 @@ import { throwIfAborted } from './util';
 const MEAN = [0.485, 0.456, 0.406];
 const STD = [0.229, 0.224, 0.225];
 
-export const MATTING_MODELS = {
-	fast: { path: '/models/u2netp.onnx', size: 320, label: 'background (fast)', sigmoid: false },
-	best: { path: '/models/birefnet-lite.onnx', size: 1024, label: 'background (best)', sigmoid: true }
-} as const;
+const SIZE = 320;
 
 /**
  * Subject mask as a square canvas at the model's resolution (alpha = subject).
  * Draw it stretched over the image with `destination-in` to cut the subject out.
  */
-export async function subjectMask(
-	source: CanvasImageSource & { width: number; height: number },
-	ctx: RunContext,
-	quality: 'fast' | 'best' = 'fast'
-): Promise<OffscreenCanvas> {
-	const spec = MATTING_MODELS[quality];
-	const [ort, session] = await Promise.all([getOrt(ctx), getSession(ctx, spec.path, spec.label)]);
+export async function subjectMask(source: CanvasImageSource & { width: number; height: number }, ctx: RunContext): Promise<OffscreenCanvas> {
+	const [ort, session] = await Promise.all([getOrt(ctx), getSession(ctx, '/models/u2netp.onnx', uiLabel('background (fast)'))]);
 	throwIfAborted(ctx.signal);
-	const small = resizeTo(source, spec.size, spec.size);
-	const pixels = ctx2d(small).getImageData(0, 0, spec.size, spec.size).data;
-	const input = new ort.Tensor('float32', toPlanar(pixels, spec.size, spec.size, { mean: MEAN, std: STD }), [1, 3, spec.size, spec.size]);
+	const small = resizeTo(source, SIZE, SIZE);
+	const pixels = ctx2d(small).getImageData(0, 0, SIZE, SIZE).data;
+	const input = new ort.Tensor('float32', toPlanar(pixels, SIZE, SIZE, { mean: MEAN, std: STD }), [1, 3, SIZE, SIZE]);
 	const outputs = await session.run({ [session.inputNames[0]!]: input });
-	const raw = outputs[session.outputNames[spec.sigmoid ? session.outputNames.length - 1 : 0]!]!.data as Float32Array;
+	const mask = outputs[session.outputNames[0]!]!.data as Float32Array;
 	throwIfAborted(ctx.signal);
 
 	// Normalise the model output to 0..1.
 	let lo = Infinity;
 	let hi = -Infinity;
-	const mask = new Float32Array(raw.length);
-	for (let i = 0; i < raw.length; i++) {
-		const v = spec.sigmoid ? 1 / (1 + Math.exp(-raw[i]!)) : raw[i]!;
-		mask[i] = v;
+	for (const v of mask) {
 		if (v < lo) lo = v;
 		if (v > hi) hi = v;
 	}
 	const range = hi - lo || 1;
-	const canvas = createCanvas(spec.size, spec.size);
-	const data = new ImageData(spec.size, spec.size);
-	for (let i = 0; i < mask.length; i++) {
-		const a = spec.sigmoid ? mask[i]! : (mask[i]! - lo) / range;
-		data.data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, a)) * 255);
-	}
+	const canvas = createCanvas(SIZE, SIZE);
+	const data = new ImageData(SIZE, SIZE);
+	for (let i = 0; i < mask.length; i++) data.data[i * 4 + 3] = Math.round(((mask[i]! - lo) / range) * 255);
 	ctx2d(canvas).putImageData(data, 0, 0);
 	return canvas;
 }

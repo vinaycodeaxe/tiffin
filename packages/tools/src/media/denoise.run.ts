@@ -2,7 +2,7 @@ import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import type { AudioSample } from 'mediabunny';
 import { loadRnnoise, rnnoiseFrames, RNN_RATE, StreamDenoiser } from '../lib/denoise';
 import { CONTAINERS, containerFor, formatTime, openMedia, planarSample, samplePlanes, transcode } from '../lib/media';
-import { makeFile, num, u8Part } from '../lib/util';
+import { makeFile, num } from '../lib/util';
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
@@ -48,7 +48,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			})
 		);
 		const info = CONTAINERS[container];
-		return [makeFile(renameFile(f.name, { ext: info.ext, suffix: 'clean' }), info.mime, u8Part(out.bytes))];
+		return [makeFile(renameFile(f.name, { ext: info.ext, suffix: 'clean' }), info.mime, out.blob)];
 	} finally {
 		rnn.destroy();
 	}

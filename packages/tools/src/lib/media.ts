@@ -10,11 +10,13 @@ import type {
 	Input,
 	InputFormat,
 	OutputFormat,
+	Quality,
 	QualityLevel,
 	VideoCodec,
 	VideoSample
 } from 'mediabunny';
 import { formatTime, parseTime } from './media-time';
+import { checkRoom, fileFor, fromMemory, type Place } from './result-file';
 import { selectChannels, type ChannelMode } from './sound';
 import { throwIfAborted } from './util';
 
@@ -120,10 +122,56 @@ export function nextSizeAttempt(prev: SizeAttempt, size: number, target: number,
 	return { video, audio, short, fps };
 }
 
+/** What each video codec needs for the same picture, next to H.264. */
+const NEEDS: Partial<Record<VideoCodec, number>> = { avc: 1, hevc: 0.6, vp9: 0.6, av1: 0.4, vp8: 1.2 };
+const LEVELS: Record<QualityLevel, number> = { 'very-low': 0, low: 0.25, medium: 0.5, high: 0.75, 'very-high': 1 };
+
+interface Picture {
+	codec: VideoCodec;
+	width: number;
+	height: number;
+}
+
+/** Bits per second that Mediabunny asks an encoder for at a quality level, where it can't ask for constant quality instead. */
+export function levelBitrate({ codec, width, height }: Picture, level: QualityLevel): number {
+	const pixels = (width * height) / (1920 * 1080);
+	return 3_000_000 * pixels ** 0.95 * (NEEDS[codec] ?? 1) * 0.3 * Math.exp(2.5538 * LEVELS[level]);
+}
+
+/** Its bitrate is 0 when that isn't known. */
+type Source = Omit<Picture, 'codec'> & { codec: VideoCodec | null; bitrate: number };
+
+/**
+ * Bits per second for a picture that should look like its source: half as much again, as it's encoded a second time.
+ * "High" is the most, whatever the source has. "Low" is the least, because at very low rates browsers' encoders can't
+ * match the ones that made such files.
+ */
+export function likeSource(source: Source, to: Picture): number {
+	if (!source.bitrate) return Math.round(levelBitrate(to, 'high'));
+	const smaller = Math.min(1, (to.width * to.height) / (source.width * source.height)) ** 0.75;
+	const wanted = 1.5 * source.bitrate * ((NEEDS[to.codec] ?? 1) / ((source.codec && NEEDS[source.codec]) ?? 1)) * smaller;
+	return Math.round(Math.min(levelBitrate(to, 'high'), Math.max(levelBitrate(to, 'low'), wanted)));
+}
+
+/** The setting for a picture like its source, or like the most demanding of several, and about what rate comes of it. */
+export function sameLook(M: Mediabunny, sources: Source[], to: Picture): { quality: Quality; bitrate: number } {
+	const high = Math.round(levelBitrate(to, 'high'));
+	const bitrate = Math.max(...sources.map((source) => likeSource(source, to)));
+	return { quality: new M.Quality(bitrate < high ? { bitrate, bitrateMode: 'variable' } : 'high'), bitrate };
+}
+
+const finite = (n: number | undefined) => (n !== undefined && Number.isFinite(n) ? n : 0);
+
+/** About how many bits per second a file's sound and picture take. The picture gets what's left, so its index needn't be read. */
+export async function trackRates(blob: Blob, sound: InputAudioTrack | null, seconds: number): Promise<{ sound: number; picture: number }> {
+	const rate = finite((await sound?.computePacketStats(500).catch(() => undefined))?.averageBitrate);
+	return { sound: rate, picture: Math.max(0, finite((blob.size * 8) / seconds) - rate) };
+}
+
 /** Average bitrate of the video in an encoded file, or null when it can't be measured. */
-export async function videoBitrate(bytes: Uint8Array<ArrayBuffer>): Promise<number | null> {
+export async function videoBitrate(file: Blob): Promise<number | null> {
 	const M = await import('mediabunny');
-	const input = new M.Input({ source: new M.BufferSource(bytes), formats: M.ALL_FORMATS });
+	const input = new M.Input({ source: new M.BlobSource(file), formats: M.ALL_FORMATS });
 	try {
 		const track = await input.getPrimaryVideoTrack();
 		return (await track?.computePacketStats())?.averageBitrate ?? null;
@@ -185,6 +233,7 @@ export interface TranscodeOptions {
 		/** Short side in pixels (never upscaled). */
 		shortSide?: number;
 		bitrate?: number;
+		/** Without a bitrate or a quality, the picture gets what it takes to look like its source. */
 		quality?: QualityLevel;
 		/** Constant bitrate, for predictable sizes. */
 		constant?: boolean;
@@ -216,10 +265,12 @@ export interface TranscodeOptions {
 	stripTags?: boolean;
 	/** Progress span this conversion reports within. */
 	progress?: [number, number];
+	/** Where this goes, when it's one of several files that the job makes (placeFor). */
+	place?: Place;
 }
 
 export interface Transcoded {
-	bytes: Uint8Array<ArrayBuffer>;
+	blob: TFile['blob'];
 	/** Seconds of media in the output. */
 	duration: number;
 	copied: boolean;
@@ -244,13 +295,13 @@ export async function mediabunny(container: Container): Promise<Mediabunny> {
 	return M;
 }
 
-export function outputFormat(M: Mediabunny, c: Container): OutputFormat {
+export function outputFormat(M: Mediabunny, c: Container, { fastStart = true, bytes = 0 } = {}): OutputFormat {
 	switch (c) {
 		case 'mp4':
 		case 'm4a':
-			return new M.Mp4OutputFormat({ fastStart: 'in-memory' });
+			return new M.Mp4OutputFormat({ fastStart: fastStart && 'in-memory' });
 		case 'mov':
-			return new M.MovOutputFormat({ fastStart: 'in-memory' });
+			return new M.MovOutputFormat({ fastStart: fastStart && 'in-memory' });
 		case 'webm':
 			return new M.WebMOutputFormat();
 		case 'mkv':
@@ -258,12 +309,36 @@ export function outputFormat(M: Mediabunny, c: Container): OutputFormat {
 		case 'mp3':
 			return new M.Mp3OutputFormat();
 		case 'wav':
-			return new M.WavOutputFormat();
+			// A plain WAV ends at 4 GB. Fewer programs open the larger kind.
+			return new M.WavOutputFormat({ large: bytes > 4.2e9 });
 		case 'ogg':
 			return new M.OggOutputFormat();
 		case 'flac':
 			return new M.FlacOutputFormat();
 	}
+}
+
+/** Where a tool writes video or sound of about `bytes`: to memory, or to a file when it's large. */
+export async function openOutput(M: Mediabunny, c: Container, bytes: number, ctx: RunContext, place?: Place) {
+	const { ext, mime } = CONTAINERS[c];
+	const file = await fileFor(bytes, ext, ctx, place);
+	const target = file
+		? new M.StreamTarget(new WritableStream({ write: ({ data, position }) => file.write(data, position) }), { chunked: true, chunkSize: 2 ** 23 })
+		: new M.BufferTarget();
+	return {
+		target,
+		// An index at the start of an MP4 keeps everything else waiting in memory until the end.
+		format: outputFormat(M, c, { fastStart: !file, bytes }),
+		/** The result, once the output is finalized. */
+		async finish(): Promise<TFile['blob']> {
+			if (file) return file.finish(mime);
+			const { buffer } = target as InstanceType<Mediabunny['BufferTarget']>;
+			if (!buffer) throw new ToolError('The converter produced no output.');
+			return fromMemory(new Uint8Array(buffer), mime, ctx);
+		},
+		/** Leaves nothing behind when it didn't work out. */
+		discard: async () => file?.discard()
+	};
 }
 
 /** Open a file for reading, with a clear error when it isn't media this app can read. */
@@ -282,113 +357,162 @@ export async function openMedia(file: TFile, formats?: (M: Mediabunny) => InputF
 	return { M, input };
 }
 
+/** The most that sound takes at "high", in bits per second. */
+export const SOUND_RATES: Partial<Record<AudioCodec, number>> = { aac: 192_000, opus: 131_000, vorbis: 131_000, mp3: 320_000 };
+
+/** What a conversion does with each track, and about how many bytes come of it. */
+async function plan(M: Mediabunny, input: Input, file: TFile, o: TranscodeOptions) {
+	const format = outputFormat(M, o.container);
+	const videoTrack = await input.getPrimaryVideoTrack();
+	const audioTrack = await input.getPrimaryAudioTrack();
+	const wantsVideo = CONTAINERS[o.container].video && !o.video?.discard && !!videoTrack;
+	const wantsAudio = !o.audio?.discard && !!audioTrack;
+	if (!wantsVideo && !wantsAudio) {
+		throw new ToolError(
+			phrase(
+				CONTAINERS[o.container].video ? '“{name}” has no video or sound to convert.' : '“{name}” has no sound to extract.',
+				{ name: file.name }
+			)
+		);
+	}
+	const total = await input.computeDuration();
+	const source = await trackRates(file.blob, audioTrack, total);
+	let bitrate = 0;
+
+	let video: ConversionVideoOptions = { discard: true };
+	if (wantsVideo && videoTrack) {
+		const v = o.video ?? {};
+		// Bake mirrors into the picture: not every player honours a reflection matrix.
+		video = { allowTransformationMetadata: !v.process && !v.flip };
+		const supported = format.getSupportedVideoCodecs();
+		const swap = v.rotate === 90 || v.rotate === 270;
+		const width = swap ? videoTrack.displayHeight : videoTrack.displayWidth;
+		const height = swap ? videoTrack.displayWidth : videoTrack.displayHeight;
+		const resize = v.shortSide ? scaleToShortSide(width, height, v.shortSide) : null;
+		if (resize && (resize.width !== width || resize.height !== height)) {
+			video.width = resize.width;
+			video.height = resize.height;
+			video.fit = 'fill';
+		}
+		if (v.rotate) video.rotate = v.rotate;
+		if (v.flip) video.flip = true;
+		if (v.fps) video.frameRate = v.fps;
+		if (v.process) video.process = v.process as ConversionVideoOptions['process'];
+		const transcodeNeeded =
+			v.forceTranscode || v.flip || !!v.fps || !!v.process || !!video.width || !videoTrack.codec || !supported.includes(videoTrack.codec);
+		if (transcodeNeeded) {
+			const prefs = (VIDEO_PREFS[o.container] ?? supported).filter((c) => supported.includes(c));
+			const size = { width: video.width ?? width, height: video.height ?? height };
+			const codec = await M.getFirstEncodableVideoCodec(prefs, { ...size, ...(v.bitrate ? { bitrate: v.bitrate } : {}) });
+			if (!codec) {
+				throw new ToolError(
+					phrase("This browser can't make {value} video.", { value: CONTAINERS[o.container].label }),
+					o.container === 'webm' ? 'Try MP4, or another browser.' : 'Try WebM, or Chrome, Edge or Safari.'
+				);
+			}
+			video.codec = codec;
+			video.forceTranscode = true;
+			const to = { codec, ...size };
+			const chosen = v.bitrate
+				? { quality: new M.Quality({ bitrate: v.bitrate, bitrateMode: v.constant ? 'constant' : 'variable' }), bitrate: v.bitrate }
+				: v.quality
+					? { quality: new M.Quality(v.quality), bitrate: levelBitrate(to, v.quality) }
+					: sameLook(M, [{ codec: videoTrack.codec, width, height, bitrate: source.picture }], to);
+			video.quality = chosen.quality;
+			bitrate += chosen.bitrate;
+		} else bitrate += source.picture;
+	}
+
+	let audio: ConversionAudioOptions = { discard: true };
+	if (wantsAudio && audioTrack) {
+		const a = o.audio ?? {};
+		audio = {};
+		const supported = format.getSupportedAudioCodecs();
+		// Sound-only formats are named for their codec (M4A is AAC, OGG is Opus): copy only that, never e.g. PCM into an .m4a.
+		const copyable = CONTAINERS[o.container].video ? supported : AUDIO_PREFS[o.container].filter((c) => supported.includes(c));
+		const channels = a.channels ? Math.min(a.channels, audioTrack.numberOfChannels) : Math.min(2, audioTrack.numberOfChannels);
+		const transcodeNeeded =
+			a.forceTranscode ||
+			!!a.bitrate ||
+			!!a.process ||
+			(!!a.sampleRate && a.sampleRate !== audioTrack.sampleRate) ||
+			channels !== audioTrack.numberOfChannels ||
+			!audioTrack.codec ||
+			!copyable.includes(audioTrack.codec);
+		if (transcodeNeeded) {
+			const prefs = AUDIO_PREFS[o.container].filter((c) => supported.includes(c));
+			// AAC and Opus encoders want 44.1 or 48 kHz.
+			const wanted = a.sampleRate ?? audioTrack.sampleRate;
+			const sampleRate = [44100, 48000].includes(wanted) || !prefs.some((c) => c === 'aac' || c === 'opus') ? wanted : 48000;
+			const codec = await M.getFirstEncodableAudioCodec(prefs, { numberOfChannels: a.processedChannels ?? channels, sampleRate, ...(a.bitrate ? { bitrate: a.bitrate } : {}) });
+			if (!codec) {
+				throw new ToolError(
+					phrase("This browser can't make {value} audio.", { value: CONTAINERS[o.container].label }),
+					'Try another format, or Chrome, Edge or Safari.'
+				);
+			}
+			const lossless = codec.startsWith('pcm') || codec === 'flac';
+			audio = {
+				codec,
+				numberOfChannels: channels,
+				...(a.processedChannels ? { processedNumberOfChannels: a.processedChannels } : {}),
+				sampleRate,
+				forceTranscode: true,
+				...(a.process ? { process: a.process } : {}),
+				...(lossless ? {} : { quality: a.bitrate ? new M.Quality({ bitrate: a.bitrate }) : new M.Quality(a.quality ?? 'high') })
+			};
+			bitrate += lossless ? sampleRate * (a.processedChannels ?? channels) * 16 : (a.bitrate ?? SOUND_RATES[codec] ?? 0);
+		} else bitrate += source.sound;
+	}
+
+	const trim = o.trim && (o.trim.start !== undefined || o.trim.end !== undefined) ? { ...o.trim } : undefined;
+	const duration = Math.max(0, (trim?.end ?? total) - (trim?.start ?? 0));
+	const bytes = finite((bitrate * Math.min(duration, total)) / 8);
+	return { videoTrack, audioTrack, wantsVideo, wantsAudio, video, audio, trim, duration, bytes };
+}
+
+/** About how large a conversion's result will be, in bytes. */
+export async function expectedSize(file: TFile, o: TranscodeOptions): Promise<number> {
+	const M = await mediabunny(o.container);
+	const { input } = await openMedia(file);
+	try {
+		return (await plan(M, input, file, o)).bytes;
+	} finally {
+		input.dispose();
+	}
+}
+
+/** Fails when a later step that makes a new video of this one, such as with subtitles, will find no room for it. */
+export async function checkNewVideo(file: TFile, ctx: RunContext): Promise<void> {
+	let container: Container;
+	let bytes: number;
+	try {
+		// Not expectedSize(), which would bring the MP3 encoder to the page.
+		const { M, input } = await openMedia(file);
+		try {
+			container = containerFor(await input.getMimeType(), true);
+			({ bytes } = await plan(M, input, file, { container, video: { forceTranscode: true } }));
+		} finally {
+			input.dispose();
+		}
+	} catch {
+		// Whatever else is wrong with the video is for that step to say.
+		return;
+	}
+	await checkRoom(bytes, CONTAINERS[container].ext, ctx);
+}
+
 /** Convert, trim, resize or re-compress one file. Copies tracks untouched whenever it can. */
 export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContext): Promise<Transcoded> {
 	const M = await mediabunny(o.container);
 	const { input } = await openMedia(file);
+	let place: Awaited<ReturnType<typeof openOutput>> | undefined;
 	try {
-		const format = outputFormat(M, o.container);
-		const output = new M.Output({ format, target: new M.BufferTarget() });
-		const videoTrack = await input.getPrimaryVideoTrack();
-		const audioTrack = await input.getPrimaryAudioTrack();
-		const wantsVideo = CONTAINERS[o.container].video && !o.video?.discard && !!videoTrack;
-		const wantsAudio = !o.audio?.discard && !!audioTrack;
-		if (!wantsVideo && !wantsAudio) {
-			throw new ToolError(
-				phrase(
-					CONTAINERS[o.container].video ? '“{name}” has no video or sound to convert.' : '“{name}” has no sound to extract.',
-					{ name: file.name }
-				)
-			);
-		}
-
-		let video: ConversionVideoOptions = { discard: true };
-		if (wantsVideo && videoTrack) {
-			const v = o.video ?? {};
-			// Bake mirrors into the picture: not every player honours a reflection matrix.
-			video = { allowTransformationMetadata: !v.process && !v.flip };
-			const supported = format.getSupportedVideoCodecs();
-			const swap = v.rotate === 90 || v.rotate === 270;
-			const width = swap ? videoTrack.displayHeight : videoTrack.displayWidth;
-			const height = swap ? videoTrack.displayWidth : videoTrack.displayHeight;
-			const resize = v.shortSide ? scaleToShortSide(width, height, v.shortSide) : null;
-			if (resize && (resize.width !== width || resize.height !== height)) {
-				video.width = resize.width;
-				video.height = resize.height;
-				video.fit = 'fill';
-			}
-			if (v.rotate) video.rotate = v.rotate;
-			if (v.flip) video.flip = true;
-			if (v.fps) video.frameRate = v.fps;
-			if (v.process) video.process = v.process as ConversionVideoOptions['process'];
-			const transcodeNeeded =
-				v.forceTranscode || v.flip || !!v.fps || !!v.process || !!video.width || !videoTrack.codec || !supported.includes(videoTrack.codec);
-			if (transcodeNeeded) {
-				const prefs = (VIDEO_PREFS[o.container] ?? supported).filter((c) => supported.includes(c));
-				const codec = await M.getFirstEncodableVideoCodec(prefs, {
-					width: video.width ?? width,
-					height: video.height ?? height,
-					...(v.bitrate ? { bitrate: v.bitrate } : {})
-				});
-				if (!codec) {
-					throw new ToolError(
-						phrase("This browser can't make {value} video.", { value: CONTAINERS[o.container].label }),
-						o.container === 'webm' ? 'Try MP4, or another browser.' : 'Try WebM, or Chrome, Edge or Safari.'
-					);
-				}
-				video.codec = codec;
-				video.forceTranscode = true;
-				if (v.bitrate) video.quality = new M.Quality({ bitrate: v.bitrate, bitrateMode: v.constant ? 'constant' : 'variable' });
-				else video.quality = new M.Quality(v.quality ?? 'high');
-			}
-		}
-
-		let audio: ConversionAudioOptions = { discard: true };
-		if (wantsAudio && audioTrack) {
-			const a = o.audio ?? {};
-			audio = {};
-			const supported = format.getSupportedAudioCodecs();
-			// Sound-only formats are named for their codec (M4A is AAC, OGG is Opus): copy only that, never e.g. PCM into an .m4a.
-			const copyable = CONTAINERS[o.container].video ? supported : AUDIO_PREFS[o.container].filter((c) => supported.includes(c));
-			const channels = a.channels ? Math.min(a.channels, audioTrack.numberOfChannels) : Math.min(2, audioTrack.numberOfChannels);
-			const transcodeNeeded =
-				a.forceTranscode ||
-				!!a.bitrate ||
-				!!a.process ||
-				(!!a.sampleRate && a.sampleRate !== audioTrack.sampleRate) ||
-				channels !== audioTrack.numberOfChannels ||
-				!audioTrack.codec ||
-				!copyable.includes(audioTrack.codec);
-			if (transcodeNeeded) {
-				const prefs = AUDIO_PREFS[o.container].filter((c) => supported.includes(c));
-				// AAC and Opus encoders want 44.1 or 48 kHz.
-				const wanted = a.sampleRate ?? audioTrack.sampleRate;
-				const sampleRate = [44100, 48000].includes(wanted) || !prefs.some((c) => c === 'aac' || c === 'opus') ? wanted : 48000;
-				const codec = await M.getFirstEncodableAudioCodec(prefs, { numberOfChannels: a.processedChannels ?? channels, sampleRate, ...(a.bitrate ? { bitrate: a.bitrate } : {}) });
-				if (!codec) {
-					throw new ToolError(
-						phrase("This browser can't make {value} audio.", { value: CONTAINERS[o.container].label }),
-						'Try another format, or Chrome, Edge or Safari.'
-					);
-				}
-				audio = {
-					codec,
-					numberOfChannels: channels,
-					...(a.processedChannels ? { processedNumberOfChannels: a.processedChannels } : {}),
-					sampleRate,
-					forceTranscode: true,
-					...(a.process ? { process: a.process } : {}),
-					...(codec.startsWith('pcm') || codec === 'flac'
-						? {}
-						: { quality: a.bitrate ? new M.Quality({ bitrate: a.bitrate }) : new M.Quality(a.quality ?? 'high') })
-				};
-			}
-		}
-
-		const trim = o.trim && (o.trim.start !== undefined || o.trim.end !== undefined) ? { ...o.trim } : undefined;
+		const { videoTrack, audioTrack, wantsVideo, wantsAudio, video, audio, trim, duration, bytes } = await plan(M, input, file, o);
+		place = await openOutput(M, o.container, bytes, ctx, o.place);
 		const conversion = await M.Conversion.init({
 			input,
-			output,
+			output: new M.Output({ format: place.format, target: place.target }),
 			tracks: 'primary',
 			video,
 			audio,
@@ -416,6 +540,7 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 			await conversion.execute();
 		} catch (e) {
 			throwIfAborted(ctx.signal);
+			if (e instanceof ToolError) throw e;
 			throw new ToolError(
 				phrase('Converting “{name}” failed: {value}', { name: file.name, value: phrase(messageDetail(e)) }),
 				'The file may be damaged, or use a feature this browser can’t process.'
@@ -423,18 +548,17 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 		} finally {
 			ctx.signal.removeEventListener('abort', abort);
 		}
-		const buffer = (output.target as InstanceType<Mediabunny['BufferTarget']>).buffer;
-		if (!buffer) throw new ToolError('The converter produced no output.');
 		const copied = conversion.utilizedTracks.length > 0 && !video.forceTranscode && !audio.forceTranscode;
-		const start = trim?.start ?? 0;
-		const end = trim?.end ?? (await input.computeDuration());
 		return {
-			bytes: new Uint8Array(buffer),
-			duration: Math.max(0, end - start),
+			blob: await place.finish(),
+			duration,
 			copied,
 			videoCodec: wantsVideo ? (video.codec ?? videoTrack?.codec ?? null) : null,
 			audioCodec: wantsAudio ? (audio.codec ?? audioTrack?.codec ?? null) : null
 		};
+	} catch (error) {
+		await place?.discard();
+		throw error;
 	} finally {
 		input.dispose();
 	}

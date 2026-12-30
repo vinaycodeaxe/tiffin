@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import manifest from '../ai/packs.json';
-import { packFolder, packListing } from './packs';
+import { transcribe } from '../media/meta';
+import { packFile, packFilesIn, packFolder, packListing } from './packs';
 
 interface Pack {
 	id: string;
 	optional?: boolean;
+	/** Its files come with the site, from an npm package. */
+	vendor?: boolean;
 	onPackHost?: string;
 	files: { path: string; bytes: number; sha256: string }[];
 }
@@ -28,6 +31,19 @@ describe('packs on the pack host', () => {
 			(p) => !p.optional && !p.onPackHost && p.files.some((f) => f.path.startsWith('/models/'))
 		);
 		expect(onSite.map((p) => p.id)).toEqual([]);
+	});
+
+	it('have the size and checksum of every file, or nobody would notice that one was never uploaded', () => {
+		for (const p of packs)
+			for (const f of p.vendor ? [] : p.files) {
+				expect(f.bytes, f.path).toBeGreaterThan(0);
+				expect(f.sha256, f.path).toMatch(/^[0-9a-f]{64}$/);
+			}
+	});
+
+	it('include every model that a setting offers', () => {
+		const model = transcribe.params.find((p) => p.id === 'model')!;
+		for (const { value } of model.type === 'select' ? model.options : []) expect(packFilesIn(`/models/onnx-community/whisper-${value}/`), value).toHaveLength(7);
 	});
 
 	it('keep their files together under their own folder', () => {

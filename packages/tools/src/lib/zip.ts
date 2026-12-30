@@ -2,6 +2,7 @@
 import { phrase, ToolError, type TFile } from '@tiffin/core';
 import type { FileEntry, ZipReader } from '@zip.js/zip.js';
 import { sameBytes } from './file-set';
+import type { ResultFile } from './result-file';
 import { throwIfAborted } from './util';
 
 export interface ZipEntryInfo {
@@ -117,6 +118,8 @@ export interface ZipWriteOptions {
 	level: 'auto' | 'store' | 'max';
 	signal?: AbortSignal;
 	onProgress?: (fraction: number, name: string) => void;
+	/** Where a large one goes. */
+	file?: ResultFile | null;
 }
 
 /** Build a password-protected ZIP (WinZip AES-256 by default). */
@@ -126,7 +129,9 @@ export function writeProtectedZip(files: TFile[], o: ZipWriteOptions & { passwor
 
 export async function writeZip(files: TFile[], o: ZipWriteOptions): Promise<Blob> {
 	const { BlobReader, BlobWriter, ZipWriter } = await zipjs();
-	const writer = new ZipWriter(new BlobWriter('application/zip'), {
+	const { file } = o;
+	const target = file ? new WritableStream<Uint8Array>({ write: (chunk) => file.write(chunk) }) : new BlobWriter('application/zip');
+	const writer = new ZipWriter<unknown>(target as WritableStream, {
 		password: o.password,
 		encryptionStrength: 3,
 		zipCrypto: !!o.zipCrypto,
@@ -139,7 +144,8 @@ export async function writeZip(files: TFile[], o: ZipWriteOptions): Promise<Blob
 		const store = o.level === 'store' || (o.level === 'auto' && STORED.test(f.type));
 		await writer.add(f.name, new BlobReader(f.blob), { level: store ? 0 : o.level === 'max' ? 9 : 6, lastModDate: new Date() });
 	}
-	return writer.close();
+	const blob = await writer.close();
+	return file ? file.finish('application/zip') : (blob as Blob);
 }
 
 export interface ZipReadLimits {

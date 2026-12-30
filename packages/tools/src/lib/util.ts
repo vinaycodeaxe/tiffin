@@ -9,8 +9,12 @@ export async function bytesOf(file: TFile | Blob): Promise<Uint8Array> {
 	return new Uint8Array(await blob.arrayBuffer());
 }
 
+/** The same content under another type. Still known as a stored file, if it is one. */
+export const withType = (blob: TFile['blob'], type: string): TFile['blob'] =>
+	blob.type === type ? blob : Object.assign(blob.slice(0, blob.size, type), { stored: blob.stored });
+
 export function makeFile(name: string, type: string, data: BlobPart | BlobPart[] | Blob): TFile {
-	const blob = data instanceof Blob && data.type === type ? data : new Blob(Array.isArray(data) ? data : [data], { type });
+	const blob = data instanceof Blob ? withType(data, type) : new Blob(Array.isArray(data) ? data : [data], { type });
 	return { name, type, blob };
 }
 

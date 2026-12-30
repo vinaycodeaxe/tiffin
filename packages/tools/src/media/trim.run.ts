@@ -1,6 +1,6 @@
 import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { CONTAINERS, containerFor, formatTime, openMedia, parseTime, transcode, videoOrientation, type Container } from '../lib/media';
-import { makeFile, str, u8Part } from '../lib/util';
+import { makeFile, str } from '../lib/util';
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
@@ -55,5 +55,5 @@ export const run: RunFn = async (files, params, ctx) => {
 		})
 	);
 	const info = CONTAINERS[container];
-	return [makeFile(renameFile(f.name, { ext: info.ext, suffix: 'trimmed' }), info.mime, u8Part(out.bytes))];
+	return [makeFile(renameFile(f.name, { ext: info.ext, suffix: 'trimmed' }), info.mime, out.blob)];
 };

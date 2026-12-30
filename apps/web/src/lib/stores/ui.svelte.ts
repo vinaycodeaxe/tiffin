@@ -1,5 +1,6 @@
 import { goto } from '$app/navigation';
 import type { TFile, ToolMeta } from '@tiffin/core';
+import { holdFiles } from '#lib/storage/held-files.js';
 import { shelf } from './shelf.svelte';
 import { toasts } from './toasts.svelte';
 
@@ -25,6 +26,7 @@ class Ui {
 		this.handoff = transfer
 			? []
 			: shelf.add(files, sender?.id ?? (from as string | undefined)).map((item) => item.id);
+		const release = holdFiles(files);
 		try {
 			await goto(href);
 		} catch {
@@ -36,6 +38,7 @@ class Ui {
 			});
 		} finally {
 			if (this.temporary === transfer) this.temporary = undefined;
+			release();
 		}
 	}
 

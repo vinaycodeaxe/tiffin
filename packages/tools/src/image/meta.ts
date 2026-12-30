@@ -337,7 +337,7 @@ export const ocr = defineTool({
 
 export const removeBg = defineTool({
 	id: 'image.remove-bg',
-	version: 1,
+	version: 2,
 	title: 'Remove background',
 	summary: 'AI cut-outs for products and portraits — free, private, unlimited.',
 	category: 'ai',
@@ -352,16 +352,6 @@ export const removeBg = defineTool({
 	packs: ['bg-fast'],
 	memoryFactor: 12,
 	params: [
-		{
-			id: 'model',
-			label: 'Quality',
-			type: 'select',
-			default: 'fast',
-			options: [
-				{ value: 'fast', label: 'Fast (5 MB model)' },
-				{ value: 'best', label: 'Best (larger download)' }
-			]
-		},
 		{
 			id: 'output',
 			label: 'Background',
@@ -492,7 +482,7 @@ export const nameDate = defineTool({
 
 export const passport = defineTool({
 	id: 'image.passport',
-	version: 1,
+	version: 2,
 	title: 'Passport photo maker',
 	summary: 'Frame a photo for printing or upload, with a choice of background and file size.',
 	category: 'image',
@@ -555,18 +545,7 @@ export const passport = defineTool({
 				{ value: 'a4', label: 'A4 page to print at home (PDF)' }
 			]
 		},
-		{ id: 'maxKb', label: 'Max file size', type: 'number', default: 0, min: 0, max: 10000, unit: 'KB', advanced: true, help: '0 uses the limit of the photo type, if it has one.' },
-		{
-			id: 'model',
-			label: 'Edge quality',
-			type: 'select',
-			default: 'fast',
-			advanced: true,
-			options: [
-				{ value: 'fast', label: 'Fast (5 MB model)' },
-				{ value: 'best', label: 'Best for hair (large download)' }
-			]
-		}
+		{ id: 'maxKb', label: 'Max file size', type: 'number', default: 0, min: 0, max: 10000, unit: 'KB', advanced: true, help: '0 uses the limit of the photo type, if it has one.' }
 	],
 	seo: {
 		title: 'Passport photo maker — ID photos and print sheets',

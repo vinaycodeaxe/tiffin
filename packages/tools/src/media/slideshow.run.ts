@@ -2,11 +2,11 @@ import { messageDescription, phrase, messageDetail, ToolError, type RunContext, 
 import type { VideoSample } from 'mediabunny';
 import { captionFonts, textDraws } from '../lib/captions';
 import { createCanvas, ctx2d, decodeImage, resizeTo } from '../lib/image';
-import { CONTAINERS, openMedia } from '../lib/media';
+import { CONTAINERS, levelBitrate, openMedia, openOutput } from '../lib/media';
 import { soundtrack, SoundWriter } from '../lib/music-mix';
 import { copyLimitMB } from '../lib/music-settings';
 import { drawScene, drawSlide, sceneAt, SHOW_FPS, showFades, showPlan, type ShowSettings, type Slide } from '../lib/slideshow';
-import { makeFile, throwIfAborted, u8Part } from '../lib/util';
+import { makeFile, throwIfAborted } from '../lib/util';
 import { AUDIO_RATE } from '../lib/video-edit';
 import { audioBlock, chooseCodecs } from '../lib/video-out';
 
@@ -58,13 +58,16 @@ async function make(files: TFile[], { slides, settings, music }: ShowRequest, ct
 	const canvas = createCanvas(width, height);
 	const g = ctx2d(canvas);
 	const frames = new Map<number, OffscreenCanvas>();
+	let place: Awaited<ReturnType<typeof openOutput>> | undefined;
 	try {
 		const track = song ? await song.input.getPrimaryAudioTrack() : null;
 		if (song && !track) throw new ToolError(phrase('“{name}” has no sound.', { name: files.at(-1)!.name }), 'Choose another music file.');
 		if (track && !(await track.canDecode()))
 			throw new ToolError(phrase("This browser can't read the sound in “{name}”.", { name: files.at(-1)!.name }), 'Convert it to MP3 or WAV first.');
 		const chosen = await chooseCodecs(M, 'video/mp4', { width, height }, track ? 2 : undefined);
-		const output = new M.Output({ format: chosen.format, target: new M.BufferTarget() });
+		const bitrate = levelBitrate({ codec: chosen.video, width, height }, 'high') + (track ? 192_000 : 0);
+		place = await openOutput(M, chosen.container, (bitrate * plan.duration) / 8, ctx);
+		const output = new M.Output({ format: place.format, target: place.target });
 		const video = new M.VideoSampleSource({ codec: chosen.video, quality: new M.Quality('high'), keyFrameInterval: 2 });
 		output.addVideoTrack(video, { frameRate: SHOW_FPS });
 		const audio = chosen.audio ? new M.AudioSampleSource({ codec: chosen.audio, quality: new M.Quality('high') }) : null;
@@ -142,10 +145,8 @@ async function make(files: TFile[], { slides, settings, music }: ShowRequest, ct
 			ctx.signal.removeEventListener('abort', cancel);
 			if (output.state !== 'finalized') await output.cancel();
 		}
-		const { buffer } = output.target;
-		if (!buffer) throw new ToolError('Making the slideshow produced no output.');
 		const { ext, mime } = CONTAINERS[chosen.container];
-		const file = makeFile(`photo-slideshow.${ext}`, mime, u8Part(new Uint8Array(buffer)));
+		const file = makeFile(`photo-slideshow.${ext}`, mime, await place.finish());
 		const { input } = await openMedia(file);
 		try {
 			const made = await input.getPrimaryVideoTrack();
@@ -155,6 +156,9 @@ async function make(files: TFile[], { slides, settings, music }: ShowRequest, ct
 			input.dispose();
 		}
 		return file;
+	} catch (error) {
+		await place?.discard();
+		throw error;
 	} finally {
 		song?.input.dispose();
 		canvas.width = canvas.height = 0;

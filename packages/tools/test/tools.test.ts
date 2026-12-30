@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { combines, normalizeRecipe, runPipeline, runsOnPage, startParams, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
+import { combines, normalizeRecipe, runsOnPage, startParams, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
+import { runPipeline } from '@tiffin/core/pipeline';
 import { tools, starterRecipes } from '../src/index';
 import { mainRunners, runners, workerRunners } from '../src/runners';
 import packs from '../src/ai/packs.json';

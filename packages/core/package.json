@@ -5,7 +5,8 @@
 	"type": "module",
 	"license": "AGPL-3.0-only",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./pipeline": "./src/pipeline.ts"
 	},
 	"scripts": {
 		"check": "tsc --noEmit -p .",

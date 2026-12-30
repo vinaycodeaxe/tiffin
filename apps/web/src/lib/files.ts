@@ -3,6 +3,7 @@ import { phrase, formatBytes, ToolError, uiLabel, type TFile } from '@tiffin/cor
 import { executor } from '#lib/engine/executor.js';
 import { catalogue } from '#lib/catalogue.js';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
+import { holdFiles } from '#lib/storage/held-files.js';
 import { toasts } from '#lib/stores/toasts.svelte.js';
 
 export function fileError(error: unknown) {
@@ -15,11 +16,14 @@ export function fileError(error: unknown) {
 export function download(file: TFile, until?: AbortSignal): void {
 	until?.throwIfAborted();
 	const url = URL.createObjectURL(file.blob);
-	const timer = setTimeout(release, 60_000);
+	const letGo = holdFiles([file]);
+	// A large file takes a while to copy: a minute more for each 600 MB.
+	const timer = setTimeout(release, 60_000 + file.blob.size / 10_000);
 	function release() {
 		clearTimeout(timer);
 		until?.removeEventListener('abort', release);
 		URL.revokeObjectURL(url);
+		letGo();
 	}
 	until?.addEventListener('abort', release, { once: true });
 	const a = document.createElement('a');

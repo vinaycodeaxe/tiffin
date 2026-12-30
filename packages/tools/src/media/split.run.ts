@@ -1,8 +1,9 @@
 import { phrase, messageDetail, renameFile, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
 import type { Input, InputAudioTrack, InputVideoTrack } from 'mediabunny';
-import { CONTAINERS, containerFor, formatTime, openMedia, outputFormat, transcode, type Container, type Mediabunny } from '../lib/media';
+import { CONTAINERS, containerFor, expectedSize, formatTime, openMedia, openOutput, outputFormat, transcode, type Container, type Mediabunny } from '../lib/media';
 import { exactCuts, partsOf, quickCuts, splitChoice, type KeyFrames } from '../lib/split-plan';
-import { makeFile, throwIfAborted, u8Part } from '../lib/util';
+import { placeFor, type Place } from '../lib/result-file';
+import { makeFile, throwIfAborted } from '../lib/util';
 import { sampleClip } from './sample-clip';
 
 interface Film {
@@ -15,8 +16,9 @@ interface Film {
  * One part as it was encoded, from a key frame on. A fast trim would lead in with sound from the part before, for
  * the decoder to settle (0.4 s for Opus), holding back the picture in WebM. Here each sound packet is in one part.
  */
-async function copyPart(M: Mediabunny, { input, video, audio }: Film, container: Container, span: { start: number; end: number }, strip: boolean, ctx: RunContext) {
-	const output = new M.Output({ format: outputFormat(M, container), target: new M.BufferTarget() });
+async function copyPart(M: Mediabunny, { input, video, audio }: Film, container: Container, span: { start: number; end: number }, to: { bytes: number; place: Place }, strip: boolean, ctx: RunContext) {
+	const file = await openOutput(M, container, to.bytes, ctx, to.place);
+	const output = new M.Output({ format: file.format, target: file.target });
 	const cancel = () => void output.cancel();
 	ctx.signal.addEventListener('abort', cancel);
 	try {
@@ -55,13 +57,14 @@ async function copyPart(M: Mediabunny, { input, video, audio }: Film, container:
 			})()
 		]);
 		await output.finalize();
+		return await file.finish();
+	} catch (error) {
+		if (output.state !== 'finalized') await output.cancel();
+		await file.discard();
+		throw error;
 	} finally {
 		ctx.signal.removeEventListener('abort', cancel);
-		if (output.state !== 'finalized') await output.cancel();
 	}
-	const { buffer } = output.target;
-	if (!buffer) throw new ToolError('The converter produced no output.');
-	return new Uint8Array(buffer);
 }
 
 export const run: RunFn = async (files, params, ctx) => {
@@ -111,18 +114,23 @@ export const run: RunFn = async (files, params, ctx) => {
 			return key?.timestamp ?? start + cut;
 		};
 		const edges = [start, ...(await Promise.all(cuts.map(meet))), Infinity];
+		// Room for all of them, before the first one.
+		const all = copies ? f.blob.size : await expectedSize(f, { container, video: { forceTranscode: true } });
 		const { ext, mime } = CONTAINERS[container];
+		const place = await placeFor(all, ext, ctx);
 		const digits = Math.max(2, String(parts.length).length);
 		const out: TFile[] = [];
 		for (const i of parts.keys()) {
 			throwIfAborted(ctx.signal);
 			const last = i === parts.length - 1;
 			const progress: [number, number] = [i / parts.length, (i + 1) / parts.length];
-			let bytes: Uint8Array;
+			let blob: Blob;
 			if (copies) {
 				ctx.progress(progress[0], phrase('Part {index} of {count}', { index: i + 1, count: parts.length }));
 				try {
-					bytes = await copyPart(M, { input, video, audio }, container, { start: edges[i]!, end: edges[i + 1]! }, strip, ctx);
+					const { start: from, end } = parts[i]!;
+					const to = { bytes: (all * (end - from)) / duration, place };
+					blob = await copyPart(M, { input, video, audio }, container, { start: edges[i]!, end: edges[i + 1]! }, to, strip, ctx);
 				} catch (error) {
 					throwIfAborted(ctx.signal);
 					if (error instanceof ToolError) throw error;
@@ -133,9 +141,9 @@ export const run: RunFn = async (files, params, ctx) => {
 				}
 			} else {
 				const trim = { ...(i ? { start: edges[i]! } : {}), ...(last ? {} : { end: edges[i + 1]! }) };
-				({ bytes } = await transcode(f, { container, video: { forceTranscode: true }, trim, stripTags: strip, progress }, ctx));
+				({ blob } = await transcode(f, { container, video: { forceTranscode: true }, trim, stripTags: strip, progress, place }, ctx));
 			}
-			out.push(makeFile(renameFile(f.name, { ext, suffix: `part-${String(i + 1).padStart(digits, '0')}` }), mime, u8Part(bytes)));
+			out.push(makeFile(renameFile(f.name, { ext, suffix: `part-${String(i + 1).padStart(digits, '0')}` }), mime, blob));
 		}
 
 		if (parts.length === 1)

@@ -2,7 +2,6 @@ import {
 	formatBytes,
 	phrase,
 	ToolError,
-	runPipeline,
 	uiLabel,
 	type Executor,
 	type UiMessage,
@@ -16,6 +15,8 @@ import {
 import { meetsSizeTarget } from '@tiffin/tools/lib/byte-limits';
 import { executor } from './executor';
 import { catalogue } from '#lib/catalogue.js';
+import { loadFailure } from '#lib/offline.js';
+import { holdSteps } from '#lib/storage/held-files.js';
 import { stats } from '#lib/stores/stats.svelte.js';
 import { toasts } from '#lib/stores/toasts.svelte.js';
 import { prefs } from '#lib/stores/prefs.svelte.js';
@@ -88,6 +89,7 @@ export class RunState {
 			fraction: 0
 		}));
 		this.inputBytes = files.reduce((n, f) => n + f.blob.size, 0);
+		const held = holdSteps();
 		const size = formatBytes(this.inputBytes);
 		this.push(
 			files.length === 1
@@ -98,7 +100,12 @@ export class RunState {
 					})
 		);
 		try {
-			const registry = opts.registry ?? (await catalogue()).registry;
+			const [{ runPipeline }, { registry }] = await Promise.all([
+				import('@tiffin/core/pipeline').catch(() => {
+					throw loadFailure();
+				}),
+				opts.registry ? { registry: opts.registry } : catalogue()
+			]);
 			let metSizeTargets = true;
 			const result = await runPipeline(steps, files, {
 				registry,
@@ -106,6 +113,7 @@ export class RunState {
 					// Check each primary output before later recipe steps (e.g. ZIP) change its size.
 					async run(tool, inputs, params, hooks) {
 						const out = await (opts.executor ?? executor).run(tool, inputs, params, hooks);
+						held.step(inputs, out);
 						signal.throwIfAborted();
 						if (out[0] && !meetsSizeTarget(tool.id, params, out[0].blob.size))
 							metSizeTargets = false;
@@ -181,6 +189,7 @@ export class RunState {
 			return false;
 		} finally {
 			this.controller = null;
+			held.end();
 		}
 	}
 
