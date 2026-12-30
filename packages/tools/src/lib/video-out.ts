@@ -3,6 +3,7 @@ import { ToolError } from '@tiffin/core';
 import type { AudioCodec, AudioSampleSource, VideoCodec, VideoSampleSource } from 'mediabunny';
 import { AUDIO_PREFS, outputFormat, planarSample, VIDEO_PREFS, type Mediabunny } from './media';
 import { AUDIO_RATE, type Size } from './video-edit';
+import { videoPicture } from './video-picture';
 
 export const MAX_AUDIO_START = AUDIO_RATE * 0.03;
 
@@ -50,9 +51,7 @@ export async function chooseCodecs(M: Mediabunny, type: string, size: Size, chan
 }
 
 export async function writeFrame(M: Mediabunny, target: VideoSampleSource, pixels: ImageData, start: number, end: number, begins = false) {
-	const frame = new M.VideoSample(pixels.data, {
-		format: 'RGBA', codedWidth: pixels.width, codedHeight: pixels.height, timestamp: start, duration: end - start
-	});
+	const frame = videoPicture(M, pixels, { timestamp: start, duration: end - start });
 	try {
 		await target.add(frame, begins ? { keyFrame: true } : undefined);
 	} finally {

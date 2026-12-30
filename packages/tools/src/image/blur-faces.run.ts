@@ -49,7 +49,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	const W = bitmap.width;
 	const H = bitmap.height;
 	throwIfAborted(ctx.signal);
-	ctx.progress(0.6, 'Looking for faces');
+	ctx.progress(0.1, 'Looking for faces');
 	const detected = await detectFaces(bitmap, ctx, thresholdFor(num(params.sensitivity, 60)));
 	throwIfAborted(ctx.signal);
 	const boxes = [...detected, ...parseBoxes(str(params.boxes))];

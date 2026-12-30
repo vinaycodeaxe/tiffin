@@ -16,10 +16,10 @@ import { previewFor } from '#lib/previews.server.js';
 import {
 	CATEGORIES,
 	categoryPath,
-	firstDownload,
 	homeRecipes,
 	recipeCard,
 	registry,
+	sureDownload,
 	toolCard,
 	toolHref,
 	toolSlug
@@ -1127,7 +1127,7 @@ export const load: PageServerLoad = ({ params }) => {
 			.filter((r) => r.steps.some((s) => s.tool === tool.id))
 			.slice(0, 3)
 			.map(recipeCard),
-		download: firstDownload(tool.packs),
+		download: sureDownload(tool.packs),
 		heights: heights[slug],
 		code: tool.kind === 'studio' ? studioCode(tool.ui) : [],
 		office: tool.packs?.includes('office') ? officeSize() : undefined

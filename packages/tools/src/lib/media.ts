@@ -1,5 +1,5 @@
 /** Video & audio engine on Mediabunny (WebCodecs): pure helpers plus one shared conversion path. */
-import { phrase, messageDetail, renderMessage, ToolError, uiLabel, type RunContext, type TFile } from '@tiffin/core';
+import { phrase, renderMessage, ToolError, uiLabel, type RunContext, type TFile, type UiMessage } from '@tiffin/core';
 import type {
 	AudioCodec,
 	AudioSample,
@@ -12,11 +12,12 @@ import type {
 	OutputFormat,
 	Quality,
 	QualityLevel,
+	Rotation,
 	VideoCodec,
 	VideoSample
 } from 'mediabunny';
-import { formatTime, parseTime } from './media-time';
-import { checkRoom, fileFor, fromMemory, type Place } from './result-file';
+import { formatTime, parseTime, whereIn } from './media-time';
+import { fileFor, fromMemory, type Place } from './result-file';
 import { selectChannels, type ChannelMode } from './sound';
 import { throwIfAborted } from './util';
 
@@ -242,8 +243,8 @@ export interface TranscodeOptions {
 		/** Frame-rate cap (frames per second); only applied when re-encoding. */
 		fps?: number;
 		forceTranscode?: boolean;
-		/** Draw over or replace each frame; return a canvas (snapshotted immediately) or a sample. */
-		process?: (sample: VideoSample) => CanvasImageSource | VideoSample | null | Promise<CanvasImageSource | VideoSample | null>;
+		/** Draw over or replace each frame; return a canvas (snapshotted immediately) or a sample. The video turns it clockwise to show it. */
+		process?: (sample: VideoSample, turn: Rotation) => CanvasImageSource | VideoSample | null | Promise<CanvasImageSource | VideoSample | null>;
 	};
 	audio?: {
 		discard?: boolean;
@@ -263,8 +264,9 @@ export interface TranscodeOptions {
 	fastTrim?: boolean;
 	/** Whether title, location, device and other descriptive tags go or stay. Without it, only a title, artist and the like stay. */
 	stripTags?: boolean;
-	/** Progress span this conversion reports within. */
+	/** Progress span this conversion reports within, and what it calls itself (a phrase). */
 	progress?: [number, number];
+	what?: UiMessage;
 	/** Where this goes, when it's one of several files that the job makes (placeFor). */
 	place?: Place;
 }
@@ -378,14 +380,18 @@ async function plan(M: Mediabunny, input: Input, file: TFile, o: TranscodeOption
 	const total = await input.computeDuration();
 	const source = await trackRates(file.blob, audioTrack, total);
 	let bitrate = 0;
+	let turn: Rotation = 0;
 
 	let video: ConversionVideoOptions = { discard: true };
 	if (wantsVideo && videoTrack) {
 		const v = o.video ?? {};
 		// Bake mirrors into the picture: not every player honours a reflection matrix.
 		video = { allowTransformationMetadata: !v.process && !v.flip };
+		// Mediabunny redraws a turned video upright for `process`. Turned back here, it has no reason to, and the new video gets the same mark.
+		if (v.process && !v.rotate && format.supportsVideoTransformationMetadata && !(await videoTrack.getFlip())) turn = await videoTrack.getRotation();
+		if (turn) video.rotate = (360 - turn) as Rotation;
 		const supported = format.getSupportedVideoCodecs();
-		const swap = v.rotate === 90 || v.rotate === 270;
+		const swap = (v.rotate || turn) % 180 !== 0;
 		const width = swap ? videoTrack.displayHeight : videoTrack.displayWidth;
 		const height = swap ? videoTrack.displayWidth : videoTrack.displayHeight;
 		const resize = v.shortSide ? scaleToShortSide(width, height, v.shortSide) : null;
@@ -397,7 +403,7 @@ async function plan(M: Mediabunny, input: Input, file: TFile, o: TranscodeOption
 		if (v.rotate) video.rotate = v.rotate;
 		if (v.flip) video.flip = true;
 		if (v.fps) video.frameRate = v.fps;
-		if (v.process) video.process = v.process as ConversionVideoOptions['process'];
+		if (v.process) video.process = ((sample) => v.process!(sample, turn)) as ConversionVideoOptions['process'];
 		const transcodeNeeded =
 			v.forceTranscode || v.flip || !!v.fps || !!v.process || !!video.width || !videoTrack.codec || !supported.includes(videoTrack.codec);
 		if (transcodeNeeded) {
@@ -468,7 +474,7 @@ async function plan(M: Mediabunny, input: Input, file: TFile, o: TranscodeOption
 	const trim = o.trim && (o.trim.start !== undefined || o.trim.end !== undefined) ? { ...o.trim } : undefined;
 	const duration = Math.max(0, (trim?.end ?? total) - (trim?.start ?? 0));
 	const bytes = finite((bitrate * Math.min(duration, total)) / 8);
-	return { videoTrack, audioTrack, wantsVideo, wantsAudio, video, audio, trim, duration, bytes };
+	return { videoTrack, audioTrack, wantsVideo, wantsAudio, video, turn, audio, trim, duration, bytes };
 }
 
 /** About how large a conversion's result will be, in bytes. */
@@ -482,24 +488,21 @@ export async function expectedSize(file: TFile, o: TranscodeOptions): Promise<nu
 	}
 }
 
-/** Fails when a later step that makes a new video of this one, such as with subtitles, will find no room for it. */
-export async function checkNewVideo(file: TFile, ctx: RunContext): Promise<void> {
-	let container: Container;
-	let bytes: number;
+/** About how large a new video of this one will be, such as with subtitles. Null when none can be made of it. */
+export async function newVideoSize(file: TFile): Promise<{ ext: string; bytes: number } | null> {
 	try {
-		// Not expectedSize(), which would bring the MP3 encoder to the page.
+		// Not expectedSize(), which would bring the MP3 encoder into one more worker.
 		const { M, input } = await openMedia(file);
 		try {
-			container = containerFor(await input.getMimeType(), true);
-			({ bytes } = await plan(M, input, file, { container, video: { forceTranscode: true } }));
+			const container = containerFor(await input.getMimeType(), true);
+			const { bytes } = await plan(M, input, file, { container, video: { forceTranscode: true } });
+			return { ext: CONTAINERS[container].ext, bytes };
 		} finally {
 			input.dispose();
 		}
 	} catch {
-		// Whatever else is wrong with the video is for that step to say.
-		return;
+		return null;
 	}
-	await checkRoom(bytes, CONTAINERS[container].ext, ctx);
 }
 
 /** Convert, trim, resize or re-compress one file. Copies tracks untouched whenever it can. */
@@ -508,11 +511,16 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 	const { input } = await openMedia(file);
 	let place: Awaited<ReturnType<typeof openOutput>> | undefined;
 	try {
-		const { videoTrack, audioTrack, wantsVideo, wantsAudio, video, audio, trim, duration, bytes } = await plan(M, input, file, o);
+		const { videoTrack, audioTrack, wantsVideo, wantsAudio, video, turn, audio, trim, duration, bytes } = await plan(M, input, file, o);
 		place = await openOutput(M, o.container, bytes, ctx, o.place);
+		const output = new M.Output({ format: place.format, target: place.target });
+		if (turn) {
+			const add = output.addVideoTrack.bind(output);
+			output.addVideoTrack = (source, about) => add(source, { ...about, rotation: turn });
+		}
 		const conversion = await M.Conversion.init({
 			input,
-			output: new M.Output({ format: place.format, target: place.target }),
+			output,
 			tracks: 'primary',
 			video,
 			audio,
@@ -533,7 +541,7 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 		}
 
 		const [from, to] = o.progress ?? [0.05, 0.98];
-		conversion.onProgress = (p) => ctx.progress(from + (to - from) * p, 'Converting');
+		conversion.onProgress = (p) => ctx.progress(from + (to - from) * p, whereIn(o.what ?? phrase('Converting'), p * duration, duration));
 		const abort = () => void conversion.cancel();
 		ctx.signal.addEventListener('abort', abort);
 		try {
@@ -542,8 +550,9 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 			throwIfAborted(ctx.signal);
 			if (e instanceof ToolError) throw e;
 			throw new ToolError(
-				phrase('Converting “{name}” failed: {value}', { name: file.name, value: phrase(messageDetail(e)) }),
-				'The file may be damaged, or use a feature this browser can’t process.'
+				phrase('Converting “{name}” failed.', { name: file.name }),
+				'The file may be damaged, or use a feature this browser can’t process.',
+				{ cause: e }
 			);
 		} finally {
 			ctx.signal.removeEventListener('abort', abort);

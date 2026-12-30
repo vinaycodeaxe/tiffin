@@ -195,10 +195,9 @@ export default defineConfig(({ command }) => ({
 	},
 	resolve: {
 		// ONNX Runtime loads its glue + WASM from /vendor/ort/ (one self-hosted copy) instead of Vite
-		// emitting duplicates, and transformers.js uses the plain WASM build — no 28 MB WebGPU binary.
+		// emitting duplicates.
 		conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
 		alias: [
-			{ find: /^onnxruntime-web\/webgpu$/, replacement: 'onnxruntime-web/wasm' },
 			...(command === 'build'
 				? [
 						{
@@ -238,7 +237,6 @@ export default defineConfig(({ command }) => ({
 			'@jsquash/oxipng',
 			'libheif-js',
 			'onnxruntime-web',
-			'@huggingface/transformers',
 			'tesseract.js',
 			'pdfjs-dist',
 			'@sqlite.org/sqlite-wasm',

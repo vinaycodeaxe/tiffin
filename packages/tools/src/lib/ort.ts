@@ -1,43 +1,39 @@
-import { phrase, formatBytes, type RunContext } from '@tiffin/core';
+import type { RunContext, UiMessage } from '@tiffin/core';
 import type * as Ort from 'onnxruntime-web';
-import { loadPackFile } from './packs';
+import { ENGINE } from './engine';
+import { loadPackFiles } from './packs';
 
 type OrtModule = typeof Ort;
-let ortPromise: Promise<OrtModule> | null = null;
+let running: OrtModule | undefined;
 const sessions = new Map<string, Promise<Ort.InferenceSession>>();
 
-/** WASM-only ONNX Runtime, self-hosted under /vendor/ort/. */
-export function getOrt(ctx: RunContext): Promise<OrtModule> {
-	ortPromise ??= (async () => {
-		const ort = (await import('onnxruntime-web/wasm')) as unknown as OrtModule;
-		ort.env.wasm.wasmPaths = ctx.assetUrl('/vendor/ort/');
-		ort.env.wasm.numThreads = ctx.device.threads ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) : 1;
-		ort.env.wasm.proxy = false;
-		ort.env.logLevel = 'error';
-		return ort;
-	})();
-	return ortPromise;
+/** Starts ONNX Runtime with its engine (engine.ts). WASM only, self-hosted under /vendor/ort/. */
+export async function startOrt(engine: Uint8Array | undefined, glue: string, threads: number): Promise<OrtModule> {
+	if (running) return running;
+	const ort = (await import('onnxruntime-web/wasm')) as unknown as OrtModule;
+	ort.env.wasm.wasmBinary = engine;
+	ort.env.wasm.wasmPaths = glue;
+	ort.env.wasm.numThreads = threads;
+	ort.env.wasm.proxy = false;
+	ort.env.logLevel = 'error';
+	return (running = ort);
 }
 
-/** Fetch a model file with progress, checked against its pinned SHA-256 (the service worker serves cached packs offline). */
-export function fetchModel(ctx: RunContext, path: string, label: string, range?: [number, number]): Promise<Uint8Array> {
-	return loadPackFile(ctx, path, label, range);
-}
+/** Up to four: more hardly help. */
+export const ortThreads = (ctx: RunContext) => (ctx.device.threads ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) : 1);
 
-/** A cached inference session for a pack model; the download reports progress within `range`. */
-export function getSession(ctx: RunContext, path: string, label: string, range?: [number, number]): Promise<Ort.InferenceSession> {
-	let s = sessions.get(path);
-	if (!s) {
-		s = (async () => {
-			const ort = await getOrt(ctx);
-			const bytes = await fetchModel(ctx, path, label, range);
-			ctx.log(phrase('{label} model ready ({count}, runs on this device)', { label: phrase(label), count: formatBytes(bytes.length) }));
-			return ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-		})();
-		sessions.set(path, s);
-		s.catch(() => sessions.delete(path));
+/** A model of a pack, ready to run. `also` are other files of it that the tool reads itself. Whatever isn't there yet downloads first. */
+export async function loadModel(ctx: RunContext, path: string, what: UiMessage, also: string[] = []) {
+	const paths = [...(running ? [] : [ENGINE.path]), ...(sessions.has(path) ? [] : [path]), ...also];
+	const files = new Map((await loadPackFiles(ctx, what, paths)).map((bytes, i) => [paths[i]!, bytes]));
+	const ort = await startOrt(files.get(ENGINE.path), ctx.assetUrl('/vendor/ort/'), ortThreads(ctx));
+	const model = files.get(path);
+	if (model) {
+		const session = ort.InferenceSession.create(model, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+		sessions.set(path, session);
+		session.catch(() => sessions.delete(path));
 	}
-	return s;
+	return { ort, session: await sessions.get(path)!, files: also.map((name) => files.get(name)!) };
 }
 
 /** Image pixels (RGBA) → planar float tensor data, with optional per-channel normalisation. */

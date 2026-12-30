@@ -117,10 +117,13 @@ test.describe('videos', () => {
 		expect(strength(both, 440)).toBeCloseTo(strength(own, 440), 1);
 	});
 
-	test('turns photos, a caption and music into a video @smoke', async ({ page }) => {
+	test('turns photos, a caption and music into a video @smoke', async ({ page, browserName }) => {
 		await page.goto(slideshow);
 		test.skip(!(await clipFor(page)), 'This browser can’t decode video.');
-		const plain = (name: string, colour: [number, number, number, number]) =>
+		type Colour = [number, number, number, number];
+		const red: Colour = [220, 30, 30, 255];
+		const blue: Colour = [30, 60, 220, 255];
+		const plain = (name: string, colour: Colour) =>
 			pngFile(
 				name,
 				pixelPng(160, 90, () => colour)
@@ -128,7 +131,7 @@ test.describe('videos', () => {
 		await page
 			.getByRole('region', { name: 'Add your photos' })
 			.locator('input[type=file]')
-			.setInputFiles([plain('red.png', [220, 30, 30, 255]), plain('blue.png', [30, 60, 220, 255])]);
+			.setInputFiles([plain('red.png', red), plain('blue.png', blue)]);
 		await expect(page.getByRole('heading', { name: 'Photos (2)' })).toBeVisible();
 		// Some systems give HEIC photos no type. Files that can't be used are named.
 		await page.getByRole('region', { name: 'Add more photos' }).evaluate(
@@ -199,10 +202,11 @@ test.describe('videos', () => {
 		const colours = await Promise.all(
 			stills.map((still) => inspectImage(page, still, 'image/jpeg', [[360, 300]]))
 		);
-		expect(colours[0]!.pixels[0]![2]).toBeGreaterThan(170);
-		expect(colours[0]!.pixels[0]![0]).toBeLessThan(90);
-		expect(colours[1]!.pixels[0]![0]).toBeGreaterThan(170);
-		expect(colours[1]!.pixels[0]![2]).toBeLessThan(90);
+		// WebKit on Linux has encoders of its own (GStreamer), which are less exact.
+		const exact = browserName === 'chromium' || process.platform === 'darwin';
+		for (const [i, colour] of [blue, red].entries())
+			for (const [k, value] of colour.slice(0, 3).entries())
+				expect(Math.abs(colours[i]!.pixels[0]![k]! - value)).toBeLessThan(exact ? 10 : 50);
 	});
 
 	test('splits a video into numbered parts, quickly and exactly @smoke', async ({ page }) => {

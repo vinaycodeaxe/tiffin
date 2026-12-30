@@ -129,7 +129,7 @@ export const recipes: StarterRecipe[] = [
 		emoji: '🎙️',
 		description: 'Transcribe a recording into text and subtitles without sending audio anywhere.',
 		audience: 'Students, journalists, researchers',
-		steps: [{ tool: 'media.transcribe', v: 1, params: { model: 'tiny', language: 'auto', outputs: 'txt+srt' } }]
+		steps: [{ tool: 'media.transcribe', v: 2, params: { model: 'tiny', language: 'auto', outputs: 'txt+srt' } }]
 	},
 	{
 		id: 'secure-share-bundle',
@@ -247,7 +247,7 @@ export const recipes: StarterRecipe[] = [
 		description: 'Transcribe the speech and burn the captions into the video — for reels, lectures and WhatsApp forwards watched on mute.',
 		audience: 'Creators, teachers, NGOs',
 		steps: [
-			{ tool: 'media.transcribe', v: 1, params: { model: 'tiny', language: 'auto', outputs: 'vtt', keep: true } },
+			{ tool: 'media.transcribe', v: 2, params: { model: 'tiny', language: 'auto', outputs: 'vtt', keep: true } },
 			{ tool: 'media.subtitles', v: 1, params: { size: 'medium', style: 'box', position: 'bottom', color: '#ffffff' } }
 		]
 	},

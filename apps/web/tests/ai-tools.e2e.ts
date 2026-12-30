@@ -25,13 +25,12 @@ function wavStats(wav: Buffer) {
 }
 
 /** Transcribe a WAV with Whisper on this device. */
-async function transcribe(page: Page, wav: Buffer, language?: string) {
+async function transcribe(page: Page, wav: Buffer) {
 	await page.goto('tools/transcribe-audio-video');
 	await page
 		.locator('input[type=file]')
 		.first()
 		.setInputFiles([{ name: 'speech.wav', mimeType: 'audio/wav', buffer: wav }]);
-	if (language) await page.getByLabel('Language').selectOption(language);
 	await page.getByRole('radio', { name: 'Text (.txt)' }).click();
 	await page.getByRole('button', { name: 'Transcribe audio & video', exact: true }).click();
 	return page.getByRole('region', { name: 'Results' });
@@ -131,6 +130,49 @@ test.describe("Chrome's built-in AI", () => {
 		await page.getByRole('radio', { name: 'TL;DR' }).click();
 		await page.getByRole('button', { name: 'Summarize', exact: true }).click();
 		await expect(page.getByTestId('summary')).toHaveText('tldr of 5 words');
+	});
+});
+
+test.describe('a model that doesn’t arrive', () => {
+	// A service worker would download it where these tests can't see it.
+	test.use({ serviceWorkers: 'block' });
+
+	const upscale = async (page: Page) => {
+		await page.goto('tools/upscale-image');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([pngFile('small.png', makePng(40, 30))]);
+		await page.getByRole('button', { name: 'Upscale image', exact: true }).click();
+	};
+
+	test('is asked for again after a connection that broke, and explained when it’s missing', async ({
+		page,
+		browserName
+	}) => {
+		test.skip(browserName !== 'chromium', 'AI models are exercised once, in Chromium');
+		test.skip(
+			!process.env.CI && !hasModel('/models/realesr-general-x4v3.onnx'),
+			'Needs the upscaler model locally: pnpm --filter web models'
+		);
+		let broken = 2;
+		let missing = false;
+		await page.context().route(/realesr/, (route) => {
+			if (missing) return route.fulfill({ status: 404 });
+			if (broken-- > 0) return route.abort('connectionreset');
+			return route.continue();
+		});
+		await upscale(page);
+		await expect(page.getByRole('button', { name: 'Download', exact: true })).toBeVisible({
+			timeout: 100_000
+		});
+		expect(broken).toBeLessThan(0);
+
+		missing = true;
+		await upscale(page);
+		const alert = page.getByRole('alert').filter({ hasText: "That didn't work" });
+		await expect(alert).toContainText('This tool couldn’t download what it needs.');
+		await expect(alert).toContainText('Please try again later.');
 	});
 });
 
@@ -244,11 +286,13 @@ test.describe('On-device AI models', () => {
 		expect(said.seconds).toBeGreaterThan(1.5);
 		expect(said.seconds).toBeLessThan(10);
 		expect(said.peak).toBeGreaterThan(3000);
-		// Whisper, listening for Hindi, should hear the greeting: small Whisper models often write Hindi
-		// speech in English ("Namaste. Today … good"), so either script counts.
-		await expect(await transcribe(page, hindiWav, 'hindi')).toContainText(/नमस्ते|namaste/i, {
-			timeout: 200_000
-		});
+		// Whisper hears that it's Hindi. Only its best model can write that down, and CI doesn't have it.
+		await transcribe(page, hindiWav);
+		const found = page.getByText('Spoken language: Hindi');
+		const why = page.locator('summary', { hasText: 'What happened' });
+		await expect(found.or(why).first()).toBeVisible({ timeout: 200_000 });
+		if (!(await found.isVisible())) await why.click();
+		await expect(found).toBeVisible();
 	});
 });
 

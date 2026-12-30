@@ -1,4 +1,4 @@
-import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn, type UiMessage } from '@tiffin/core';
 import {
 	autoShortSide,
 	budgetBitrate,
@@ -78,6 +78,9 @@ export const run: RunFn = async (files, params, ctx) => {
 	const frame = (a: SizeAttempt) => `${a.short}p${a.fps < sourceFps ? ` at ${a.fps} fps` : ''}`;
 	let plan: SizeAttempt = { ...budget, short: Math.min(shortSide, short(budget.video)), fps: sourceFps };
 	let stubborn = false;
+	// Mostly the first attempt does it. Nobody knows how many more it takes, so each gets half of what is left.
+	let progress: [number, number] = [0.02, 0.8];
+	let what: UiMessage | undefined;
 	for (let attempt = 0; attempt < 4; attempt++) {
 		const out = await transcode(
 			f,
@@ -91,7 +94,9 @@ export const run: RunFn = async (files, params, ctx) => {
 					...(plan.fps < sourceFps ? { fps: plan.fps } : {})
 				},
 				audio: hasAudio ? { bitrate: plan.audio, channels: 2 } : { discard: true },
-				stripTags: strip
+				stripTags: strip,
+				progress,
+				what
 			},
 			ctx
 		);
@@ -108,9 +113,8 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (!next) break;
 		// An encoder that keeps to the bitrate gets the sharpest frame size for it, never larger than the last try.
 		if (!ignored && resolution === 'auto') next.short = Math.min(next.short, short(next.video));
-		ctx.log(
-			phrase('{value} is still over {targetMB} MB — trying {value2}.', { value: mb(size), targetMB, value2: frame(next) })
-		);
+		what = phrase('{value} is still over {targetMB} MB — trying {value2}.', { value: mb(size), targetMB, value2: frame(next) });
+		progress = [progress[1], (1 + progress[1]) / 2];
 		plan = next;
 	}
 	throw new ToolError(

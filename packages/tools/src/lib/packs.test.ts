@@ -19,35 +19,49 @@ vi.mock('../ai/packs.json', () => ({
 	]
 }));
 
-const { loadPackFile, PACK_CACHE, packFile, packFileUrl } = await import('./packs');
+const { loadPackFiles, PACK_CACHE, packFile, packFileUrl } = await import('./packs');
+const { ENGINE } = await import('./engine');
 
 const assetUrl = (p: string) => `https://site.example/base${p}`;
 
 function context(packsUrl?: string) {
 	const progress = vi.fn();
-	const notify: RunContext['progress'] = (fraction, message) =>
-		progress(fraction, message && renderMessage(message));
+	const notify: RunContext['progress'] = (fraction, message, stage) => progress(Math.round(fraction * 100) / 100, message && renderMessage(message), stage);
 	const ctx = { assetUrl, packsUrl, progress: notify, log: () => {}, signal: new AbortController().signal } as unknown as RunContext;
 	return { ctx, progress };
 }
 
-function cachesStub() {
-	const deleted: string[] = [];
+const bytes = (s: string) => new TextEncoder().encode(s);
+const text = (files: Uint8Array[]) => files.map((file) => new TextDecoder().decode(file));
+
+/** The cache that the service worker and Settings keep packs in. */
+function kept(files: Record<string, string> = {}) {
+	const cache = {
+		put: async (url: string, res: Response) => void (files[url] = await res.text()),
+		delete: async (url: string) => delete files[url]
+	};
 	vi.stubGlobal('caches', {
-		open: async (name: string) => ({
-			delete: async (url: string) => {
-				deleted.push(`${name} ${url}`);
-				return true;
-			}
-		})
+		open: async (name: string) => (name === PACK_CACHE ? cache : {}),
+		match: async (url: string, { cacheName }: { cacheName: string }) => (cacheName === PACK_CACHE && url in files ? new Response(files[url]) : undefined)
 	});
-	return deleted;
+	return files;
 }
 
-const bytes = (s: string) => new TextEncoder().encode(s);
-const reply = (s: string) => new Response(bytes(s), { headers: { 'content-length': String(s.length) } });
+/** Answers with these, one after another; an Error is a connection that fails. */
+function host(...answers: (string | number | Error)[]) {
+	const fetch = vi.fn(async (_url: string, _init?: RequestInit) => {
+		const answer = answers.length > 1 ? answers.shift()! : answers[0]!;
+		if (answer instanceof Error) throw answer;
+		return typeof answer === 'number' ? new Response('', { status: answer }) : new Response(bytes(answer));
+	});
+	vi.stubGlobal('fetch', fetch);
+	return fetch;
+}
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
 
 describe('packFileUrl', () => {
 	it('downloads optional packs from PACKS_URL and the rest from the site', () => {
@@ -70,43 +84,60 @@ describe('packFileUrl', () => {
 	});
 });
 
-describe('loadPackFile', () => {
-	it('downloads with progress and checks the pinned SHA-256', async () => {
-		const fetch = vi.fn(async () => reply('abc'));
-		vi.stubGlobal('fetch', fetch);
+describe('loadPackFiles', () => {
+	const small = '/models/small.onnx';
+	const url = `https://site.example/base${small}`;
+
+	it('downloads what isn’t there yet, with one progress over all of it, and then the work starts at 0', async () => {
+		let now = 0;
+		vi.spyOn(performance, 'now').mockImplementation(() => (now += 500));
+		kept({ [url]: 'abc' });
+		const fetch = host('abc');
 		const { ctx, progress } = context('https://packs.example/p/');
-		expect(new TextDecoder().decode(await loadPackFile(ctx, '/models/big-v1/a.bin', 'Test', [0, 0.5]))).toBe('abc');
-		expect(fetch).toHaveBeenCalledWith('https://packs.example/p/big-v1/a.bin', undefined);
-		expect(progress).toHaveBeenLastCalledWith(0.5, 'Loading Test model 3 B / 3 B');
+		expect(text(await loadPackFiles(ctx, 'Getting it', [small, '/models/big-v1/a.bin', ENGINE.path]))).toEqual(['abc', 'abc', 'abc']);
+		expect(fetch.mock.calls.map(([asked]) => asked)).toEqual(['https://packs.example/p/big-v1/a.bin', `https://site.example/base${ENGINE.path}`]);
+		expect(progress.mock.calls).toEqual([
+			[expect.any(Number), 'Getting it · 1 of 4 MB', 'prepare'],
+			[expect.any(Number), 'Getting it · 1 of 4 MB', 'prepare'],
+			[0, undefined, undefined]
+		]);
 	});
 
-	it('evicts a damaged cached copy and downloads it again once', async () => {
-		const deleted = cachesStub();
-		const fetch = vi.fn().mockResolvedValueOnce(reply('abd')).mockResolvedValueOnce(reply('abc'));
-		vi.stubGlobal('fetch', fetch);
-		const { ctx } = context();
-		expect(new TextDecoder().decode(await loadPackFile(ctx, '/models/small.onnx', 'Test'))).toBe('abc');
-		expect(deleted).toEqual([`${PACK_CACHE} https://site.example/base/models/small.onnx`]);
-		expect(fetch).toHaveBeenLastCalledWith('https://site.example/base/models/small.onnx', { cache: 'reload' });
+	it('says nothing about a download when everything is on the device', async () => {
+		kept({ [url]: 'abc' });
+		const fetch = host(404);
+		const { ctx, progress } = context();
+		expect(text(await loadPackFiles(ctx, 'Getting it', [small]))).toEqual(['abc']);
+		expect(fetch).not.toHaveBeenCalled();
+		expect(progress).not.toHaveBeenCalled();
 	});
 
-	it('fails when the file stays wrong, or the size differs', async () => {
-		cachesStub();
-		vi.stubGlobal('fetch', vi.fn(async () => reply('abd')));
-		await expect(loadPackFile(context().ctx, '/models/small.onnx', 'Test')).rejects.toThrow('The Test model failed its integrity check.');
-		vi.stubGlobal('fetch', vi.fn(async () => reply('abcd')));
-		await expect(loadPackFile(context().ctx, '/models/small.onnx', 'Test')).rejects.toThrow('integrity check');
+	it('downloads a damaged copy again, once', async () => {
+		const files = kept({ [url]: 'abd' });
+		const fetch = host('abd', 'abc');
+		expect(text(await loadPackFiles(context().ctx, 'Getting it', [small]))).toEqual(['abc']);
+		expect(files).toEqual({});
+		expect(fetch.mock.calls.map(([, init]) => init?.cache)).toEqual([undefined, 'reload']);
+		host('abcd');
+		await expect(loadPackFiles(context().ctx, 'Getting it', [small])).rejects.toMatchObject({ hint: expect.stringMatching(/^The download was damaged/) });
 	});
 
-	it('explains a missing file or a network failure', async () => {
-		vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 404 })));
-		await expect(loadPackFile(context().ctx, '/models/small.onnx', 'Test')).rejects.toThrow("The Test model isn't available");
-		vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
-		await expect(loadPackFile(context().ctx, '/models/small.onnx', 'Test')).rejects.toThrow("The Test model isn't available");
+	it('says in plain words what to do when a file is missing or the connection is bad', async () => {
+		vi.useFakeTimers();
+		host(404);
+		await expect(loadPackFiles(context().ctx, 'Getting it', [small])).rejects.toMatchObject({ message: 'This tool couldn’t download what it needs.', hint: 'Please try again later.', cause: { status: 404 } });
+		const fetch = host(new TypeError('Failed to fetch'));
+		const result = loadPackFiles(context().ctx, 'Getting it', [small]).catch((error: unknown) => error);
+		await vi.runAllTimersAsync();
+		expect(await result).toMatchObject({ hint: expect.stringMatching(/^Check your connection/), cause: { message: 'Failed to fetch' } });
+		expect(fetch).toHaveBeenCalledTimes(5);
+		vi.stubGlobal('navigator', { onLine: false });
+		await expect(loadPackFiles(context().ctx, 'Getting it', [small])).rejects.toMatchObject({ hint: expect.stringMatching(/^Connect once/) });
+		vi.useRealTimers();
 	});
 
 	it('returns files that are not pinned without a check', async () => {
-		vi.stubGlobal('fetch', vi.fn(async () => reply('anything')));
-		expect(new TextDecoder().decode(await loadPackFile(context().ctx, '/models/other.bin', 'Test'))).toBe('anything');
+		host('anything');
+		expect(text(await loadPackFiles(context().ctx, 'Getting it', ['/models/other.bin']))).toEqual(['anything']);
 	});
 });

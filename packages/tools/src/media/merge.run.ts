@@ -1,4 +1,4 @@
-import { phrase, messageDetail, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import type { AudioSampleSource, CanvasSource, Input, InputAudioTrack, InputVideoTrack } from 'mediabunny';
 import { createCanvas, ctx2d } from '../lib/image';
 import {
@@ -228,8 +228,9 @@ export const run: RunFn = async (files, params, ctx) => {
 			throwIfAborted(ctx.signal);
 			if (e instanceof ToolError) throw e;
 			throw new ToolError(
-				phrase('Joining failed: {value}', { value: phrase(messageDetail(e)) }),
-				'A file may be damaged, or use a feature this browser can’t process.'
+				'Joining failed.',
+				'A file may be damaged, or use a feature this browser can’t process.',
+				{ cause: e }
 			);
 		} finally {
 			ctx.signal.removeEventListener('abort', abort);

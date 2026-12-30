@@ -106,8 +106,6 @@
 	const keptRecipe = $derived(savedAs === JSON.stringify(tuned));
 	/** What the first run downloads is here already. */
 	let here = $state(false);
-	/** Another model than the recipe's. Its name says how large it is: “Accurate (76 MB model)”. */
-	const otherModel = $derived(chosen.model !== startParams(offered.params).model);
 
 	const example = $derived<Example | undefined>(
 		sampleLogo
@@ -123,7 +121,7 @@
 	const cost = $derived(
 		[
 			example === 'pages' ? tr('Printed English only.') : '',
-			info.download && !here && !otherModel
+			info.download && !here
 				? tr('The first run downloads {size} once. After that it works offline.', {
 						size: formatBytes(info.download)
 					})

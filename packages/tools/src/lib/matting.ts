@@ -1,7 +1,7 @@
 /** AI subject masks (U²-Net), shared by background removal and passport photos. */
 import { uiLabel, type RunContext } from '@tiffin/core';
 import { createCanvas, ctx2d, resizeTo } from './image';
-import { getOrt, getSession, toPlanar } from './ort';
+import { loadModel, toPlanar } from './ort';
 import { throwIfAborted } from './util';
 
 const MEAN = [0.485, 0.456, 0.406];
@@ -14,7 +14,7 @@ const SIZE = 320;
  * Draw it stretched over the image with `destination-in` to cut the subject out.
  */
 export async function subjectMask(source: CanvasImageSource & { width: number; height: number }, ctx: RunContext): Promise<OffscreenCanvas> {
-	const [ort, session] = await Promise.all([getOrt(ctx), getSession(ctx, '/models/u2netp.onnx', uiLabel('background (fast)'))]);
+	const { ort, session } = await loadModel(ctx, '/models/u2netp.onnx', uiLabel('Getting the background remover'));
 	throwIfAborted(ctx.signal);
 	const small = resizeTo(source, SIZE, SIZE);
 	const pixels = ctx2d(small).getImageData(0, 0, SIZE, SIZE).data;

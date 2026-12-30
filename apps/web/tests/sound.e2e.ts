@@ -144,7 +144,7 @@ test(
 		// On first use the service worker probes every optional script with only-if-cached.
 		// Observe actual worker launches rather than counting that cache lookup as transcription.
 		page.on('worker', (worker) => {
-			if (worker.url().includes('asr.worker')) requests.push(worker.url());
+			if (/(listen|speech)\.worker/.test(worker.url())) requests.push(worker.url());
 		});
 		context.on('request', (request) => {
 			if (

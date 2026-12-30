@@ -19,7 +19,6 @@
 	"dependencies": {
 		"@cantoo/fontkit": "^2.0.12",
 		"@cantoo/pdf-lib": "^2.11.1",
-		"@huggingface/transformers": "^4.3.2",
 		"@jitsi/rnnoise-wasm": "^0.2.1",
 		"@jsquash/avif": "^2.1.1",
 		"@jsquash/jpeg": "^1.6.0",

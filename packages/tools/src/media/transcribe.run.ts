@@ -1,29 +1,12 @@
-import { phrase, renameFile, ToolError, type RunFn, type TFile, type UiMessage } from '@tiffin/core';
-import { bool, makeFile, str } from '../lib/util';
-
-const SAMPLE_RATE = 16000;
-
-/** Decode any browser-playable audio/video track to 16 kHz mono PCM. */
-async function decodeAudio(file: TFile): Promise<Float32Array> {
-	const AC = globalThis.AudioContext ?? (globalThis as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-	const ctx = new AC();
-	let decoded: AudioBuffer;
-	try {
-		decoded = await ctx.decodeAudioData(await file.blob.arrayBuffer());
-	} catch {
-		throw new ToolError(phrase("Couldn't read the audio in “{name}”.", { name: file.name }), 'Try MP3, M4A, WAV, MP4 or WebM.');
-	} finally {
-		void ctx.close();
-	}
-	const length = Math.ceil(decoded.duration * SAMPLE_RATE);
-	const offline = new OfflineAudioContext(1, Math.max(1, length), SAMPLE_RATE);
-	const src = offline.createBufferSource();
-	src.buffer = decoded;
-	src.connect(offline.destination);
-	src.start();
-	const rendered = await offline.startRendering();
-	return rendered.getChannelData(0);
-}
+import { isLoadFailure, phrase, renameFile, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
+import { builtinAi, type TranslatorInstance } from '../lib/builtin-ai';
+import { ENGINE } from '../lib/engine';
+import { loadPackFiles } from '../lib/packs';
+import { LANGUAGES, LEVELS, type Level, type Spoken } from '../lib/spoken';
+import { wordList } from '../lib/text';
+import { bool, makeFile, str, throwIfAborted } from '../lib/util';
+import type { ModelFacts } from '../lib/whisper';
+import { Listener, type Chance, type Segment } from './listener';
 
 function stamp(seconds: number, sep: ',' | '.'): string {
 	const ms = Math.max(0, Math.round(seconds * 1000));
@@ -34,12 +17,6 @@ function stamp(seconds: number, sep: ',' | '.'): string {
 	return `${pad(h)}:${pad(m)}:${pad(s)}${sep}${pad(ms % 1000, 3)}`;
 }
 
-export interface Segment {
-	start: number;
-	end: number;
-	text: string;
-}
-
 export function toSrt(segments: Segment[]): string {
 	return segments.map((s, i) => `${i + 1}\n${stamp(s.start, ',')} --> ${stamp(s.end, ',')}\n${s.text.trim()}\n`).join('\n');
 }
@@ -48,70 +25,154 @@ export function toVtt(segments: Segment[]): string {
 	return 'WEBVTT\n\n' + segments.map((s) => `${stamp(s.start, '.')} --> ${stamp(s.end, '.')}\n${s.text.trim()}\n`).join('\n');
 }
 
-export const run: RunFn = async (files, params, ctx) => {
-	const f = files[0]!;
-	// In a recipe, the video goes on to a step that makes a new one. Without room for that, this needn't start.
-	if (bool(params.keep) && f.type.startsWith('video/')) {
-		const { checkNewVideo } = await import('../lib/media');
-		await checkNewVideo(f, ctx);
-	}
-	ctx.progress(0, 'Decoding audio on this device…');
-	const audio = await decodeAudio(f);
-	const minutes = audio.length / SAMPLE_RATE / 60;
-	ctx.log(phrase('{minutes} min of audio', { minutes: minutes.toFixed(1) }));
-	const model = `onnx-community/whisper-${str(params.model, 'tiny') === 'base' ? 'base' : 'tiny'}`;
-	const lang = str(params.language, 'auto');
-	const worker = new Worker(new URL('./asr.worker.ts', import.meta.url), { type: 'module' });
-	const abort = () => worker.terminate();
-	ctx.signal.addEventListener('abort', abort, { once: true });
+export const FINDER = '/models/onnx-community/silero-vad/model.onnx';
+
+const best = (...levels: Level[]): Level => LEVELS[Math.max(...levels.map((level) => LEVELS.indexOf(level)))]!;
+
+export const modelFiles = (level: Level) =>
+	['config.json', 'generation_config.json', 'tokenizer.json', 'onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx'].map(
+		(name) => `/models/onnx-community/whisper-${level}/${name}`
+	);
+
+/** Chrome says nothing when its download hangs or can't start. */
+const PATIENCE = 30_000;
+
+/**
+ * Chrome's own translator into English, which does better than the speech models. Null where there's none for the language.
+ * It may have to download something first, and only right after a click, so this comes before anything that takes time.
+ */
+async function openTranslator({ code }: Spoken, ctx: RunContext): Promise<TranslatorInstance | null> {
+	const { translator } = builtinAi();
+	const pair = { sourceLanguage: code, targetLanguage: 'en' };
+	const silent = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
-		const result = await new Promise<{ text: string; chunks: { timestamp: [number, number | null]; text: string }[] }>((resolve, reject) => {
-			worker.onmessage = (e) => {
-				const m = e.data as {
-					type: string;
-					fraction?: number;
-					message?: UiMessage;
-					stage?: 'prepare';
-					lines?: { at: number; text: string }[];
-					text?: string;
-					chunks?: never[];
-				};
-				if (m.type === 'progress') ctx.progress(m.fraction ?? 0, m.message, m.stage);
-				else if (m.type === 'words') ctx.show?.({ kind: 'words', lines: m.lines ?? [] });
-				else if (m.type === 'done') resolve({ text: m.text ?? '', chunks: m.chunks ?? [] });
-				else if (m.type === 'error') reject(new ToolError('Transcription failed.', m.message));
-			};
-			worker.onerror = (e) => reject(new ToolError('The speech engine stopped unexpectedly.', e.message));
-			ctx.signal.addEventListener('abort', () => reject(Object.assign(new Error('Cancelled'), { name: 'AbortError' })), { once: true });
-			worker.postMessage(
-				{
-					audio,
-					model,
-					language: lang === 'auto' ? undefined : lang,
-					task: bool(params.translate) ? 'translate' : 'transcribe',
-					base: ctx.assetUrl(''),
-					packs: ctx.packsUrl,
-					threads: ctx.device.threads ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) : 1
-				},
-				[audio.buffer]
-			);
+		const found = await translator?.availability(pair);
+		if (!translator || !found || found === 'unavailable') return null;
+		const report = (fraction: number) => {
+			clearTimeout(timer);
+			timer = setTimeout(() => silent.abort(), PATIENCE);
+			if (found !== 'available') ctx.progress(fraction, 'Getting the translator', 'prepare');
+		};
+		report(0);
+		return await translator.create({
+			...pair,
+			signal: AbortSignal.any([ctx.signal, silent.signal]),
+			monitor: (monitor) => monitor.addEventListener('downloadprogress', ({ loaded }) => report(loaded))
 		});
-		const segments: Segment[] = result.chunks.map((c, i, all) => ({
-			start: c.timestamp[0] ?? 0,
-			end: c.timestamp[1] ?? all[i + 1]?.timestamp[0] ?? (c.timestamp[0] ?? 0) + 2,
-			text: c.text
-		}));
-		const text = result.text.trim();
-		ctx.log(text ? phrase('Transcribed {value} words', { value: text.split(/\s+/).length }) : 'No speech detected.');
-		const outputs = str(params.outputs, 'txt+srt');
-		const out: TFile[] = [];
-		if (outputs.includes('txt')) out.push(makeFile(renameFile(f.name, { ext: 'txt' }), 'text/plain', text + '\n'));
-		if (outputs.includes('srt')) out.push(makeFile(renameFile(f.name, { ext: 'srt' }), 'application/x-subrip', toSrt(segments)));
-		if (outputs === 'vtt') out.push(makeFile(renameFile(f.name, { ext: 'vtt' }), 'text/vtt', toVtt(segments)));
-		if (bool(params.keep)) out.unshift(f);
-		return out;
+	} catch {
+		throwIfAborted(ctx.signal);
+		return null;
 	} finally {
-		ctx.signal.removeEventListener('abort', abort);
-		worker.terminate();
+		clearTimeout(timer);
 	}
+}
+
+/** The language to write down. `before` is what a smaller model took it for. */
+function findLanguage(heard: Chance[], before?: Spoken): Spoken {
+	if (!heard.length) throw new ToolError('No speech detected.');
+	const written = ({ code }: Chance) => LANGUAGES.find((language) => language.code === code);
+	const others = heard.filter((one) => !written(one));
+	// With less than this it's more often music. Then nothing gets written anyway.
+	if (others.reduce((sum, { chance }) => sum + chance, 0) > 0.5) {
+		const { code, chance } = others[0]!;
+		const language = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code) ?? code;
+		throw new ToolError(
+			chance > 0.5 ? phrase('This sounds like {language}, which Tiffin can’t write down yet.', { language }) : 'Tiffin can’t write down this language yet.',
+			'If it’s another language, choose it under “Language” and try again.'
+		);
+	}
+	const likeliest = heard.find(written)!;
+	return before && likeliest.chance <= 0.5 ? before : written(likeliest)!;
+}
+
+export const run: RunFn = async (files, params, ctx) => {
+	const file = files[0]!;
+	const chosen = LEVELS.find((level) => level === str(params.model)) ?? 'tiny';
+	let spoken = LANGUAGES.find(({ name }) => name.toLowerCase() === str(params.language));
+	const toEnglish = () => bool(params.translate) && !!spoken && spoken.code !== 'en';
+	let translator = toEnglish() ? await openTranslator(spoken!, ctx) : null;
+	/**
+	 * The chosen model, or a better one where that can't do it. A translation makes every misheard word worse, and only the
+	 * best one can translate by itself.
+	 */
+	const needed = () => best(chosen, spoken?.level ?? 'tiny', !toEnglish() ? 'tiny' : translator ? 'base' : 'small');
+	const what = phrase('Getting the speech model');
+	const listener = new Listener(ctx);
+	const lines: Segment[] = [];
+	try {
+		// In a recipe, the video goes on to a step that makes a new one. Without room for that, this needn't start.
+		if (bool(params.keep) && file.type.startsWith('video/')) await listener.checkRoom(file);
+		// Without a chosen language, it's probably the person's own. Some of those need a better model, which can find that out as well.
+		const own = [document.documentElement.lang, navigator.language].map((tag) => tag.split('-')[0]);
+		const likely = !spoken && LANGUAGES.some(({ code, level }) => level === 'base' && own.includes(code));
+		let level = best(needed(), likely ? 'base' : 'tiny');
+		const [engine, finder, ...model] = await loadPackFiles(ctx, what, [ENGINE.path, FINDER, ...modelFiles(level)]);
+		const load = ([config, generation, tokenizer, encoder, decoder]: Uint8Array[]) => {
+			const read = (json: Uint8Array | undefined) => JSON.parse(new TextDecoder().decode(json));
+			return listener.load(engine!, encoder!, decoder!, { config: read(config), generation: read(generation), tokenizer: read(tokenizer) } satisfies ModelFacts);
+		};
+		await Promise.all([listener.read(file, engine!, finder!), load(model)]);
+		/** Listens for the language. If that needs a better model, that one is asked again, as it also tells languages apart better. */
+		const findOut = async (before?: Spoken): Promise<Spoken> => {
+			const language = findLanguage(await listener.languages(), before);
+			if (language !== before) {
+				spoken = language;
+				translator?.destroy?.();
+				translator = toEnglish() ? await openTranslator(language, ctx) : null;
+			}
+			const better = best(level, needed());
+			if (better === level) return language;
+			await load(await loadPackFiles(ctx, what, modelFiles((level = better))));
+			return findOut(language);
+		};
+		const found = spoken ? null : await findOut();
+		const { code, name } = (found ?? spoken)!;
+		/** Chrome translates each window while the next one is written down. A line that it can't translate stays as it was. */
+		let translated: Promise<unknown> = Promise.resolve();
+		let failed = false;
+		for await (const fresh of listener.write(code, toEnglish() && !translator ? 'translate' : 'transcribe')) {
+			lines.push(...fresh);
+			if (!translator) continue;
+			translated = translated.then(async () => {
+				for (const line of fresh) {
+					const english = await translator!.translate(line.text.trim(), { signal: ctx.signal }).catch(() => null);
+					if (english) line.text = ` ${english}`;
+					else failed = true;
+				}
+				if (fresh.length) ctx.show?.({ kind: 'words', lines: fresh.slice(-3).map(({ start, text }) => ({ at: start, text: text.trim() })) });
+			});
+		}
+		await translated;
+		throwIfAborted(ctx.signal);
+		if (failed) ctx.log(phrase("Chrome can't translate {value} to {value2} on this device.", { value: phrase(name), value2: phrase('English') }));
+		if (found && lines.length) ctx.log(phrase('Spoken language: {language}', { language: phrase(name) }));
+		if (listener.hard) {
+			const detail = phrase('This was hard to understand, so many words may be wrong.');
+			ctx.log(level === 'small' ? detail : phrase('{detail} {advice}', { detail, advice: phrase('Choose a higher “Accuracy” to get more of them right.') }));
+		}
+	} catch (cause) {
+		throwIfAborted(ctx.signal);
+		const { name, message } = cause as Error;
+		// The app itself explains a file or a part of the tool that isn't there any more.
+		if (cause instanceof ToolError || /^Not(Readable|Found)Error$/.test(name) || isLoadFailure(message)) throw cause;
+		throw new ToolError('Transcription failed.', 'Close other tabs or apps and try again, or use a computer with more memory.', { cause });
+	} finally {
+		listener.stop();
+		translator?.destroy?.();
+	}
+
+	if (!lines.length) throw new ToolError('No speech detected.');
+	const text = lines
+		.map((line) => line.text)
+		.join('')
+		.trim();
+	ctx.log(phrase('Transcribed {value} words', { value: wordList(text).length }));
+	const outputs = str(params.outputs, 'txt+srt');
+	const out: TFile[] = [];
+	if (outputs.includes('txt')) out.push(makeFile(renameFile(file.name, { ext: 'txt' }), 'text/plain', text + '\n'));
+	if (outputs.includes('srt')) out.push(makeFile(renameFile(file.name, { ext: 'srt' }), 'application/x-subrip', toSrt(lines)));
+	if (outputs === 'vtt') out.push(makeFile(renameFile(file.name, { ext: 'vtt' }), 'text/vtt', toVtt(lines)));
+	if (bool(params.keep)) out.unshift(file);
+	return out;
 };

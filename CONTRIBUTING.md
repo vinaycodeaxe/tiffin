@@ -57,9 +57,9 @@ Only the public tasks in `apps/web/src/lib/i18n/tool-pages.ts` have separate tra
 People can wait for minutes while a tool runs, so `run()` tells them what they want to know:
 
 - `ctx.progress(fraction, message)` says how much of the whole job is done, as a share of the time it takes. The app works out the minutes left from it, so a fraction that jumps, or waits at 99%, misleads people. If a job can take long, say what it does and where it is, each as a phrase of its own: `phrase('{what} · {where}', { what: phrase('Listening'), where: phrase('{count} of {total}', { count: '24:10', total: '1:52:52' }) })`.
-- When something has to download first, report that from 0 to 1 with `'prepare'` as the third argument, but not when it comes from the cache. The job itself then starts at 0.
+- When something has to download first, report that from 0 to 1 with `'prepare'` as the third argument, but not when it comes from the cache. The job itself then starts at 0. For a model, `loadModel()` (`packages/tools/src/lib/ort.ts`) or `loadPackFiles()` (`lib/packs.ts`) does this. Both also check each file and go on after a connection that breaks.
 - `ctx.log(message)` is for what people should know about the result, such as a file that was skipped. The last four show right below it, and all of them behind “Finished in …”. Never use it for progress.
-- `ctx.show?.(look)` gives people something real to look at: the newest words, or about once a second a small picture of what is being made. The app closes the pictures.
+- `ctx.show?.(look)` gives people something real to look at: the newest words, or a small picture (at most 576 × 400) of how the result will look. Show the first picture within seconds, as people may want to stop and change something. Only show one if the result will really look like that. The app closes the pictures.
 - When it can't be done, throw `new ToolError('What went wrong.', 'What to do about it.', { cause: error })`. The browser's or an engine's own words belong in `cause`: they show only under “What happened”.
 
 When most people want one of a few values, such as a size limit, add `quick: { label, choices: [{ label, params }] }`. One tap on a choice sets all it needs, for example the mode and the size. The choices show above the options before and after a file is added, and in the recipe builder.

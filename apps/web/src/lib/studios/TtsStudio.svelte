@@ -297,7 +297,7 @@
 				<label class="field">
 					<span class="label">{tr('Voice')}</span>
 					<select class="input" bind:value={voice} onchange={pickVoice}>
-						{#each [uiLabel('American English'), uiLabel('British English'), 'Hindi'] as group (group)}
+						{#each [uiLabel('American English'), uiLabel('British English'), uiLabel('Hindi')] as group (group)}
 							<optgroup label={tr(group)}>
 								{#each VOICES.filter((v) => group.startsWith(v.accent)) as v (v.id)}
 									<option value={v.id}>

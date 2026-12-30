@@ -212,7 +212,7 @@ describe('Office engine pack', () => {
 		);
 	}
 
-	function server(content: Record<string, string>, failures: Record<string, (number | 'network' | 'corrupt')[]> = {}) {
+	function server(content: Record<string, string>, failures: Record<string, (number | 'network' | 'corrupt' | 'hangs')[]> = {}) {
 		const calls: string[] = [];
 		const fetch = vi.fn(async (url: string, init?: RequestInit) => {
 			// Every request keeps out of the HTTP cache and the service worker's: the store holds the checked copy.
@@ -222,6 +222,7 @@ describe('Office engine pack', () => {
 			const fail = failures[name]?.shift();
 			if (fail === 'network') throw new TypeError('Failed to fetch');
 			if (typeof fail === 'number') return new Response('nope', { status: fail });
+			if (fail === 'hangs') return new Promise<Response>((_, reject) => init!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))));
 			const body = fail === 'corrupt' ? content[name]!.toUpperCase() : content[name]!;
 			return new Response(enc(body));
 		});
@@ -256,6 +257,20 @@ describe('Office engine pack', () => {
 		await expect(downloadChunks(ctx, memoryStore(), { fetch: missing.fetch, sleep }, files.slice(0, 1))).rejects.toThrow(/HTTP 404/);
 		const offline = server({}, { 'soffice.wasm.00': ['network', 'network', 'network', 'network'] });
 		await expect(downloadChunks(ctx, memoryStore(), { fetch: offline.fetch, sleep }, files.slice(0, 1))).rejects.toThrow(/keeps failing|offline/);
+	});
+
+	it('tries again when a connection hangs, as nobody has cancelled it', async () => {
+		const files = await fakePack(['alpha']);
+		const { fetch, calls } = server({ 'soffice.wasm.00': 'alpha' }, { 'soffice.wasm.00': ['hangs'] });
+		vi.useFakeTimers();
+		try {
+			const done = downloadChunks(ctx, memoryStore(), { fetch, sleep: async () => {} }, files);
+			await vi.advanceTimersByTimeAsync(20_000);
+			await done;
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(calls).toHaveLength(2);
 	});
 
 	it('stops on cancel, keeping finished chunks', async () => {

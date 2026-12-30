@@ -1,6 +1,6 @@
-import { phrase, renameFile, ToolError, type DeviceInfo, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, uiLabel, type DeviceInfo, type RunFn } from '@tiffin/core';
 import { createCanvas, ctx2d, decodeImage, encodeImage, FORMAT_EXT, FORMAT_MIME, hasAlpha, keepFormat, toCanvas, type ImageFormat } from '../lib/image';
-import { getOrt, getSession } from '../lib/ort';
+import { loadModel } from '../lib/ort';
 import { bleedTransparent, planarRegion, planTiles, writeTile } from '../lib/tiles';
 import { makeFile, num, str, throwIfAborted } from '../lib/util';
 
@@ -36,7 +36,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			scale === 4 ? 'Try 2×, or make the image smaller first.' : 'Make the image smaller first, or use a computer.'
 		);
 	}
-	const [ort, session] = await Promise.all([getOrt(ctx), getSession(ctx, MODEL, 'upscaler')]);
+	const { ort, session } = await loadModel(ctx, MODEL, uiLabel('Getting the picture enlarger'));
 	throwIfAborted(ctx.signal);
 
 	const source = toCanvas(bitmap);
@@ -65,7 +65,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			throw new ToolError('The upscaler model returned an unexpected size.', 'Try downloading the model again from Settings.');
 		writeTile(out.data, outW, tensor.data as Float32Array, t, FACTOR, scale);
 		ctx.progress(
-			0.5 + (0.45 * (i + 1)) / tiles.length,
+			(0.95 * (i + 1)) / tiles.length,
 			phrase('Upscaling tile {index} of {count}', { index: i + 1, count: tiles.length })
 		);
 	}

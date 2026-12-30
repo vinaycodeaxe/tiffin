@@ -1,6 +1,15 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny';
+import {
+	ALL_FORMATS,
+	BufferSource,
+	BufferTarget,
+	Conversion,
+	EncodedPacketSink,
+	Input,
+	Mp4OutputFormat,
+	Output
+} from 'mediabunny';
 
 /** A short clip or sound from tests/media. */
 export const media = (name: string) => readFileSync(new URL(`./media/${name}`, import.meta.url));
@@ -10,6 +19,18 @@ export const MIME: Record<string, string> = {
 	wav: 'audio/wav'
 };
 export const CLIP_SECONDS = 1.25;
+
+/** A fixture clip the way phones save upright videos: the same pictures, with a note to turn them. */
+export async function turnedClip(clip: 'webm' | 'mp4'): Promise<Buffer> {
+	const input = new Input({
+		source: new BufferSource(media(`clip.${clip}`)),
+		formats: ALL_FORMATS
+	});
+	const target = new BufferTarget();
+	const output = new Output({ format: new Mp4OutputFormat(), target });
+	await (await Conversion.init({ input, output, video: { rotate: 90 } })).execute();
+	return Buffer.from(target.buffer!);
+}
 
 /** Container, duration and tracks of a produced file, read in Node. */
 export async function probe(data: Buffer) {

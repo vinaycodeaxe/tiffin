@@ -1,5 +1,8 @@
-import { phrase, formatBytes, ToolError, type RunContext } from '@tiffin/core';
+import { phrase, ToolError, uiLabel, type RunContext, type UiMessage } from '@tiffin/core';
 import manifest from '../ai/packs.json' with { type: 'json' };
+import { download, HttpError } from './download';
+import { ENGINE } from './engine';
+import { throwIfAborted } from './util';
 
 /**
  * Model packs: where their files download from and how they're checked.
@@ -72,9 +75,6 @@ for (const p of manifest as ManifestPack[]) {
 /** What packs.json says about a file (undefined for files that aren't in any pack). */
 export const packFile = (path: string): PackFileInfo | undefined => FILES.get(path);
 
-/** Every pack file in a folder, e.g. a model's: '/models/onnx-community/whisper-tiny/'. */
-export const packFilesIn = (folder: string): PackFileInfo[] => [...FILES.values()].filter((f) => f.path.startsWith(folder));
-
 /** Download URL for a pack file: from the pack host when the build has one (PACKS_URL) and the pack lives there. */
 export function packFileUrl(ctx: Pick<RunContext, 'assetUrl' | 'packsUrl'>, path: string): string {
 	const f = FILES.get(path);
@@ -90,59 +90,108 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function download(ctx: RunContext, url: string, label: string, range: [number, number], fresh: boolean): Promise<Uint8Array> {
-	const res = await fetch(url, fresh ? { cache: 'reload' } : undefined).catch(() => null);
-	if (!res || !res.ok || !res.body) {
-		const online = typeof navigator === 'undefined' || navigator.onLine;
-		throw new ToolError(
-			phrase("The {label} model isn't available{value}.", { label: phrase(label), value: online ? '' : phrase(' offline yet') }),
-			online ? 'Please try again in a moment.' : 'Connect once to download it — afterwards it works offline.'
-		);
-	}
-	const total = Number(res.headers.get('content-length')) || 0;
-	const reader = res.body.getReader();
-	const chunks: Uint8Array[] = [];
-	let loaded = 0;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		chunks.push(value);
-		loaded += value.length;
-		if (total) ctx.progress(
-			range[0] + Math.min(1, loaded / total) * (range[1] - range[0]),
-			phrase('Loading {label} model {loaded} / {total}', {
-				label: phrase(label),
-				loaded: formatBytes(loaded),
-				total: formatBytes(total)
-			})
-		);
-	}
-	const out = new Uint8Array(loaded);
-	let o = 0;
-	for (const c of chunks) {
-		out.set(c, o);
-		o += c.length;
-	}
-	return out;
-}
-
 const verified = async (bytes: Uint8Array, info: PackFileInfo | undefined) =>
 	!info?.sha256 || (bytes.length === info.bytes && (await sha256Hex(bytes)) === info.sha256);
 
+/** The copy that the service worker, Settings or an earlier download has kept. */
+async function keptFile(url: string): Promise<Uint8Array<ArrayBuffer> | null> {
+	if (typeof caches === 'undefined') return null;
+	const hit = await caches.match(url, { cacheName: PACK_CACHE, ignoreVary: true }).catch(() => undefined);
+	return hit ? new Uint8Array(await hit.arrayBuffer()) : null;
+}
+
+const changeKept = (change: (cache: Cache) => Promise<unknown>) => (typeof caches === 'undefined' ? null : caches.open(PACK_CACHE).then(change).catch(() => null));
+const dropKept = (url: string) => changeKept((cache) => cache.delete(url));
+
+function failed(cause: unknown): Error {
+	const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+	const advice = offline
+		? uiLabel('Connect once to download it — afterwards it works offline.')
+		: cause instanceof HttpError
+			? uiLabel('Please try again later.')
+			: uiLabel('Check your connection and try again — it downloads once, then works offline.');
+	return new ToolError('This tool couldn’t download what it needs.', advice, { cause });
+}
+
+/** Where a download is: “Getting the speech model · 12 of 45 MB”. */
+export function downloading(what: UiMessage, done: number, total: number): UiMessage {
+	const mb = (bytes: number) => Math.ceil(bytes / 2 ** 20);
+	return phrase('{what} · {where}', { what: phrase(what), where: phrase('{count} of {total}', { count: String(mb(done)), total: `${mb(total)} MB` }) });
+}
+
+/** Quicker than this, a file came from the browser's own cache, and nobody has to hear about a download. */
+const QUICK = 400;
+
 /**
- * Download a model-pack file with progress (reported within `range`), check its pinned size and SHA-256,
- * and return the bytes. A cached copy that fails the check is evicted and downloaded again once.
+ * The files that a tool needs before it can start, checked against their pins. What isn't on this device yet downloads
+ * first, with one progress over all of it. A copy that fails the check is downloaded again once.
  */
-export async function loadPackFile(ctx: RunContext, path: string, label: string, range: [number, number] = [0, 0.5]): Promise<Uint8Array> {
-	const url = packFileUrl(ctx, path);
-	const info = FILES.get(path);
-	let bytes = await download(ctx, url, label, range, false);
-	if (await verified(bytes, info)) return bytes;
-	if (typeof caches !== 'undefined') await caches.open(PACK_CACHE).then((c) => c.delete(url)).catch(() => false);
-	bytes = await download(ctx, url, label, range, true);
-	if (await verified(bytes, info)) return bytes;
-	throw new ToolError(
-		phrase('The {label} model failed its integrity check.', { label: phrase(label) }),
-		'The download was damaged or changed — please try again later.'
+export async function loadPackFiles(ctx: RunContext, what: UiMessage, paths: string[]): Promise<Uint8Array<ArrayBuffer>[]> {
+	const began = performance.now();
+	const sizes = (path: string) => {
+		const info = FILES.get(path);
+		return info ? { bytes: info.bytes, transfer: info.bytes } : path === ENGINE.path ? ENGINE : { bytes: 0, transfer: 0 };
+	};
+	/** The part of each file that has arrived. Only of those that have to download. */
+	const arrived = new Map<string, number>();
+	let told = false;
+	const report = () => {
+		if (performance.now() - began < QUICK) return;
+		told = true;
+		let [done, total] = [0, 0];
+		for (const [path, part] of arrived) {
+			const { transfer } = sizes(path);
+			done += part * transfer;
+			total += transfer;
+		}
+		ctx.progress(total ? Math.min(1, done / total) : 0, downloading(what, done, total), 'prepare');
+	};
+
+	const kept = await Promise.all(
+		paths.map(async (path) => {
+			const url = packFileUrl(ctx, path);
+			const bytes = await keptFile(url);
+			if (bytes && (await verified(bytes, FILES.get(path)))) return bytes;
+			if (bytes) await dropKept(url);
+			arrived.set(path, 0);
+			return null;
+		})
 	);
+	const files: Uint8Array<ArrayBuffer>[] = [];
+	const waiting = arrived.size ? setTimeout(report, QUICK) : undefined;
+	// One after another, so that a slow connection doesn't look like one that hangs.
+	for (const [i, path] of paths.entries()) {
+		const url = packFileUrl(ctx, path);
+		const get = (cache?: RequestCache) =>
+			download(url, {
+				signal: ctx.signal,
+				cache,
+				resume: path !== ENGINE.path,
+				onBytes(received) {
+					arrived.set(path, Math.min(1, received / (sizes(path).bytes || received)));
+					report();
+				}
+			}).catch((error: unknown) => {
+				clearTimeout(waiting);
+				throwIfAborted(ctx.signal);
+				throw failed(error);
+			});
+		if (kept[i]) {
+			files.push(kept[i]);
+			continue;
+		}
+		let { bytes, headers } = await get();
+		if (!(await verified(bytes, FILES.get(path)))) {
+			await dropKept(url);
+			({ bytes, headers } = await get('reload'));
+			if (!(await verified(bytes, FILES.get(path))))
+				throw new ToolError('This tool couldn’t download what it needs.', 'The download was damaged or changed — please try again later.');
+		}
+		// The service worker keeps what comes in one go, but not the parts of a download that broke off.
+		if (headers.has('Content-Range')) await changeKept((cache) => cache.put(url, new Response(bytes, { headers: { 'Content-Length': String(bytes.length) } })));
+		files.push(bytes);
+	}
+	clearTimeout(waiting);
+	if (told) ctx.progress(0);
+	return files;
 }

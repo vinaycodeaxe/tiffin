@@ -46,7 +46,7 @@ const DUPLICATES_ALLOWED = {
 	'@zip.js/zip.js':
 		'archives opened on the page (Extract RAR, 7z & TAR and its file list) and zipped in the tool worker',
 	mediabunny:
-		'how large a video gets, which transcribing has to know on the page (checkNewVideo), and all work on videos in the tool worker'
+		'sound that is read next to the speech models (speech.worker.ts), and all other work on videos and sound in the tool worker'
 };
 const PAGES = [
 	'index.html',

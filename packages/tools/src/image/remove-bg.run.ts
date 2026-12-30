@@ -9,10 +9,10 @@ export const run: RunFn = async (files, params, ctx) => {
 	throwIfAborted(ctx.signal);
 	const W = bitmap.width;
 	const H = bitmap.height;
-	ctx.progress(0.55, 'Finding the subject');
+	ctx.progress(0.1, 'Finding the subject');
 	const mask = await subjectMask(bitmap, ctx);
 
-	ctx.progress(0.85, 'Cutting out');
+	ctx.progress(0.7, 'Cutting out');
 	const cut = toCanvas(bitmap);
 	bitmap.close();
 	applyMask(cut, mask);

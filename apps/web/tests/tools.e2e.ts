@@ -312,10 +312,9 @@ test.describe('media tools', () => {
 		);
 		const said = await page.evaluate(() => (window as unknown as { said: string[] }).said);
 		const all = said.join('\n');
-		expect(all).toMatch(/Speech recognition model · only this once.* \d+ of 45 MB/);
-		expect(all).toMatch(/Listening….* 0:00 of 0:35/);
-		expect(all).toMatch(/50%.* 0:25 of 0:35.* 0:\d\d hello,? world/i);
-		// With one jump to go by, nobody can tell how long it still takes.
-		expect(all).not.toMatch(/ left/);
+		expect(all).toMatch(/Getting the speech model · only this once.* \d+ of 4\d MB/);
+		expect(all).toMatch(/Listening.* 0:00 of 0:35/);
+		// The words show before it's done, next to when they were said.
+		expect(all).toMatch(/0:[12]\d of 0:35.* 0:\d\d hello,? world/i);
 	});
 });

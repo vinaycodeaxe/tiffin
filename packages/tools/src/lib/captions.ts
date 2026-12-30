@@ -1,5 +1,6 @@
 /** Captions drawn into a picture: burned subtitles and slideshow captions share these fonts and this layout. */
 import type { RunContext } from '@tiffin/core';
+import type { Rotation } from 'mediabunny';
 import { loadFonts, scriptsIn, type Script } from './fonts';
 import { createCanvas, ctx2d } from './image';
 import { wrapText } from './subtitles';
@@ -57,6 +58,26 @@ export function textDraws(font: string): boolean {
 	const px = g.getImageData(0, 0, 96, 48).data;
 	for (let i = 3; i < px.length; i += 4) if (px[i]! > 0) return true;
 	return false;
+}
+
+/** Draws a caption on a picture that the video stores at this size and turns clockwise to show it. Returns the area it covers. */
+export function drawTurned(g: OffscreenCanvasRenderingContext2D, text: string, w: number, h: number, turn: Rotation, s: CaptionStyle, font: string): Rect {
+	const [shownW, shownH] = turn % 180 ? [h, w] : [w, h];
+	g.save();
+	if (turn === 90) g.setTransform(0, -1, 1, 0, 0, h);
+	if (turn === 180) g.setTransform(-1, 0, 0, -1, w, h);
+	if (turn === 270) g.setTransform(0, 1, -1, 0, w, 0);
+	const shown = drawCaption(g, text, shownW, shownH, s, font);
+	g.restore();
+	return turnBack(shown, w, h, turn);
+}
+
+/** Where an area of the shown picture is in the stored one. */
+export function turnBack({ x, y, w: across, h: down }: Rect, w: number, h: number, turn: Rotation): Rect {
+	if (turn === 90) return { x: y, y: h - x - across, w: down, h: across };
+	if (turn === 180) return { x: w - x - across, y: h - y - down, w: across, h: down };
+	if (turn === 270) return { x: w - y - down, y: x, w: down, h: across };
+	return { x, y, w: across, h: down };
 }
 
 /** Draw one caption; returns the area it covers. */

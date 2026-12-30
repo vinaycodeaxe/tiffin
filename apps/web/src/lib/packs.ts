@@ -1,6 +1,7 @@
 import { phrase, ToolError } from '@tiffin/core';
 import packsJson from '@tiffin/tools/ai/packs.json';
-import { packFileUrl } from '@tiffin/tools/lib/packs';
+import { download, HttpError } from '@tiffin/tools/lib/download';
+import { packFileUrl, sha256Hex } from '@tiffin/tools/lib/packs';
 import { VENDOR_MANIFEST, vendorPath } from '@tiffin/tools/lib/vendor';
 import { PACK_CACHE } from './cache-names';
 import { ENGINE_BYTES } from './engine-bytes';
@@ -174,9 +175,6 @@ export async function missingBytes(paths: string[]): Promise<number> {
 	return n;
 }
 
-const hex = (buf: ArrayBuffer) =>
-	[...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-
 /** Download every file of a pack into the offline cache, verifying SHA-256 where pinned. */
 export async function downloadPack(
 	p: Pack,
@@ -203,30 +201,23 @@ export async function downloadPack(
 			onProgress(done / total);
 			continue;
 		}
-		const res = await fetch(url, { signal, cache: 'no-store' });
-		if (!res.ok || !res.body)
+		const { bytes, headers } = await download(url, {
+			signal,
+			cache: 'no-store',
+			// The host sends engines compressed.
+			resume: p.kind === 'model',
+			onBytes: (n) => onProgress(Math.min(1, (done + n) / total))
+		}).catch((error: unknown) => {
+			if (!(error instanceof HttpError)) throw error;
 			throw new ToolError(
 				phrase("Couldn't download {value} (HTTP {status}).", {
 					value: f.path.split('/').pop(),
-					status: res.status
+					status: error.status
 				})
 			);
-		const reader = res.body.getReader();
-		const chunks: Uint8Array[] = [];
-		for (;;) {
-			const { done: end, value } = await reader.read();
-			if (end) break;
-			chunks.push(value);
-			done += value.byteLength;
-			onProgress(Math.min(1, done / total));
-		}
-		const blob = new Blob(chunks as BlobPart[], {
-			type: res.headers.get('content-type') ?? 'application/octet-stream'
 		});
-		if (
-			f.sha256 &&
-			hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())) !== f.sha256
-		) {
+		done += bytes.length;
+		if (f.sha256 && (await sha256Hex(bytes)) !== f.sha256) {
 			throw new ToolError(
 				phrase('{value} failed its integrity check — try again.', {
 					value: f.path.split('/').pop()
@@ -235,10 +226,11 @@ export async function downloadPack(
 		}
 		// With the host's headers: a worker script needs its Cross-Origin-Embedder-Policy (Chromium refuses
 		// one without it on a cross-origin isolated page), and its CSP. The body is already decoded.
-		const headers = new Headers(res.headers);
-		headers.delete('Content-Encoding');
-		headers.set('Content-Length', String(blob.size));
-		await cache.put(url, new Response(blob, { headers }));
+		const kept = new Headers(headers);
+		kept.delete('Content-Encoding');
+		kept.delete('Content-Range');
+		kept.set('Content-Length', String(bytes.length));
+		await cache.put(url, new Response(bytes, { headers: kept }));
 	}
 	// enginePacks() needs it offline. On a first visit no service worker was there yet to save it.
 	if (p.kind === 'engine') await cache.add(assetUrl(VENDOR_MANIFEST));

@@ -12,7 +12,7 @@ import {
 	MkvOutputFormat,
 	Output
 } from 'mediabunny';
-import { CLIP_SECONDS, clipFor, copiedFrom, media, MIME, probe } from './clips';
+import { CLIP_SECONDS, clipFor, copiedFrom, media, MIME, probe, turnedClip } from './clips';
 import { downloaded, expect, jpegSize, readZip, stubWorkers, test } from './fixtures';
 import { imagePixels } from './formats';
 import { crossings, makeWav, wavSamples } from './wav';
@@ -59,6 +59,33 @@ async function still(
 		return { yellow: n / (c.width * c.height), above };
 	}, jpg.toString('base64'));
 }
+
+type Told = { width: number; height: number; yellow: number } | 'progress' | 'done';
+type FromWorker = { type: 'progress' | 'done' } | { type: 'show'; look: { picture: ImageBitmap } };
+
+/** Notes what the worker tells the page: each picture to look at, with its share of yellowish pixels, and how far it is. */
+const watchWorker = (page: Page) =>
+	page.addInitScript(() => {
+		const told: Told[] = [];
+		Object.assign(window, { told });
+		window.Worker = class extends Worker {
+			constructor(url: string | URL, options?: WorkerOptions) {
+				super(url, options);
+				this.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
+					if (data.type === 'progress' || data.type === 'done') told.push(data.type);
+					if (data.type !== 'show') return;
+					const { width, height } = data.look.picture;
+					const g = new OffscreenCanvas(width, height).getContext('2d')!;
+					g.drawImage(data.look.picture, 0, 0);
+					const px = g.getImageData(0, 0, width, height).data;
+					let n = 0;
+					for (let i = 0; i < px.length; i += 4)
+						if (Math.min(px[i]!, px[i + 1]!) > Math.max(130, px[i + 2]! + 50)) n++;
+					told.push({ width, height, yellow: n / (width * height) });
+				});
+			}
+		};
+	});
 
 /** Whether this browser can encode AAC (no platform codecs on Linux). */
 const canEncodeAac = (page: Page) =>
@@ -433,41 +460,55 @@ test.describe('more video & audio', () => {
 		expect(rms(after.data.subarray(after.rate))).toBeLessThan(rms(hiss.subarray(48_000)) * 0.5);
 	});
 
-	test('burns subtitles into a video', async ({ page, browserName }) => {
-		await page.goto('tools/burn-subtitles-into-video');
-		const clip = await clipFor(page);
-		test.skip(!clip, 'This browser has no decoder for the fixtures');
-		await page
-			.locator('input[type=file]')
-			.first()
-			.setInputFiles([
-				{ name: `clip.${clip}`, mimeType: MIME[clip!]!, buffer: media(`clip.${clip}`) },
-				{
-					name: 'clip.srt',
-					mimeType: 'application/x-subrip',
-					buffer: Buffer.from('1\n00:00:00,000 --> 00:00:02,000\nHELLO WORLD\n')
-				}
-			]);
-		await page.getByLabel('Text colour').fill('#ffff00');
-		await page.getByRole('radio', { name: 'Large' }).check();
-		const out = await run(page, 'Burn subtitles into video');
-		expect(out.name).toBe(`clip-subtitled.${clip}`);
-		const p = await probe(out.data);
-		expect(p.video).toMatchObject({ width: 320, height: 240 });
-		expect(p.audio).not.toBeNull();
-		expect(p.duration).toBeCloseTo(CLIP_SECONDS, 0);
-		const mime = MIME[clip!]!;
-		// The yellow comes from the captions: the clip itself has none. Its colours change with every picture, and the
-		// result starts a few milliseconds later, so this is a time within a picture.
-		const burned = await still(page, out.name, mime, out.data, '0:00.52');
-		const plain = await still(page, `clip.${clip}`, mime, media(`clip.${clip}`), '0:00.52');
-		expect(burned.yellow).toBeGreaterThan(0.002);
-		expect(plain.yellow).toBeLessThan(0.0005);
-		// The rest of the picture keeps its colours. WebKit on Linux has encoders of its own (GStreamer).
-		if (browserName === 'chromium' || process.platform === 'darwin')
-			for (const [i, value] of plain.above.entries())
-				expect(Math.abs(burned.above[i]! - value)).toBeLessThan(4);
-	});
+	for (const turned of [false, true])
+		test(`burns subtitles into a video${turned ? ' that a phone has marked as turned' : ''}`, async ({
+			page,
+			browserName
+		}) => {
+			await watchWorker(page);
+			await page.goto('tools/burn-subtitles-into-video');
+			const clip = await clipFor(page);
+			test.skip(!clip, 'This browser has no decoder for the fixtures');
+			const [ext, video] = turned
+				? (['mp4', await turnedClip(clip!)] as const)
+				: ([clip!, media(`clip.${clip}`)] as const);
+			const mime = MIME[ext]!;
+			await page
+				.locator('input[type=file]')
+				.first()
+				.setInputFiles([
+					{ name: `clip.${ext}`, mimeType: mime, buffer: video },
+					{
+						name: 'clip.srt',
+						mimeType: 'application/x-subrip',
+						buffer: Buffer.from('1\n00:00:00,000 --> 00:00:02,000\nHELLO WORLD\n')
+					}
+				]);
+			await page.getByLabel('Text colour').fill('#ffff00');
+			await page.getByRole('radio', { name: 'Large' }).check();
+			const out = await run(page, 'Burn subtitles into video');
+			expect(out.name).toBe(`clip-subtitled.${ext}`);
+			const [width, height] = turned ? [240, 320] : [320, 240];
+			// Before anything else, the screen shows how it will look.
+			const told = await page.evaluate(() => (window as unknown as { told: Told[] }).told);
+			expect(told[0]).toMatchObject({ width, height });
+			expect((told[0] as { yellow: number }).yellow).toBeGreaterThan(0.002);
+			expect(told.at(-1)).toBe('done');
+			const p = await probe(out.data);
+			expect(p.video).toMatchObject({ width, height });
+			expect(p.audio).not.toBeNull();
+			expect(p.duration).toBeCloseTo(CLIP_SECONDS, 0);
+			// The yellow comes from the captions: the clip itself has none. Its colours change with every picture, and the
+			// result starts a few milliseconds later, so this is a time within a picture.
+			const burned = await still(page, out.name, mime, out.data, '0:00.52');
+			const plain = await still(page, `clip.${ext}`, mime, video, '0:00.52');
+			expect(burned.yellow).toBeGreaterThan(0.002);
+			expect(plain.yellow).toBeLessThan(0.0005);
+			// The rest of the picture keeps its colours. WebKit on Linux has encoders of its own (GStreamer).
+			if (browserName === 'chromium' || process.platform === 'darwin')
+				for (const [i, value] of plain.above.entries())
+					expect(Math.abs(burned.above[i]! - value)).toBeLessThan(4);
+		});
 
 	test('joins two clips into one video', async ({ page }) => {
 		await page.goto('tools/join-videos-audio');

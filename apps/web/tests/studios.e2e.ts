@@ -554,7 +554,7 @@ test.describe('recipes', () => {
 			expect(wire).not.toMatch(/private-query|local-only|Transcribe a meeting|related|hint/);
 			expect(JSON.parse(wire)).toMatchObject({
 				n: 'Meeting → transcript',
-				s: [['media.transcribe', 1, { model: 'tiny', language: 'auto', outputs: 'txt+srt' }]]
+				s: [['media.transcribe', 2, { model: 'tiny', language: 'auto', outputs: 'txt+srt' }]]
 			});
 			await page.getByRole('button', { name: 'Save & run' }).click();
 			await expect(page).toHaveURL(/\/recipes\/run\?id=/);

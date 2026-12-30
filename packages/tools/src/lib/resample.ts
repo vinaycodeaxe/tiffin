@@ -17,13 +17,14 @@ export class SincResampler {
 	#consumed = 0;
 	#produced = 0;
 
-	constructor(from: number, to: number) {
+	/** Fewer `crossings` make the filter shorter: quicker, and less sharp at the very top. */
+	constructor(from: number, to: number, crossings = 16) {
 		const common = gcd(from, to);
 		this.#up = to / common;
 		this.#down = from / common;
 		// When slowing the rate down, filter out what the new rate can't hold.
 		this.#cutoff = Math.min(1, to / from);
-		this.#radius = Math.ceil(16 / this.#cutoff);
+		this.#radius = Math.ceil(crossings / this.#cutoff);
 	}
 
 	#filter(phase: number): Float32Array {

@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import manifest from '../ai/packs.json';
 import { transcribe } from '../media/meta';
-import { packFile, packFilesIn, packFolder, packListing } from './packs';
+import { FINDER, modelFiles } from '../media/transcribe.run';
+import { packFile, packFolder, packListing } from './packs';
+import { LEVELS, type Level } from './spoken';
 
 interface Pack {
 	id: string;
@@ -41,9 +43,11 @@ describe('packs on the pack host', () => {
 			}
 	});
 
-	it('include every model that a setting offers', () => {
+	it('include every speech model that a setting offers', () => {
 		const model = transcribe.params.find((p) => p.id === 'model')!;
-		for (const { value } of model.type === 'select' ? model.options : []) expect(packFilesIn(`/models/onnx-community/whisper-${value}/`), value).toHaveLength(7);
+		const levels = model.type === 'select' ? model.options.map((o) => o.value as Level) : [];
+		expect(levels).toEqual(LEVELS);
+		for (const path of [FINDER, ...levels.flatMap(modelFiles)]) expect(packFile(path), path).toBeDefined();
 	});
 
 	it('keep their files together under their own folder', () => {

@@ -82,13 +82,8 @@
 			license: 'MIT',
 			use: 'Running AI models in the browser'
 		},
-		{
-			name: 'Transformers.js',
-			by: 'Hugging Face',
-			license: 'Apache-2.0',
-			use: 'Speech-to-text pipeline'
-		},
 		{ name: 'Whisper', by: 'OpenAI', license: 'MIT', use: 'Speech recognition model' },
+		{ name: 'Silero VAD', by: 'Silero Team', license: 'MIT', use: 'Finding speech in recordings' },
 		{
 			name: 'U²-Net',
 			by: 'Xuebin Qin et al.',

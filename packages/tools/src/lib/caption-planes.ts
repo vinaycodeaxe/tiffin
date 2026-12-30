@@ -9,12 +9,11 @@ import type { Mediabunny } from './media';
 /** How much red and blue count in the brightness, by the matrix that a video names. */
 const MATRICES: Record<string, [red: number, blue: number]> = { bt709: [0.2126, 0.0722], bt470bg: [0.299, 0.114], smpte170m: [0.299, 0.114], 'bt2020-ncl': [0.2627, 0.0593] };
 
-/** Whether this works for a picture. Others, such as turned ones, HDR and those with ten bits, have to go over a canvas. */
+/** Whether this works for a picture. Others, such as HDR and those with ten bits, have to go over a canvas. */
 export const hasPlanes = (s: VideoSample): boolean =>
 	(s.format === 'NV12' || s.format === 'I420') &&
 	(s.colorSpace.matrix ?? '') in MATRICES &&
 	!['pq', 'hlg'].includes(s.colorSpace.transfer ?? '') &&
-	!s.rotation &&
 	!s.flip &&
 	s.squarePixelWidth === s.codedWidth &&
 	s.squarePixelHeight === s.codedHeight &&

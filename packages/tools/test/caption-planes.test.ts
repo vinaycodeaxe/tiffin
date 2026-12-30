@@ -62,5 +62,5 @@ it('leaves it to the canvas when the browser refuses to hand out the numbers', a
 it('is only for pictures whose numbers it knows', () => {
 	expect(hasPlanes(picture('NV12'))).toBe(true);
 	const other = (facts: object) => hasPlanes({ ...picture('NV12'), ...facts } as VideoSample);
-	expect([{ format: 'I420P10' }, { format: null }, { rotation: 90 }, { codedWidth: 15, squarePixelWidth: 15 }, { squarePixelWidth: 32 }, { colorSpace: { matrix: null } }, { colorSpace: { matrix: 'bt2020-ncl', transfer: 'pq' } }].filter(other)).toEqual([]);
+	expect([{ format: 'I420P10' }, { format: null }, { codedWidth: 15, squarePixelWidth: 15 }, { squarePixelWidth: 32 }, { colorSpace: { matrix: null } }, { colorSpace: { matrix: 'bt2020-ncl', transfer: 'pq' } }].filter(other)).toEqual([]);
 });

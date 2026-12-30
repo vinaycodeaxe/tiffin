@@ -3,9 +3,8 @@
 // at a time. Phonemes come from eSpeak NG, which runs as a separate program in its own worker
 // (/vendor/phonemizer/worker.js): this worker asks it over a MessagePort, with plain data only.
 // Every file loads from Tiffin's own hosts.
-import { phrase, ToolError, type UiMessage, type DeviceInfo, type RunContext } from '@tiffin/core';
-import { getOrt, getSession } from '../lib/ort';
-import { loadPackFile } from '../lib/packs';
+import { phrase, ToolError, uiLabel, type UiMessage, type DeviceInfo, type RunContext } from '@tiffin/core';
+import { loadModel } from '../lib/ort';
 import { vendorPath } from '../lib/vendor';
 import {
 	MODEL_PATH,
@@ -74,8 +73,8 @@ function connectEspeak(port: MessagePort) {
 	};
 }
 
-let vocab: Promise<Record<string, number>> | null = null;
-const voices = new Map<string, Promise<Float32Array>>();
+let vocab: Record<string, number> | undefined;
+const voices = new Map<string, Float32Array>();
 
 function context(msg: SpeakRequest): RunContext {
 	let last = 0;
@@ -94,40 +93,25 @@ function context(msg: SpeakRequest): RunContext {
 	};
 }
 
-function loadVocab(ctx: RunContext): Promise<Record<string, number>> {
-	vocab ??= loadPackFile(ctx, TOKENIZER_PATH, 'voice', [0.9, 0.92]).then((bytes) => {
-		const json = JSON.parse(new TextDecoder().decode(bytes)) as { model: { vocab: Record<string, number> } };
-		return json.model.vocab;
-	});
-	vocab.catch(() => (vocab = null));
-	return vocab;
-}
-
-function loadVoice(ctx: RunContext, id: string): Promise<Float32Array> {
-	let v = voices.get(id);
-	if (!v) {
-		v = loadPackFile(ctx, voicePath(id), 'voice', [0.92, 0.95]).then((bytes) => {
-			const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-			const data = new Float32Array(copy);
-			if (data.length < STYLE_DIM) throw new ToolError(phrase('The {id} voice file is damaged.', { id }));
-			return data;
-		});
-		voices.set(id, v);
-		v.catch(() => voices.delete(id));
+/** The model with its vocabulary and a voice. */
+async function loadVoice(ctx: RunContext, id: string) {
+	const [words, sound] = [vocab ? [] : [TOKENIZER_PATH], voices.has(id) ? [] : [voicePath(id)]];
+	const { ort, session, files } = await loadModel(ctx, MODEL_PATH, uiLabel('Getting the voice model'), [...words, ...sound]);
+	if (words.length) vocab = (JSON.parse(new TextDecoder().decode(files.shift())) as { model: { vocab: Record<string, number> } }).model.vocab;
+	const bytes = files.shift();
+	if (bytes) {
+		const data = new Float32Array(bytes.buffer);
+		if (data.length < STYLE_DIM) throw new ToolError(phrase('The {id} voice file is damaged.', { id }));
+		voices.set(id, data);
 	}
-	return v;
+	return { ort, session, table: vocab!, voiceData: voices.get(id)! };
 }
 
 async function speak(msg: SpeakRequest) {
 	const { id } = msg;
 	const voice = VOICES.find((v) => v.id === msg.voice) ?? VOICES[0]!;
 	const ctx = context(msg);
-	const [ort, session, table, voiceData] = await Promise.all([
-		getOrt(ctx),
-		getSession(ctx, MODEL_PATH, 'voice', [0, 0.9]),
-		loadVocab(ctx),
-		loadVoice(ctx, voice.id)
-	]);
+	const { ort, session, table, voiceData } = await loadVoice(ctx, voice.id);
 	const sentences = splitSentences(normalizeFor(msg.text, voice.lang));
 	post({ type: 'plan', id, total: sentences.length });
 	const speed = new ort.Tensor('float32', new Float32Array([Math.min(2, Math.max(0.5, msg.speed))]), [1]);

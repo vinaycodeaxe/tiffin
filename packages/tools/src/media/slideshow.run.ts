@@ -1,4 +1,4 @@
-import { messageDescription, phrase, messageDetail, ToolError, type RunContext, type RunFn, type TFile, type UiMessage } from '@tiffin/core';
+import { messageDescription, phrase, ToolError, type RunContext, type RunFn, type TFile, type UiMessage } from '@tiffin/core';
 import type { VideoSample } from 'mediabunny';
 import { captionFonts, textDraws } from '../lib/captions';
 import { createCanvas, ctx2d, decodeImage, resizeTo } from '../lib/image';
@@ -9,6 +9,7 @@ import { drawScene, drawSlide, sceneAt, SHOW_FPS, showFades, showPlan, type Show
 import { makeFile, throwIfAborted } from '../lib/util';
 import { AUDIO_RATE } from '../lib/video-edit';
 import { audioBlock, chooseCodecs } from '../lib/video-out';
+import { videoPicture } from '../lib/video-picture';
 
 /** What the worker reports about each picked photo. Good ones come with a small copy for the page. */
 export type PhotoReport = { width: number; height: number } | { error: UiMessage };
@@ -106,7 +107,7 @@ async function make(files: TFile[], { slides, settings, music }: ShowRequest, ct
 						held?.close();
 						// The pixels themselves: a canvas snapshot can miss drawing that is still queued (WebKit).
 						const pixels = g.getImageData(0, 0, width, height);
-						held = new M.VideoSample(pixels.data, { format: 'RGBA', codedWidth: width, codedHeight: height, timestamp: 0, duration: 1 / SHOW_FPS });
+						held = videoPicture(M, pixels, { timestamp: 0, duration: 1 / SHOW_FPS });
 						shown = moving ? -1 : scene.slide;
 					}
 					const frame = held!.clone();
@@ -140,7 +141,7 @@ async function make(files: TFile[], { slides, settings, music }: ShowRequest, ct
 		} catch (error) {
 			throwIfAborted(ctx.signal);
 			if (error instanceof ToolError) throw error;
-			throw new ToolError(phrase('Making the slideshow failed: {value}', { value: phrase(messageDetail(error)) }), 'Try the smaller size, fewer photos or another browser.');
+			throw new ToolError('Making the slideshow failed.', 'Try the smaller size, fewer photos or another browser.', { cause: error });
 		} finally {
 			ctx.signal.removeEventListener('abort', cancel);
 			if (output.state !== 'finalized') await output.cancel();

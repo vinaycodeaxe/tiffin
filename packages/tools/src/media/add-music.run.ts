@@ -1,4 +1,4 @@
-import { phrase, messageDetail, renameFile, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
 import type { Input, InputAudioTrack, InputVideoTrack } from 'mediabunny';
 import { AUDIO_PREFS, CONTAINERS, containerFor, discardReason, mediabunny, openMedia, openOutput, outputFormat, type Mediabunny } from '../lib/media';
 import { soundtrack, SoundWriter, type MixSource } from '../lib/music-mix';
@@ -152,8 +152,9 @@ async function add(videoFile: TFile, musicFile: TFile, settings: unknown, ctx: R
 			throwIfAborted(ctx.signal);
 			if (error instanceof ToolError) throw error;
 			throw new ToolError(
-				phrase('Adding the music failed: {value}', { value: phrase(messageDetail(error)) }),
-				'A file may be damaged, or use a feature this browser can’t process.'
+				'Adding the music failed.',
+				'A file may be damaged, or use a feature this browser can’t process.',
+				{ cause: error }
 			);
 		} finally {
 			ctx.signal.removeEventListener('abort', cancel);

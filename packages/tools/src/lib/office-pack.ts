@@ -1,5 +1,6 @@
 import { phrase, formatBytes, ToolError, type RunContext } from '@tiffin/core';
 import manifest from '../ai/packs.json';
+import { HttpError, receive } from './download';
 import { PACK_CACHE, packFileUrl, sha256Hex } from './packs';
 
 /**
@@ -175,7 +176,6 @@ export async function downloadChunks(
 	files: PackChunk[] = pinned
 ): Promise<void> {
 	const { signal, onProgress, concurrency = 3, attempts = 4, sleep = defaultSleep } = opts;
-	const doFetch = opts.fetch ?? fetch;
 	const total = files.reduce((n, f) => n + f.bytes, 0);
 	const transferTotal = files.reduce((n, f) => n + f.transfer, 0);
 	const missing = await missingChunks(ctx, store, files);
@@ -194,20 +194,20 @@ export async function downloadChunks(
 	report();
 
 	async function fetchChunk(f: PackChunk): Promise<Uint8Array> {
-		const res = await doFetch(chunkUrl(ctx, f), { signal, cache: 'no-store' });
-		if (!res.ok || !res.body) throw Object.assign(new Error(`HTTP ${res.status}`), { http: res.status });
 		const out = new Uint8Array(f.bytes);
-		const reader = res.body.getReader();
 		let at = 0;
-		for (;;) {
-			const { done: end, value } = await reader.read();
-			if (end) break;
-			if (at + value.length > out.length) throw Object.assign(new Error('too long'), { integrity: true });
-			out.set(value, at);
-			at += value.length;
-			live.set(f, at);
-			report();
-		}
+		await receive(chunkUrl(ctx, f), {
+			signal,
+			cache: 'no-store',
+			fetch: opts.fetch,
+			onChunk(chunk) {
+				if (at + chunk.length > out.length) throw Object.assign(new Error('too long'), { integrity: true });
+				out.set(chunk, at);
+				at += chunk.length;
+				live.set(f, at);
+				report();
+			}
+		});
 		if (at !== f.bytes || (await sha256Hex(out)) !== f.sha256)
 			throw Object.assign(new Error('checksum mismatch'), { integrity: true });
 		return out;
@@ -228,7 +228,8 @@ export async function downloadChunks(
 			} catch (e) {
 				live.delete(f);
 				report();
-				const err = e as Error & { integrity?: boolean; http?: number };
+				const err = e as Error & { integrity?: boolean };
+				const http = e instanceof HttpError ? e.status : 0;
 				if (signal?.aborted || err.name === 'AbortError') throw abortError();
 				if (err.integrity) {
 					// Drop any stored copy (one from an older version of the app may have been kept unchecked).
@@ -241,8 +242,8 @@ export async function downloadChunks(
 					refetched = true;
 					continue;
 				}
-				if (err.http && err.http >= 400 && err.http < 500 && err.http !== 408 && err.http !== 429)
-					throw new ToolError(phrase("The Office engine isn't available (HTTP {http}).", { http: err.http }), 'Please try again later.');
+				if (http >= 400 && http < 500 && http !== 408 && http !== 429)
+					throw new ToolError(phrase("The Office engine isn't available (HTTP {http}).", { http }), 'Please try again later.');
 				if (attempt >= attempts) {
 					const online = typeof navigator === 'undefined' || navigator.onLine;
 					throw new ToolError(

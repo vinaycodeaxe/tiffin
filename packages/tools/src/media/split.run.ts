@@ -1,4 +1,4 @@
-import { phrase, messageDetail, renameFile, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
 import type { Input, InputAudioTrack, InputVideoTrack } from 'mediabunny';
 import { CONTAINERS, containerFor, expectedSize, formatTime, openMedia, openOutput, outputFormat, transcode, type Container, type Mediabunny } from '../lib/media';
 import { exactCuts, partsOf, quickCuts, splitChoice, type KeyFrames } from '../lib/split-plan';
@@ -135,8 +135,9 @@ export const run: RunFn = async (files, params, ctx) => {
 					throwIfAborted(ctx.signal);
 					if (error instanceof ToolError) throw error;
 					throw new ToolError(
-						phrase('Splitting “{name}” failed: {value}', { name: f.name, value: phrase(messageDetail(error)) }),
-						'The file may be damaged. Try Exact, which rebuilds the video.'
+						phrase('Splitting “{name}” failed.', { name: f.name }),
+						'The file may be damaged. Try Exact, which rebuilds the video.',
+						{ cause: error }
 					);
 				}
 			} else {

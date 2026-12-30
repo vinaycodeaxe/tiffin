@@ -419,6 +419,10 @@ export function firstDownload(ids: string[] = []): number {
 	);
 }
 
+/** The same, where that's certain. How much transcribing downloads depends on the language it hears, and its choices name their sizes. */
+export const sureDownload = (ids: string[] = []) =>
+	ids.includes('speech-finder') ? 0 : firstDownload(ids);
+
 /** A download worth planning for, on a phone plan say. Smaller ones aren't mentioned on cards. */
 const LARGE_DOWNLOAD = 5_000_000;
 
@@ -523,7 +527,7 @@ function chosen(tool: ToolMeta | undefined, params: Params, id: string): ParamSp
 function recipePacks(recipe: Recipe) {
 	const packs = [...new Set(recipe.steps.flatMap((s) => registry.get(s.tool)?.packs ?? []))];
 	// The runner names the Office engine and its size separately.
-	return { packs, download: firstDownload(packs.filter((id) => id !== 'office')) };
+	return { packs, download: sureDownload(packs.filter((id) => id !== 'office')) };
 }
 export type RecipeInfo = ReturnType<typeof recipeInfo>;
 

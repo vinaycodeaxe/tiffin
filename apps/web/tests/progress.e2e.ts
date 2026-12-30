@@ -2,7 +2,16 @@ import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { packFileUrl } from '../../../packages/tools/src/lib/packs';
 import { packsUrl } from '../site.config.js';
-import { captureClipboard, expect, inReach, makePdf, pdfFile, test } from './fixtures';
+import {
+	captureClipboard,
+	expect,
+	inReach,
+	makePdf,
+	makePng,
+	pdfFile,
+	pngFile,
+	test
+} from './fixtures';
 import { vendorFile } from './hosting';
 import { layout } from './layout';
 import { scriptTools, type Reply, type Text } from './scripted-tools';
@@ -695,14 +704,8 @@ test('lets people choose first what a long run depends on, and a link and a copy
 	await expect(steps(page).nth(0).getByLabel('Language')).toHaveValue('auto');
 	await press(page, 'Copy recipe link');
 	expect(new URL((await copied())!).hash).toBe('');
-	// The other model says itself how large it is.
-	const note = page.getByRole('main').getByText(/The first run downloads 4\d\.\d MB once\./);
-	const model = (name: string) => steps(page).nth(0).getByText(name).click();
-	await expect(note.first()).toBeVisible();
-	await model('Accurate (');
-	await expect(note).toHaveCount(0);
-	await model('Fast (');
-	await expect(note.first()).toBeVisible();
+	// How much it downloads depends on the language, so it doesn't name a size that may be wrong.
+	await expect(page.getByText(/The first run downloads/)).toHaveCount(0);
 	await steps(page).nth(0).getByLabel('Language').selectOption('Hindi');
 	await steps(page).nth(1).getByText('Large', { exact: true }).click();
 	await steps(page).nth(1).getByText('Top', { exact: true }).click();
@@ -736,15 +739,14 @@ test('says what the first run downloads only while that isn’t here', async ({
 		id: string;
 		files: { path: string }[];
 	}[];
-	const model = packs.find(({ id }) => id === 'asr-tiny')!;
+	const model = packs.find(({ id }) => id === 'bg-fast')!;
 	const urls = [
 		...model.files.map(({ path }) =>
 			packFileUrl({ assetUrl: url, packsUrl: packsUrl || undefined }, path)
 		),
 		url(vendorFile('/vendor/ort/ort-wasm.wasm'))
 	];
-	const talk = { name: 'talk.mp3', mimeType: 'audio/mpeg', buffer: Buffer.alloc(100) };
-	for (const path of ['recipes/auto-caption-video', 'tools/transcribe-audio-video']) {
+	for (const path of ['recipes/product-photo-pack', 'tools/remove-background']) {
 		await page.goto(path);
 		// Everything but the engine, as a download that was cut short leaves it.
 		for (const saved of [urls.slice(0, -1), urls]) {
@@ -753,8 +755,11 @@ test('says what the first run downloads only while that isn’t here', async ({
 				for (const url of urls) await cache.put(url, new Response('x'));
 			}, saved);
 			await page.reload();
-			await page.locator('input[type=file]').first().setInputFiles(talk);
-			await expect(page.getByRole('region', { name: 'Input files' })).toContainText('talk.mp3');
+			await page
+				.locator('input[type=file]')
+				.first()
+				.setInputFiles(pngFile('mug.png', makePng(40, 30)));
+			await expect(page.getByRole('main')).toContainText('mug.png');
 			if (saved === urls) await expect(note).toBeHidden();
 			else await expect(note).toBeVisible();
 		}

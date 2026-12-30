@@ -1,12 +1,13 @@
 import type { ParamSpec, ToolMeta } from '@tiffin/core';
 import { channelModes } from '../lib/sound';
+import { LANGUAGES } from '../lib/spoken';
 import { defineTool } from '../lib/util';
 
 export const transcribe = defineTool({
 	id: 'media.transcribe',
-	version: 1,
+	version: 2,
 	title: 'Transcribe audio & video',
-	summary: 'Speech to text and subtitles (SRT/VTT) — private, in 99 languages.',
+	summary: 'Speech to text and subtitles (SRT/VTT) — private, in 50 languages.',
 	category: 'ai',
 	keywords: ['speech to text', 'transcription', 'subtitles', 'captions', 'srt', 'vtt', 'whisper', 'meeting notes', 'voice memo', 'otter'],
 	icon: 'audio-lines',
@@ -16,7 +17,7 @@ export const transcribe = defineTool({
 	batch: 'map',
 	env: 'main',
 	heavy: true,
-	packs: ['asr-tiny'],
+	packs: ['speech-finder', 'asr-tiny'],
 	memoryFactor: 6,
 	next: ['media.subtitle-editor', 'media.subtitles'],
 	params: [
@@ -27,8 +28,10 @@ export const transcribe = defineTool({
 			default: 'tiny',
 			options: [
 				{ value: 'tiny', label: 'Fast (41 MB model)' },
-				{ value: 'base', label: 'Accurate (76 MB model)' }
-			]
+				{ value: 'base', label: 'Accurate (76 MB model)' },
+				{ value: 'small', label: 'Best (240 MB model)' }
+			],
+			help: 'Accurate makes fewer mistakes than Fast and takes about twice as long. Best makes the fewest and takes about five times as long as Fast. Languages that need a better model, such as Hindi, get it automatically.'
 		},
 		{
 			id: 'language',
@@ -37,14 +40,7 @@ export const transcribe = defineTool({
 			default: 'auto',
 			options: [
 				{ value: 'auto', label: 'Detect automatically' },
-				{ value: 'english', label: 'English' },
-				{ value: 'hindi', label: 'Hindi' },
-				{ value: 'spanish', label: 'Spanish' },
-				{ value: 'french', label: 'French' },
-				{ value: 'german', label: 'German' },
-				{ value: 'portuguese', label: 'Portuguese' },
-				{ value: 'japanese', label: 'Japanese' },
-				{ value: 'chinese', label: 'Chinese' }
+				...LANGUAGES.map(({ name }) => ({ value: name.toLowerCase(), label: name }))
 			]
 		},
 		{
@@ -65,7 +61,10 @@ export const transcribe = defineTool({
 		title: 'Audio to text — transcribe speech or make SRT subtitles',
 		answer: 'Turn recordings into text and subtitles with Whisper running on your device — meetings, lectures and voice notes stay private.',
 		steps: ['Drop an audio or video file.', 'Pick a language (or auto-detect).', 'Press “{tool}” — the speech model downloads once, then works offline.'],
-		limits: ['Long recordings take a while on phones; a computer is several times faster.']
+		limits: [
+			'Long recordings take a while on phones; a computer is several times faster.',
+			'It can write down Hindi, Urdu, Tamil and Marathi. In other Indian languages, such as Bengali and Telugu, most words would be wrong, so it tells you that instead of guessing.'
+		]
 	}
 });
 
