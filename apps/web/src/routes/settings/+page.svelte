@@ -3,7 +3,7 @@
 	import { direction, isLocale, languages, locales } from '#lib/i18n/languages.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { version } from '$app/env';
-	import { formatBytes, messageDetail, type UiMessage } from '@tiffin/core';
+	import { formatBytes, messageDescription, type UiMessage } from '@tiffin/core';
 	import { officeEnvironment, officeSupport } from '@tiffin/tools/lib/office-support';
 	import {
 		cachedBytes,
@@ -111,7 +111,7 @@
 			await downloadPack(row.pack, (f) => (row.progress = f), controller.signal);
 			row.cached = packBytes(row.pack);
 		} catch (e) {
-			if ((e as Error).name !== 'AbortError') row.error = messageDetail(e);
+			if ((e as Error).name !== 'AbortError') row.error = messageDescription(e);
 		} finally {
 			row.progress = null;
 			await storage();

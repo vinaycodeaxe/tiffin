@@ -103,7 +103,8 @@ async function keptFile(url: string): Promise<Uint8Array<ArrayBuffer> | null> {
 const changeKept = (change: (cache: Cache) => Promise<unknown>) => (typeof caches === 'undefined' ? null : caches.open(PACK_CACHE).then(change).catch(() => null));
 const dropKept = (url: string) => changeKept((cache) => cache.delete(url));
 
-function failed(cause: unknown): Error {
+/** What to tell people when a download fails for good. */
+export function downloadFailure(cause: unknown): ToolError {
 	const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
 	const advice = offline
 		? uiLabel('Connect once to download it — afterwards it works offline.')
@@ -174,7 +175,7 @@ export async function loadPackFiles(ctx: RunContext, what: UiMessage, paths: str
 			}).catch((error: unknown) => {
 				clearTimeout(waiting);
 				throwIfAborted(ctx.signal);
-				throw failed(error);
+				throw downloadFailure(error);
 			});
 		if (kept[i]) {
 			files.push(kept[i]);
