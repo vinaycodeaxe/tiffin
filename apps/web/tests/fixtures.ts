@@ -76,7 +76,8 @@ export const test = base.extend<{ guard: Guard }>({
 	guard: [
 		async ({ page, baseURL }, use) => {
 			const problems: string[] = [];
-			const allowed: RegExp[] = [];
+			// Not a fault: a size changed while the browser told about sizes, so the rest follows in the next frame.
+			const allowed = [/ResizeObserver loop completed with undelivered notifications/];
 			await page.addInitScript(() => {
 				document.addEventListener('securitypolicyviolation', (e) =>
 					console.error(`CSP violation: ${e.effectiveDirective} ${e.blockedURI}`)
