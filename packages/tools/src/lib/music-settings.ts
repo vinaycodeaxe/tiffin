@@ -35,7 +35,7 @@ export interface MusicReport {
 	copied: boolean;
 }
 
-/** The finished file stays in memory twice while it is written. */
+/** Up to here, the finished file has room in a private window too. */
 export function copyLimitMB(device: DeviceInfo): number {
 	return Math.min(1000, Math.floor(device.memoryBudget / 2_500_000));
 }

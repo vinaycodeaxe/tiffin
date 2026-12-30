@@ -1,4 +1,5 @@
 import { phrase, formatBytes, ToolError, uniqueNames, type RunFn } from '@tiffin/core';
+import { fileFor } from '../lib/result-file';
 import { makeFile, str, throwIfAborted } from '../lib/util';
 import { writeProtectedZip } from '../lib/zip';
 
@@ -11,12 +12,17 @@ export const run: RunFn = async (files, params, ctx) => {
 	if (!/\.zip$/i.test(name)) name += '.zip';
 	throwIfAborted(ctx.signal);
 	const entries = uniqueNames(files);
+	const large = await fileFor(entries.reduce((n, f) => n + f.blob.size, 0), 'zip', ctx);
 	const blob = await writeProtectedZip(entries, {
 		password,
 		zipCrypto,
 		level: (str(params.level, 'auto') as 'auto' | 'store' | 'max') || 'auto',
 		signal: ctx.signal,
-		onProgress: (fraction, file) => ctx.progress(fraction, phrase('Encrypting {file}', { file }))
+		onProgress: (fraction, file) => ctx.progress(fraction, phrase('Encrypting {file}', { file })),
+		file: large
+	}).catch(async (error: unknown) => {
+		await large?.discard();
+		throw error;
 	});
 	ctx.log(
 		phrase('{count} file(s) → {name} ({size}, {value})', {

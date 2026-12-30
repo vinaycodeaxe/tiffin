@@ -22,6 +22,9 @@ type Asr = (audio: Float32Array, opts: Record<string, unknown>) => Promise<{ tex
 
 const loaded = new Map<string, Promise<Asr>>();
 
+/** Why a file couldn't be loaded. transformers.js passes over that, and then only says that its own search was in vain. */
+let problem: unknown;
+
 /** Bytes of each model file loaded so far, for progress over all of them (transformers.js loads several at once). */
 const loadedBytes = new Map<string, number>();
 
@@ -58,8 +61,12 @@ function configure(rawBase: string, packs: string | undefined, model: string, th
 		match: async (key: string) => {
 			const path = key.startsWith(root) ? `/${key.slice(root.length)}` : key;
 			if (!packFile(path)) return undefined;
-			const bytes = await loadPackFile(packContext(base, packs, path, model), path, 'speech', [0, 1]);
-			return new Response(bytes as BodyInit);
+			try {
+				return new Response((await loadPackFile(packContext(base, packs, path, model), path, 'speech', [0, 1])) as BodyInit);
+			} catch (error) {
+				problem ??= error;
+				throw error;
+			}
 		},
 		put: async () => {}
 	};
@@ -72,6 +79,7 @@ function configure(rawBase: string, packs: string | undefined, model: string, th
 
 self.onmessage = async (e: MessageEvent<Job>) => {
 	const { audio, model, language, task, base, packs, threads } = e.data;
+	problem = undefined;
 	try {
 		configure(base, packs, model, threads);
 		let asr = loaded.get(model);
@@ -99,6 +107,6 @@ self.onmessage = async (e: MessageEvent<Job>) => {
 		self.postMessage({ type: 'done', text: out.text, chunks: out.chunks ?? [] });
 	} catch (err) {
 		loaded.delete(model);
-		self.postMessage({ type: 'error', message: messageDescription(err) });
+		self.postMessage({ type: 'error', message: messageDescription(problem ?? err) });
 	}
 };

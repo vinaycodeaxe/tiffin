@@ -15,6 +15,7 @@ import {
 } from '@tiffin/core';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
 import { assetUrl, packsUrl } from '#lib/paths.js';
+import { holdFiles, holdWith } from '#lib/storage/held-files.js';
 import { paced } from './pace.js';
 
 let device: DeviceInfo | null = null;
@@ -22,6 +23,9 @@ export function getDevice(): DeviceInfo {
 	device ??= detectDevice();
 	return device;
 }
+
+/** Loads with the first job, not with the page: it looks after results too large for memory. */
+let work: typeof import('#lib/storage/work-files.js') | undefined;
 
 /** FIFO gate: waits until `amount` fits under `capacity` (a single oversized job may run alone). */
 class Gate {
@@ -75,13 +79,15 @@ class Gate {
 
 /** Messages posted back by tool.worker.ts. */
 interface WorkerReply {
-	type: 'progress' | 'log' | 'show' | 'done' | 'error';
+	type: 'progress' | 'log' | 'show' | 'disk' | 'done' | 'error';
 	id: number;
 	fraction?: number;
 	message?: UiMessage;
 	stage?: 'prepare';
 	look?: Look;
 	files?: TFile[];
+	/** The names of those that are files in private storage (work-files.ts). */
+	stored?: (string | undefined)[];
 	error?: ThrownError;
 }
 interface ThrownError {
@@ -179,6 +185,7 @@ class WorkerPool {
 		for (const [id, job] of this.jobs) {
 			if (job.slot !== slot) continue;
 			this.jobs.delete(id);
+			void work?.endJob(id);
 			job.reject(
 				didNotLoad
 					? loadFailure()
@@ -204,9 +211,12 @@ class WorkerPool {
 		if (!job) return;
 		if (msg.type === 'progress') job.hooks.onProgress(msg.fraction ?? 0, msg.message, msg.stage);
 		else if (msg.type === 'log') job.hooks.onLog(msg.message ?? '');
+		else if (msg.type === 'disk') work?.workBegun();
 		else if (msg.type === 'done' || msg.type === 'error') {
 			this.jobs.delete(msg.id);
 			this.release(job.slot);
+			void work?.endJob(msg.id, msg.stored);
+			msg.files?.forEach((file, i) => (file.blob.stored = msg.stored?.[i]));
 			if (msg.type === 'done') job.resolve(msg.files ?? []);
 			else if (msg.error?.name === 'AbortError') job.reject(new CancelledError());
 			else if (isLoadFailure(msg.error?.message)) job.reject(loadFailure());
@@ -227,12 +237,14 @@ class WorkerPool {
 			hooks.signal.addEventListener(
 				'abort',
 				() => {
-					if (!this.jobs.has(id)) return;
+					const job = this.jobs.get(id);
+					if (!job) return;
 					if (tool.heavy) {
 						// WASM calls can't be interrupted: stop the worker and start a fresh one later.
 						this.jobs.delete(id);
 						this.remove(slot);
 						this.release(slot);
+						void work?.endJob(id);
 						reject(new CancelledError());
 					} else slot.worker.postMessage({ type: 'cancel', id });
 				},
@@ -246,7 +258,9 @@ class WorkerPool {
 				params,
 				device: getDevice(),
 				assets: assetUrl('/'),
-				packs: packsUrl()
+				packs: packsUrl(),
+				tab: work?.tab,
+				stored: files.map((file) => file.blob.stored)
 			});
 		});
 	}
@@ -279,7 +293,8 @@ async function runMain(
 			show: (look) => show(look, hooks),
 			device: getDevice(),
 			assetUrl,
-			packsUrl: packsUrl()
+			packsUrl: packsUrl(),
+			disk: work?.pageDisk
 		});
 	} catch (e) {
 		// Some load more code while they run, such as the PDF reader.
@@ -302,7 +317,10 @@ export const executor: Executor = {
 				'This is a large job for this device — it will run on its own to stay within memory.'
 			);
 		}
+		work ??= await import('#lib/storage/work-files.js').catch(() => undefined);
+		if (work) holdWith(work.hold);
 		const releaseMemory = await memory.acquire(need, hooks.signal);
+		const releaseFiles = holdFiles(files);
 		let releaseHeavy = () => {};
 		try {
 			if (tool.heavy) releaseHeavy = await heavyGate.acquire(1, hooks.signal);
@@ -311,6 +329,7 @@ export const executor: Executor = {
 				: await pool.run(tool, files, params, hooks);
 		} finally {
 			releaseHeavy();
+			releaseFiles();
 			releaseMemory();
 		}
 	}

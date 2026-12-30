@@ -22,7 +22,8 @@ export type Category =
 export interface TFile {
 	name: string;
 	type: string;
-	blob: Blob;
+	/** `stored`: its name, if it's a file in the browser's private storage (Disk). */
+	blob: Blob & { stored?: string };
 	/** What to know about a result, such as that a picture was made smaller. */
 	note?: UiMessage;
 }
@@ -221,6 +222,14 @@ export interface RunContext {
 	 * Resolve pack files with packFileUrl() from @tiffin/tools/lib/packs rather than reading this.
 	 */
 	packsUrl?: string;
+	/** The browser's private storage, for results too large for memory (@tiffin/tools/lib/result-file). Not everywhere. */
+	disk?: Disk;
+}
+
+/** Files for a job's results. The app deletes them as soon as nothing uses them any more. */
+export interface Disk {
+	create(ext: string): Promise<FileSystemFileHandle>;
+	remove(name: string): Promise<void>;
 }
 
 export type RunFn = (files: TFile[], params: Params, ctx: RunContext) => Promise<TFile[]>;

@@ -308,6 +308,56 @@ test('counts the files of a batch, and after a stop goes on with the others', as
 	expect((await jobs(next)).length).toBe(next);
 });
 
+test('keeps a finished step that is on the disk until it’s cleared', async ({
+	page,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'WebKit’s windows without a profile have no such storage');
+	const { jobs, say, pass } = await start(page);
+	/** What a worker does with a result too large for memory (lib/storage/work-files.ts). */
+	await page.evaluate(async () => {
+		const { id, tab, reply } = window.jobs[0]!;
+		reply({ type: 'disk' });
+		const work = await (
+			await navigator.storage.getDirectory()
+		).getDirectoryHandle('work', { create: true });
+		const folder = await work.getDirectoryHandle(tab, { create: true });
+		const handle = await folder.getFileHandle(`${id}-1.wav`, { create: true });
+		const writer = await handle.createWritable();
+		await writer.write('less noise');
+		await writer.close();
+		const file = { name: 'episode-clean.wav', type: 'audio/wav', blob: await handle.getFile() };
+		reply({ type: 'done', files: [file], stored: [handle.name] });
+	});
+	const stored = () =>
+		page.evaluate(async () => {
+			const root = await navigator.storage.getDirectory();
+			const folder = await (
+				await root.getDirectoryHandle('work')
+			).getDirectoryHandle(window.jobs[0]!.tab);
+			const names: string[] = [];
+			for await (const name of folder.keys()) names.push(name);
+			return names;
+		});
+	await jobs(2);
+	await say(1, { type: 'error', detail: 'This sound is silent.' });
+	await expect(stopped(page)).toContainText('Step 1 is safe. episode-clean.wav');
+	// What nobody needs any more goes within seconds.
+	await pass(30);
+	expect(await stored()).toHaveLength(1);
+	await press(page, 'Try step 2 again');
+	await jobs(3);
+	expect(await page.evaluate(() => window.jobs[2]!.files[0]!.blob.text())).toBe('less noise');
+	await say(2, { type: 'error', detail: 'This sound is silent.' });
+	await press(page, 'Clear');
+	await expect
+		.poll(async () => {
+			await pass(1);
+			return stored();
+		})
+		.toEqual([]);
+});
+
 test('keeps the finished files of a private tool while somebody tries other settings', async ({
 	page
 }) => {

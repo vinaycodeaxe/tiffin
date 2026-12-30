@@ -17,6 +17,7 @@
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { PACK_CACHE, SHARE_CACHE } from '#lib/cache-names.js';
 	import { idb } from '#lib/storage/idb.js';
+	import { eraseWork, workBytes } from '#lib/storage/work-files.js';
 	import {
 		clearInvoices,
 		eraseInvoices,
@@ -31,6 +32,8 @@
 	let usage = $state<{ used: number; quota: number } | null>(null);
 	let persisted = $state<boolean | null>(null);
 	let packsBytes = $state(0);
+	/** Results too large for memory, those of other open tabs too. */
+	let work = $state(0);
 	/** 2FA accounts the user chose to remember (see the 2FA code generator), or null when they can't be read. */
 	let otpAccounts = $state<number | null>(0);
 	/** Drafts of the Invoice generator, and whether it keeps business details. */
@@ -123,6 +126,7 @@
 		void countNotes();
 		void countInvoices();
 		readSaved();
+		work = await workBytes().catch(() => 0);
 		const est = await navigator.storage?.estimate?.();
 		if (est) usage = { used: est.usage ?? 0, quota: est.quota ?? 0 };
 		persisted = (await navigator.storage?.persisted?.()) ?? null;
@@ -138,6 +142,7 @@
 	async function clear(
 		what:
 			| 'shelf'
+			| 'work'
 			| 'notes'
 			| 'invoices'
 			| 'recipes'
@@ -154,6 +159,10 @@
 		try {
 			if (what === 'all') await eraseAll();
 			if (what === 'shelf') await shelf.clear();
+			if (what === 'work') {
+				shelf.remove(shelf.items.filter((item) => item.blob.stored).map((item) => item.id));
+				await eraseWork();
+			}
 			if (what === 'notes') await notesStore.erase();
 			if (what === 'invoices') await clearInvoices();
 			if (what === 'recipes') recipes.clear();
@@ -198,6 +207,7 @@
 		const parts = await Promise.allSettled([
 			// The shelf's files are in the same database.
 			eraseInvoices(() => idb.destroy()),
+			eraseWork(),
 			notesStore.erase(),
 			deleteCaches(PACK_CACHE, SHARE_CACHE),
 			clearLanguages(),
@@ -455,6 +465,25 @@
 					variant="ghost"
 					onclick={() => clear('shelf')}
 					disabled={!shelf.items.length}
+				>
+					{tr('Clear')}
+				</Button>
+			</li>
+			<li>
+				<span>
+					<strong>{tr('Large results')}</strong>
+					<span class="muted">
+						{tr('— {size}. Deleted when you clear them or close the tab.', {
+							size: formatBytes(work)
+						})}
+					</span>
+				</span>
+				<Button
+					size="sm"
+					variant="ghost"
+					aria-label={tr('Clear large results')}
+					onclick={() => clear('work')}
+					disabled={!work}
 				>
 					{tr('Clear')}
 				</Button>

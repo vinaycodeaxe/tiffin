@@ -24,7 +24,7 @@ import {
 } from '../src/lib/media';
 import { TARGET_MB } from '../src/media/compress.run';
 import { run as convert } from '../src/media/convert.run';
-import { bytes as bytesOf, ctx, device, file } from './helpers';
+import { ctx, device, file } from './helpers';
 
 describe('video edits', () => {
 	const clip: ClipInfo = { width: 320, height: 240, type: 'video/webm', audio: true, duration: 1.25, times: [0, 0.45, 0.95, 1] };
@@ -244,13 +244,16 @@ it('leaves out where a video was recorded but keeps its title, unless somebody d
 	const tags = { title: 'My trip', raw: { '©xyz': '+12.9716+077.5946/' } };
 	await (await M.Conversion.init({ input, output, tags, showWarnings: false })).execute();
 	const video = file('trip.mp4', 'video/mp4', output.target.buffer!);
-	const inside = (bytes: Uint8Array) => ['My trip', '+12.9716'].filter((text) => Buffer.from(bytes).includes(text));
-	const converted = async (params: Params) => inside(await bytesOf((await convert([video], { to: 'm4a', ...params }, ctx()))[0]!));
+	const inside = async (blob: Blob) => {
+		const bytes = Buffer.from(await blob.arrayBuffer());
+		return ['My trip', '+12.9716'].filter((text) => bytes.includes(text));
+	};
+	const converted = async (params: Params) => inside((await convert([video], { to: 'm4a', ...params }, ctx()))[0]!.blob);
 	// Extract audio has no switch for it.
 	expect(await converted({})).toEqual(['My trip']);
 	expect(await converted({ strip: true })).toEqual(['My trip']);
 	expect(await converted({ strip: false })).toEqual(['My trip', '+12.9716']);
 	const sound = { container: 'm4a', video: { discard: true } } as const;
-	expect(inside((await transcode(video, sound, ctx())).bytes)).toEqual(['My trip']);
-	expect(inside((await transcode(video, { ...sound, stripTags: true }, ctx())).bytes)).toEqual([]);
+	expect(await inside((await transcode(video, sound, ctx())).blob)).toEqual(['My trip']);
+	expect(await inside((await transcode(video, { ...sound, stripTags: true }, ctx())).blob)).toEqual([]);
 });

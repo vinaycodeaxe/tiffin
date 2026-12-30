@@ -5,16 +5,21 @@ import {
 	AUDIO_PREFS,
 	CONTAINERS,
 	isContainer,
+	levelBitrate,
 	mediabunny,
 	openMedia,
+	openOutput,
 	outputFormat,
 	planarSample,
+	sameLook,
 	samplePlanes,
+	SOUND_RATES,
+	trackRates,
 	VIDEO_PREFS,
 	type Container
 } from '../lib/media';
 import { mergeSize, Resampler, toChannels } from '../lib/merge';
-import { makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
+import { makeFile, num, str, throwIfAborted } from '../lib/util';
 
 const RATE = 48_000;
 const CHANNELS = 2;
@@ -53,6 +58,7 @@ async function readClips(files: TFile[]): Promise<Clip[]> {
 export const run: RunFn = async (files, params, ctx) => {
 	if (files.length < 2) throw new ToolError('Add at least two files to join.');
 	const clips = await readClips(files);
+	let place: Awaited<ReturnType<typeof openOutput>> | undefined;
 	try {
 		const anyVideo = clips.some((c) => c.video);
 		const to = str(params.to, 'auto');
@@ -77,9 +83,11 @@ export const run: RunFn = async (files, params, ctx) => {
 
 		const M = await mediabunny(container);
 		const format = outputFormat(M, container);
-		const output = new M.Output({ format, target: new M.BufferTarget() });
 		const q = str(params.quality, 'high');
-		const quality = new M.Quality(q === 'low' || q === 'medium' ? q : 'high');
+		const level = q === 'low' || q === 'medium' ? q : 'high';
+		const quality = new M.Quality(level);
+		const total = clips.reduce((t, c) => t + c.length, 0) || 1;
+		let bitrate = 0;
 
 		let canvas: OffscreenCanvas | null = null;
 		let videoSource: CanvasSource | null = null;
@@ -95,8 +103,16 @@ export const run: RunFn = async (files, params, ctx) => {
 				);
 			}
 			canvas = createCanvas(size.width, size.height);
-			videoSource = new M.CanvasSource(canvas, { codec, quality });
-			output.addVideoTrack(videoSource);
+			const to = { codec, ...size };
+			let look = { quality, bitrate: levelBitrate(to, level) };
+			if (q === 'source') {
+				const sources = [];
+				for (const { file, video, audio, length } of clips)
+					if (video) sources.push({ codec: video.codec, width: video.displayWidth, height: video.displayHeight, bitrate: (await trackRates(file.blob, audio, length)).picture });
+				look = sameLook(M, sources, to);
+			}
+			videoSource = new M.CanvasSource(canvas, { codec, quality: look.quality });
+			bitrate += look.bitrate;
 		}
 		let audioSource: AudioSampleSource | null = null;
 		if (withAudio) {
@@ -110,10 +126,13 @@ export const run: RunFn = async (files, params, ctx) => {
 				'Try another format, or Chrome, Edge or Safari.'
 			);
 			audioSource = new M.AudioSampleSource({ codec, ...(codec.startsWith('pcm') ? {} : { quality }) });
-			output.addAudioTrack(audioSource);
+			bitrate += codec.startsWith('pcm') ? RATE * CHANNELS * 16 : (SOUND_RATES[codec] ?? 0);
 		}
 
-		const total = clips.reduce((t, c) => t + c.length, 0) || 1;
+		place = await openOutput(M, container, (bitrate * total) / 8, ctx);
+		const output = new M.Output({ format: place.format, target: place.target });
+		if (videoSource) output.addVideoTrack(videoSource);
+		if (audioSource) output.addAudioTrack(audioSource);
 		let offset = 0;
 		let videoEnd = 0;
 		let written = 0;
@@ -215,8 +234,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		} finally {
 			ctx.signal.removeEventListener('abort', abort);
 		}
-		const buffer = (output.target as InstanceType<typeof M.BufferTarget>).buffer;
-		if (!buffer) throw new ToolError('Joining produced no output.');
+		const joined = await place.finish();
 		ctx.log(
 			phrase('{count} files joined: {offset} s of {value}', {
 				count: clips.length,
@@ -224,7 +242,10 @@ export const run: RunFn = async (files, params, ctx) => {
 				value: withVideo ? phrase('video') : phrase('audio')
 			})
 		);
-		return [makeFile(renameFile(files[0]!.name, { ext: info.ext, suffix: 'joined' }), info.mime, u8Part(new Uint8Array(buffer)))];
+		return [makeFile(renameFile(files[0]!.name, { ext: info.ext, suffix: 'joined' }), info.mime, joined)];
+	} catch (error) {
+		await place?.discard();
+		throw error;
 	} finally {
 		for (const c of clips) c.input.dispose();
 	}

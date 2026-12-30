@@ -115,7 +115,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	let hair: number | undefined;
 	if (!keep) {
 		ctx.progress(0.45, 'Replacing the background');
-		const mask = await subjectMask(photo, ctx, str(params.model, 'fast') === 'best' ? 'best' : 'fast');
+		const mask = await subjectMask(photo, ctx);
 		throwIfAborted(ctx.signal);
 		hair = hairTop(mask, face, W, H);
 		tightenMask(mask);

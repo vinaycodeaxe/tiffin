@@ -26,6 +26,7 @@
 	import { executor } from '#lib/engine/executor.js';
 	import { loadEngine, RunState } from '#lib/engine/run.svelte.js';
 	import { FileLine, RunGuard, RunView, StopButton } from '#lib/run/screen.js';
+	import { holdFiles } from '#lib/storage/held-files.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
@@ -163,6 +164,8 @@
 	const canGoOn = $derived(!run.running && !!run.kept && unchanged(run.kept.settled));
 	/** How many files there are. The keyboard goes there when the button that added them makes way for them. */
 	let count = $state<HTMLElement>();
+
+	$effect(() => holdFiles([...files, ...run.holds]));
 
 	$effect(() => {
 		if (files.length) void loadEngine().catch(() => {});

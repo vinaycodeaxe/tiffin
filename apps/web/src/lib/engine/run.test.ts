@@ -194,3 +194,30 @@ it('knows whether everything that is finished has been saved', async () => {
 	run.cancel();
 	expect(run.precious).toBe(true);
 });
+
+it('holds on to what there is to go on from, then to the results', async () => {
+	const run = new RunState();
+	const steps = [{ tool: 'a.one' }, { tool: 'a.join' }];
+	const files = ['a', 'b'].map(file);
+	const options = { registry, executor, sample: true };
+	const held = () => run.holds.map(({ name }) => name);
+	void run.start(steps, files, options);
+	await pass(1);
+	jobs[0]!.done('a2');
+	await pass(1);
+	// The other file still has to go through.
+	expect(held()).toEqual(['a', 'b', 'a2']);
+	jobs[1]!.done('b2');
+	await pass(1);
+	jobs[2]!.fail();
+	await pass(1);
+	expect(run.status).toBe('error');
+	expect(held()).toEqual(['a2', 'b2']);
+	void run.resume(steps, files, options);
+	await pass(1);
+	jobs[3]!.done('all');
+	await pass(1);
+	expect(held()).toEqual(['all']);
+	run.reset();
+	expect(held()).toEqual([]);
+});

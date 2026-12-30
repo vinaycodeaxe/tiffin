@@ -13,10 +13,13 @@ export type Reply =
 	| { type: 'done'; files: { name: string; type: string; text?: string }[] };
 
 interface Job {
+	id: number;
+	/** The page's folder for large results. */
+	tab: string;
 	tool: string;
-	files: { name: string }[];
+	files: { name: string; blob: Blob }[];
 	params: Record<string, unknown>;
-	reply(message: object): void;
+	reply: (message: object) => void;
 }
 declare global {
 	interface Window {
@@ -39,7 +42,7 @@ export async function scriptTools(page: Page) {
 				super();
 				if (options?.name !== 'tiffin-tool') return new Real(url, options) as never;
 			}
-			postMessage(message: Omit<Job, 'reply'> & { type: string; id: number }) {
+			postMessage(message: Omit<Job, 'reply'> & { type: string }) {
 				const reply = (data: object) => this.onmessage?.({ data: { id: message.id, ...data } });
 				if (message.type === 'run') jobs.push({ ...message, reply });
 				else reply({ type: 'error', error: { name: 'AbortError', message: '' } });

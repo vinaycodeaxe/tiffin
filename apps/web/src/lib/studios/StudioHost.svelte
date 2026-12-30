@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { browser } from '$app/env';
 	import type { TFile, ToolMeta } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
+	import { holdFiles } from '#lib/storage/held-files.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -40,6 +41,9 @@
 	/** The placeholder is there, until the studio has loaded and settled. */
 	let waiting = $state(true);
 	let settling = $state(false);
+	/** The studio may use its files for as long as it's there. */
+	let release: (() => void) | undefined;
+	onDestroy(() => release?.());
 
 	function takeFiles() {
 		const picked = files;
@@ -66,6 +70,7 @@
 			files = shelf.get(ui.handoff);
 			ui.handoff = [];
 		}
+		release = holdFiles(files);
 		try {
 			const { loaders } = await import('./loaders');
 			const found = await loaders[tool.ui ?? '']?.();

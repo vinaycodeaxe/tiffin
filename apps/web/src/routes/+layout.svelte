@@ -19,6 +19,7 @@
 	import { install } from '#lib/stores/install.svelte.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
+	import { holdFiles } from '#lib/storage/held-files.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { SITE } from '#lib/site.js';
 	import TiffinMark from '#lib/ui/TiffinMark.svelte';
@@ -54,6 +55,8 @@
 		if (restore) return prefs.restoreLanguage();
 	});
 
+	$effect(() => holdFiles(shelf.items));
+
 	onMount(() => {
 		// Signals that the app is interactive (used by end-to-end tests).
 		document.documentElement.dataset.ready = 'true';
@@ -63,11 +66,18 @@
 		ledger.start();
 		install.init();
 		void shelf.load();
+		void tidyWork().catch(() => {});
 		offerToAssistant();
 		if (!dev) void registerServiceWorker();
 		// The page is there before its scripts, so somebody may have pressed a button already.
 		window.early?.();
 	});
+
+	/** Deletes large results that closed tabs have left behind. */
+	async function tidyWork() {
+		if (localStorage.getItem('tiffin:work'))
+			await (await import('#lib/storage/work-files.js')).tidy();
+	}
 
 	/** A browser's own AI assistant can find and open tools here. Only browsers with one load the code for that. */
 	function offerToAssistant() {

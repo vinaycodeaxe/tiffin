@@ -28,6 +28,8 @@ vi.stubGlobal('document', page);
 vi.stubGlobal('location', { href: 'https://tiffin.test/' });
 
 const { executor } = await import('#lib/engine/executor.js');
+// The first job loads this, and the pretended time wouldn't wait for it.
+await import('#lib/storage/work-files.js');
 const { MediaJob } = await import('./job.svelte.js');
 const tool = {
 	id: 'media.add-music',

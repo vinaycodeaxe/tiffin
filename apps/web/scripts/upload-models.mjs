@@ -3,6 +3,7 @@
 //   check [ids...]         check local files (static/models) against their pins and onPackHost folder hash
 //   upload [ids...]        check, then add missing objects to R2 Standard, never overwriting
 //   verify [url] [ids...]  check downloaded bytes, CORS and caching (default: PACKS_URL or production)
+//   live [url]             ask for every file of every pack, optional ones and Office too, without downloading any
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -40,7 +41,7 @@ function check(ids) {
 	const hosted = [];
 	const selected = ids.length
 		? [...new Set(ids)]
-		: packs.filter((p) => p.onPackHost).map((p) => p.id);
+		: packs.filter((p) => p.onPackHost && !p.optional).map((p) => p.id);
 	for (const id of selected) {
 		const pack = packs.find((p) => p.id === id);
 		if (id === 'office') throw new Error('Use office-pack.mjs for the Office engine');
@@ -70,9 +71,7 @@ function check(ids) {
 			const data = readFileSync(local);
 			if (data.length !== f.bytes || sha256(data) !== f.sha256)
 				throw new Error(`${pack.id}: ${f.path} differs from its pin in packs.json`);
-			const remote = pack.onPackHost
-				? pack.onPackHost + f.path.slice(folder.length)
-				: f.path.slice('/models/'.length);
+			const remote = remotePath(pack, f);
 			const contentType = remote.endsWith('.json')
 				? 'application/json'
 				: 'application/octet-stream';
@@ -81,6 +80,39 @@ function check(ids) {
 		hosted.push({ id: pack.id, files });
 	}
 	return hosted;
+}
+
+/** Where a pack's file is on the pack host (packFileUrl() in packages/tools/src/lib/packs.ts). */
+const remotePath = (/** @type {Pack} */ pack, /** @type {PackFile} */ file) =>
+	pack.onPackHost
+		? pack.onPackHost + file.path.slice(packFolder(pack.files.map((f) => f.path)).length)
+		: file.path.slice('/models/'.length);
+
+/** Is everything that the app can ask for on the host? Lists all that isn't, not just the first. */
+async function live(/** @type {string} */ base) {
+	const problems = [];
+	let count = 0;
+	for (const pack of packs) {
+		for (const f of pack.files) {
+			if (!f.path.startsWith('/models/')) continue;
+			count++;
+			const url = new URL(remotePath(pack, f), base.endsWith('/') ? base : `${base}/`).href;
+			const res = await fetch(url, { method: 'HEAD', headers: { Origin: SITE_ORIGIN } }).catch(
+				(error) => ({ ok: false, status: String(error.cause ?? error), headers: new Headers() })
+			);
+			// The host compresses some files, and then doesn't say how large they are.
+			const size = Number(res.headers.get('content-length') ?? f.bytes);
+			const cors = res.headers.get('access-control-allow-origin');
+			if (!res.ok) problems.push(`${pack.id}: ${url} (${res.status})`);
+			else if (size !== f.bytes && !res.headers.has('content-encoding'))
+				problems.push(`${pack.id}: ${url} has ${size} bytes, not ${f.bytes}`);
+			else if (cors !== SITE_ORIGIN && cors !== '*')
+				problems.push(`${pack.id}: ${url} allows ${cors ?? 'nobody'}`);
+		}
+	}
+	if (problems.length)
+		throw new Error(`Not on the pack host as packs.json says:\n${problems.join('\n')}`);
+	console.log(`All ${count} files of the packs are on ${base}`);
 }
 
 /** Downloads every hosted file from the site's point of view (SITE_ORIGIN) and checks it. */
@@ -114,9 +146,10 @@ else if (command === 'upload') uploadToR2(check(ids).flatMap((p) => p.files));
 else if (command === 'verify') {
 	const base = /^https?:\/\//.test(ids[0]) ? ids.shift() : undefined;
 	await verify(base || process.env.PACKS_URL || R2_PACKS, ids);
-} else {
+} else if (command === 'live') await live(ids[0] || process.env.PACKS_URL || R2_PACKS);
+else {
 	console.error(
-		'Usage: node scripts/upload-models.mjs check | upload | verify [url] [pack-id ...]'
+		'Usage: node scripts/upload-models.mjs check | upload | verify | live [url] [pack-id ...]'
 	);
 	process.exit(1);
 }

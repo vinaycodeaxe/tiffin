@@ -21,6 +21,7 @@ import { sampled, steady, timeLeft, type Sample, type Shown } from './time-left'
 import { catalogue } from '#lib/catalogue.js';
 import { timeLeftText } from '#lib/run/texts.js';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
+import { holdSteps } from '#lib/storage/held-files.js';
 import { stats } from '#lib/stores/stats.svelte.js';
 import { toasts } from '#lib/stores/toasts.svelte.js';
 import { prefs } from '#lib/stores/prefs.svelte.js';
@@ -162,6 +163,12 @@ export class RunState {
 			: !!this.kept && !this.saved && this.durationMs >= PRECIOUS * 1000;
 	}
 
+	/** Files that are still needed (holdFiles): the results, or what there is to go on from or to save. */
+	get holds(): TFile[] {
+		const { files = [], made = [] } = this.kept ?? {};
+		return [...this.results, ...files, ...made.flatMap((files) => files ?? [])];
+	}
+
 	/** Files that have been through all the steps at work. */
 	get through(): number {
 		return this.items.filter((item) => item.status === 'done').length;
@@ -227,6 +234,7 @@ export class RunState {
 		const controller = new AbortController();
 		this.controller = controller;
 		const { signal } = controller;
+		const held = holdSteps();
 		this.status = 'running';
 		this.shown = false;
 		this.seconds = 0;
@@ -257,6 +265,7 @@ export class RunState {
 					// Check each primary output before later recipe steps (e.g. ZIP) change its size.
 					async run(tool, inputs, params, hooks) {
 						const out = await (opts.executor ?? executor).run(tool, inputs, params, hooks);
+						held.step(inputs, out);
 						signal.throwIfAborted();
 						if (out[0] && !meetsSizeTarget(tool.id, params, out[0].blob.size))
 							metSizeTargets = false;
@@ -304,6 +313,8 @@ export class RunState {
 			if (!signal.aborted)
 				this.end('error', explainError(isLoadFailure(String(e)) ? loadFailure() : e));
 			return false;
+		} finally {
+			held.end();
 		}
 	}
 

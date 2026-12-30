@@ -5,9 +5,11 @@
 	import { onDestroy, onMount } from 'svelte';
 
 	import { formatTime } from '@tiffin/tools/lib/media-time';
+	import { makeFile } from '@tiffin/tools/lib/util';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { executor } from '#lib/engine/executor.js';
 	import { releaseMedia } from '#lib/files.js';
+	import { holdFiles } from '#lib/storage/held-files.js';
 	import { toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -62,6 +64,8 @@
 		if (mode === 'mic') source = 'mic';
 		else if (canScreen) source = 'screen';
 	});
+
+	$effect(() => holdFiles(result ? [result.file] : []));
 
 	onDestroy(() => {
 		lifetime.abort();
@@ -292,7 +296,7 @@
 						onLog: () => {}
 					}
 				);
-				if (out) file = { name, type: file.type, blob: new Blob([out.blob], { type: file.type }) };
+				if (out) file = makeFile(name, file.type, out.blob);
 			} catch {
 				// Keep the recording as it came.
 			} finally {

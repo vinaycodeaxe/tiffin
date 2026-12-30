@@ -5,13 +5,12 @@ import { bool, makeFile, str, throwIfAborted } from '../lib/util';
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
-	const quality = str(params.model, 'fast') === 'best' ? 'best' : 'fast';
 	const bitmap = await decodeImage(f, ctx.device);
 	throwIfAborted(ctx.signal);
 	const W = bitmap.width;
 	const H = bitmap.height;
 	ctx.progress(0.55, 'Finding the subject');
-	const mask = await subjectMask(bitmap, ctx, quality);
+	const mask = await subjectMask(bitmap, ctx);
 
 	ctx.progress(0.85, 'Cutting out');
 	const cut = toCanvas(bitmap);

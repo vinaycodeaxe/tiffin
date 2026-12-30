@@ -5,7 +5,7 @@ import { createCanvas, ctx2d } from '../lib/image';
 import { CONTAINERS, containerFor, openMedia, transcode } from '../lib/media';
 import { decodeSubtitles } from '../lib/subtitle-edit';
 import { cueAt, isSubtitleFile, parseSubtitles, type Cue } from '../lib/subtitles';
-import { makeFile, str, u8Part } from '../lib/util';
+import { makeFile, str } from '../lib/util';
 
 const SIZES: Record<string, number> = { small: 0.042, medium: 0.055, large: 0.07 };
 
@@ -101,7 +101,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			)
 		);
 		const info = CONTAINERS[container];
-		results.push(makeFile(renameFile(v.name, { ext: info.ext, suffix: 'subtitled' }), info.mime, u8Part(out.bytes)));
+		results.push(makeFile(renameFile(v.name, { ext: info.ext, suffix: 'subtitled' }), info.mime, out.blob));
 	}
 	if (!results.length) throw new ToolError('No video had matching subtitles.', 'Give each video and its subtitle file the same name, or add just one subtitle file.');
 	return results;

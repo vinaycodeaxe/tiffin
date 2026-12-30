@@ -50,6 +50,11 @@ export function toVtt(segments: Segment[]): string {
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
+	// In a recipe, the video goes on to a step that makes a new one. Without room for that, this needn't start.
+	if (bool(params.keep) && f.type.startsWith('video/')) {
+		const { checkNewVideo } = await import('../lib/media');
+		await checkNewVideo(f, ctx);
+	}
 	ctx.log('Decoding audio on this device…');
 	const audio = await decodeAudio(f);
 	const minutes = audio.length / SAMPLE_RATE / 60;

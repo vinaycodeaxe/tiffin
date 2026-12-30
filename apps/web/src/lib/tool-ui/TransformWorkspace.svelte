@@ -27,6 +27,7 @@
 	import { loadError } from '#lib/offline.js';
 	import { link } from '#lib/paths.js';
 	import { loadEngine, RunState } from '#lib/engine/run.svelte.js';
+	import { holdFiles } from '#lib/storage/held-files.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -126,6 +127,8 @@
 			? tr('{title} · {count} files', { title: tr(tool.title), count: inputs.length })
 			: tr(tool.title)
 	);
+
+	$effect(() => holdFiles([...files, ...run.holds]));
 
 	// Editing the text makes earlier results stale.
 	$effect(() => {
