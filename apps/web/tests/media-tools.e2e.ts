@@ -22,17 +22,18 @@ const rms = (a: Float32Array) =>
 	Math.sqrt(a.reduce((m, v) => m + v * v, 0) / Math.max(1, a.length));
 
 /**
- * Share of yellowish pixels in a video's frame at `at`, decoded by the app itself: Extract frames takes the
- * still (WebCodecs in a worker), so this works where a page can't copy `<video>` frames to a canvas (WebKitGTK).
- * Loose on colour: some encoders (GStreamer VP9) blur thin yellow text well below pure yellow.
+ * A video's frame at `at`: its share of yellowish pixels, and the mean colour of its upper half. The app itself
+ * decodes it: Extract frames takes the still (WebCodecs in a worker), so this works where a page can't copy
+ * `<video>` frames to a canvas (WebKitGTK). Loose on yellow: some encoders (GStreamer VP9) blur thin yellow text
+ * well below pure yellow.
  */
-async function yellowShare(
+async function still(
 	page: Page,
 	name: string,
 	mime: string,
 	data: Buffer,
 	at: string
-): Promise<number> {
+): Promise<{ yellow: number; above: number[] }> {
 	await page.goto('tools/extract-frames-from-video');
 	await page
 		.locator('input[type=file]')
@@ -49,11 +50,13 @@ async function yellowShare(
 		g.drawImage(bmp, 0, 0);
 		const px = g.getImageData(0, 0, c.width, c.height).data;
 		let n = 0;
+		const above = [0, 0, 0];
 		for (let i = 0; i < px.length; i += 4) {
 			const [r, gr, b] = [px[i]!, px[i + 1]!, px[i + 2]!];
 			if (r > 130 && gr > 130 && b < Math.min(r, gr) - 50) n++;
+			if (i < px.length / 2) for (const k of [0, 1, 2]) above[k]! += px[i + k]! / (px.length / 8);
 		}
-		return n / (c.width * c.height);
+		return { yellow: n / (c.width * c.height), above };
 	}, jpg.toString('base64'));
 }
 
@@ -430,7 +433,7 @@ test.describe('more video & audio', () => {
 		expect(rms(after.data.subarray(after.rate))).toBeLessThan(rms(hiss.subarray(48_000)) * 0.5);
 	});
 
-	test('burns subtitles into a video', async ({ page }) => {
+	test('burns subtitles into a video', async ({ page, browserName }) => {
 		await page.goto('tools/burn-subtitles-into-video');
 		const clip = await clipFor(page);
 		test.skip(!clip, 'This browser has no decoder for the fixtures');
@@ -454,11 +457,16 @@ test.describe('more video & audio', () => {
 		expect(p.audio).not.toBeNull();
 		expect(p.duration).toBeCloseTo(CLIP_SECONDS, 0);
 		const mime = MIME[clip!]!;
-		// The yellow comes from the captions: the clip itself has none.
-		expect(await yellowShare(page, out.name, mime, out.data, '0:00.5')).toBeGreaterThan(0.002);
-		expect(
-			await yellowShare(page, `clip.${clip}`, mime, media(`clip.${clip}`), '0:00.5')
-		).toBeLessThan(0.0005);
+		// The yellow comes from the captions: the clip itself has none. Its colours change with every picture, and the
+		// result starts a few milliseconds later, so this is a time within a picture.
+		const burned = await still(page, out.name, mime, out.data, '0:00.52');
+		const plain = await still(page, `clip.${clip}`, mime, media(`clip.${clip}`), '0:00.52');
+		expect(burned.yellow).toBeGreaterThan(0.002);
+		expect(plain.yellow).toBeLessThan(0.0005);
+		// The rest of the picture keeps its colours. WebKit on Linux has encoders of its own (GStreamer).
+		if (browserName === 'chromium' || process.platform === 'darwin')
+			for (const [i, value] of plain.above.entries())
+				expect(Math.abs(burned.above[i]! - value)).toBeLessThan(4);
 	});
 
 	test('joins two clips into one video', async ({ page }) => {
@@ -578,9 +586,8 @@ test.describe("burning subtitles where text can't be drawn in the background", (
 		);
 		if ('error' in out) throw new Error(out.error);
 		expect(out.name).toBe(`clip-subtitled.${clip}`);
-		expect(await yellowShare(page, out.name, MIME[clip]!, out.data, '0:00.5')).toBeGreaterThan(
-			0.002
-		);
+		const { yellow } = await still(page, out.name, MIME[clip]!, out.data, '0:00.5');
+		expect(yellow).toBeGreaterThan(0.002);
 	});
 
 	test('says so instead of returning a video without its subtitles', async ({ page }) => {

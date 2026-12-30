@@ -40,8 +40,8 @@ export function createCanvas(width: number, height: number): OffscreenCanvas {
 	return new OffscreenCanvas(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
 }
 
-export function ctx2d(canvas: OffscreenCanvas): Canvas2D {
-	const c = canvas.getContext('2d', { willReadFrequently: false });
+export function ctx2d(canvas: OffscreenCanvas, willReadFrequently = false): Canvas2D {
+	const c = canvas.getContext('2d', { willReadFrequently });
 	if (!c) throw new ToolError('Could not create an image canvas.', 'The image may be too large for this device.');
 	return c;
 }

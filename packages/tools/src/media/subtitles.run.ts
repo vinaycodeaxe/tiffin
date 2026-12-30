@@ -1,5 +1,6 @@
 import { phrase, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import type { VideoSample } from 'mediabunny';
+import { captionPlanes, hasPlanes, withCaption, type CaptionPlanes } from '../lib/caption-planes';
 import { captionFonts, drawCaption, textDraws, type CaptionStyle } from '../lib/captions';
 import { createCanvas, ctx2d } from '../lib/image';
 import { CONTAINERS, containerFor, openMedia, transcode } from '../lib/media';
@@ -58,16 +59,36 @@ export const run: RunFn = async (files, params, ctx) => {
 			input.dispose();
 		}
 		let canvas: OffscreenCanvas | null = null;
+		const canvasFor = (w: number, h: number, willReadFrequently = false) => {
+			if (!canvas || canvas.width !== w || canvas.height !== h) canvas = createCanvas(w, h);
+			return ctx2d(canvas, willReadFrequently);
+		};
+		const undrawn = () => new ToolError('This browser couldn’t draw the subtitles onto the video, so nothing was burned in.', 'Try a recent Chrome, Edge or Safari.');
 		let checked = false;
 		let burned = 0;
-		const process = (sample: VideoSample): VideoSample => {
-			const text = cueAt(cues, sample.timestamp);
-			// Frames without a caption go through untouched.
-			if (!text) return sample;
+		let last: { of: string; planes: CaptionPlanes } | undefined;
+		/** The caption is drawn once and then written into each picture's own pixels. */
+		const planesOf = ({ codedWidth: w, codedHeight: h, colorSpace }: VideoSample, text: string): CaptionPlanes => {
+			const of = [w, h, colorSpace.matrix, colorSpace.fullRange, text].join();
+			if (last?.of === of) return last.planes;
+			const g = canvasFor(w, h, true);
+			g.clearRect(0, 0, w, h);
+			const covered = drawCaption(g, text, w, h, style, font);
+			// Some letters reach out of their line, such as those of Urdu.
+			const more = Math.round(h * style.size);
+			const even = (from: number, size: number, most: number) => [Math.max(0, from - more) & ~1, Math.min(most, (from + size + more + 1) & ~1)] as const;
+			const [x, right] = even(covered.x, covered.w, w);
+			const [y, bottom] = even(covered.y, covered.h, h);
+			const area = { x, y, w: right - x, h: bottom - y };
+			const planes = captionPlanes(area, g.getImageData(x, y, area.w, area.h).data, colorSpace);
+			if (planes.stays.every((stay) => stay === 255)) throw undrawn();
+			last = { of, planes };
+			return planes;
+		};
+		const overCanvas = (sample: VideoSample, text: string): VideoSample => {
 			const w = sample.displayWidth;
 			const h = sample.displayHeight;
-			if (!canvas || canvas.width !== w || canvas.height !== h) canvas = createCanvas(w, h);
-			const g = ctx2d(canvas);
+			const g = canvasFor(w, h);
 			sample.draw(g, 0, 0, w, h);
 			const plain = checked ? null : g.getImageData(0, 0, w, h).data;
 			const area = drawCaption(g, text, w, h, style, font);
@@ -81,13 +102,17 @@ export const run: RunFn = async (files, params, ctx) => {
 					return out;
 				};
 				// Never hand back a video that looks done but has no subtitles in it.
-				if (same(box(plain), box(pixels.data))) {
-					throw new ToolError('This browser couldn’t draw the subtitles onto the video, so nothing was burned in.', 'Try a recent Chrome, Edge or Safari.');
-				}
+				if (same(box(plain), box(pixels.data))) throw undrawn();
 				checked = true;
 			}
-			burned++;
 			return new M.VideoSample(pixels.data, { format: 'RGBA', codedWidth: w, codedHeight: h, timestamp: sample.timestamp, duration: sample.duration });
+		};
+		const process = async (sample: VideoSample): Promise<VideoSample> => {
+			const text = cueAt(cues, sample.timestamp);
+			// Frames without a caption go through untouched.
+			if (!text) return sample;
+			burned++;
+			return (hasPlanes(sample) && (await withCaption(M, sample, planesOf(sample, text)))) || overCanvas(sample, text);
 		};
 		const out = await transcode(v, { container, video: { process, forceTranscode: true } }, ctx);
 		if (!burned) throw new ToolError(
