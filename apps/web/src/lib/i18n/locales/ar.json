@@ -5162,8 +5162,6 @@
 	"Loading fonts…": "تحميل الخطوط…",
 	"Loading local type…": "جارٍ تحميل الخط المحلي…",
 	"Loading noise removal": "تحميل إزالة الضوضاء",
-	"Loading speech model ({done}%)": "جاري تحميل نموذج الكلام ({done}%)",
-	"Loading speech model ({progress}%)": "جاري تحميل نموذج الكلام ({progress}%)",
 	"Loading the handwriting styles…": "جارٍ تحميل أنماط خط اليد…",
 	"Loading the voice model…": "تحميل نموذج الصوت…",
 	"Loading tools…": "جارٍ تحميل الأدوات…",

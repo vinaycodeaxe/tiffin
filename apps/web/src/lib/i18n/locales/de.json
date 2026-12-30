@@ -5162,8 +5162,6 @@
 	"Loading fonts…": "Schriftarten werden geladen…",
 	"Loading local type…": "Lokale Schrift wird geladen…",
 	"Loading noise removal": "Geräuschentfernung wird geladen",
-	"Loading speech model ({done}%)": "Sprachmodell laden ({done}%)",
-	"Loading speech model ({progress}%)": "Sprachmodell laden ({progress}%)",
 	"Loading the handwriting styles…": "Handschriften werden geladen…",
 	"Loading the voice model…": "Das Sprachmodell laden…",
 	"Loading tools…": "Werkzeuge werden geladen…",

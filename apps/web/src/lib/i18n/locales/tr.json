@@ -5162,8 +5162,6 @@
 	"Loading fonts…": "Yazı tipleri yükleniyor…",
 	"Loading local type…": "Yerel yazı tipi yükleniyor…",
 	"Loading noise removal": "Gürültü giderme yükleniyor",
-	"Loading speech model ({done}%)": "Konuşma modeli yükleniyor ({done}%)",
-	"Loading speech model ({progress}%)": "Konuşma modeli yükleniyor ({progress}%)",
 	"Loading the handwriting styles…": "El yazısı stilleri yükleniyor…",
 	"Loading the voice model…": "Ses modeli yükleniyor…",
 	"Loading tools…": "Araçlar yükleniyor…",

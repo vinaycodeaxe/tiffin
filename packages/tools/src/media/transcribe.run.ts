@@ -55,7 +55,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		const { checkNewVideo } = await import('../lib/media');
 		await checkNewVideo(f, ctx);
 	}
-	ctx.log('Decoding audio on this device…');
+	ctx.progress(0, 'Decoding audio on this device…');
 	const audio = await decodeAudio(f);
 	const minutes = audio.length / SAMPLE_RATE / 60;
 	ctx.log(phrase('{minutes} min of audio', { minutes: minutes.toFixed(1) }));
@@ -67,8 +67,17 @@ export const run: RunFn = async (files, params, ctx) => {
 	try {
 		const result = await new Promise<{ text: string; chunks: { timestamp: [number, number | null]; text: string }[] }>((resolve, reject) => {
 			worker.onmessage = (e) => {
-				const m = e.data as { type: string; fraction?: number; message?: UiMessage; text?: string; chunks?: never[] };
-				if (m.type === 'progress') ctx.progress(m.fraction ?? 0, m.message);
+				const m = e.data as {
+					type: string;
+					fraction?: number;
+					message?: UiMessage;
+					stage?: 'prepare';
+					lines?: { at: number; text: string }[];
+					text?: string;
+					chunks?: never[];
+				};
+				if (m.type === 'progress') ctx.progress(m.fraction ?? 0, m.message, m.stage);
+				else if (m.type === 'words') ctx.show?.({ kind: 'words', lines: m.lines ?? [] });
 				else if (m.type === 'done') resolve({ text: m.text ?? '', chunks: m.chunks ?? [] });
 				else if (m.type === 'error') reject(new ToolError('Transcription failed.', m.message));
 			};

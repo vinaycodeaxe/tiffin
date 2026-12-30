@@ -44,19 +44,25 @@ export async function downloadAll(
 	until?: AbortSignal
 ): Promise<void> {
 	if (files.length === 1) return download(files[0]!, until);
-	const [{ registry }, { executor }] = await Promise.all([
-		catalogue(),
-		import('#lib/engine/executor.js')
-	]);
-	until?.throwIfAborted();
-	const [zip] = await executor.run(
-		registry.require('archive.zip'),
-		// Plain copies: Svelte state proxies can't be structured-cloned into the worker.
-		files.map((f) => ({ name: f.name, type: f.type, blob: f.blob })),
-		{ name, level: 'auto' },
-		{ signal: until ?? new AbortController().signal, onProgress: () => {}, onLog: () => {} }
-	);
-	if (zip) download(zip, until);
+	// The page can let go of them before the ZIP is there.
+	const letGo = holdFiles(files);
+	try {
+		const [{ registry }, { executor }] = await Promise.all([
+			catalogue(),
+			import('#lib/engine/executor.js')
+		]);
+		until?.throwIfAborted();
+		const [zip] = await executor.run(
+			registry.require('archive.zip'),
+			// Plain copies: Svelte state proxies can't be structured-cloned into the worker.
+			files.map((f) => ({ name: f.name, type: f.type, blob: f.blob })),
+			{ name, level: 'auto' },
+			{ signal: until ?? new AbortController().signal, onProgress: () => {}, onLog: () => {} }
+		);
+		if (zip) download(zip, until);
+	} finally {
+		letGo();
+	}
 }
 
 export function canShare(files: TFile[]): boolean {
@@ -114,12 +120,18 @@ export async function saveToFolder(files: TFile[]): Promise<void> {
 		return;
 	}
 	let bytes = 0;
-	for (const f of files) {
-		const handle = await dir.getFileHandle(f.name.replace(/[\\/:*?"<>|]/g, '_'), { create: true });
-		const w = await handle.createWritable();
-		await w.write(f.blob);
-		await w.close();
-		bytes += f.blob.size;
+	const letGo = holdFiles(files);
+	try {
+		for (const f of files) {
+			const name = f.name.replace(/[\\/:*?"<>|]/g, '_');
+			const handle = await dir.getFileHandle(name, { create: true });
+			const w = await handle.createWritable();
+			await w.write(f.blob);
+			await w.close();
+			bytes += f.blob.size;
+		}
+	} finally {
+		letGo();
 	}
 	toasts.show({
 		kind: 'success',

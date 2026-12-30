@@ -5162,8 +5162,6 @@
 	"Loading fonts…": "正在装入字体…",
 	"Loading local type…": "正在加载本地字体…",
 	"Loading noise removal": "正在加载噪声去除功能",
-	"Loading speech model ({done}%)": "正在装入语音模型 ({done}%)",
-	"Loading speech model ({progress}%)": "正在装入语音模型 ({progress}%)",
 	"Loading the handwriting styles…": "正在加载手写风格…",
 	"Loading the voice model…": "正在装入语音模型…",
 	"Loading tools…": "正在加载工具…",

@@ -64,9 +64,10 @@ export async function scriptTools(page: Page) {
 		);
 	}
 
-	/** Lets the job with this number say something. */
-	const say = (job: number, reply: Reply) =>
-		page.evaluate(
+	/** Lets the job with this number say something, once it has begun. */
+	async function say(job: number, reply: Reply) {
+		await jobs(job + 1);
+		await page.evaluate(
 			({ job, reply }) => {
 				const send = (data: object) => window.jobs[job]!.reply(data);
 				if (reply.type === 'words') {
@@ -92,6 +93,7 @@ export async function scriptTools(page: Page) {
 			},
 			{ job, reply }
 		);
+	}
 
 	const pass = (seconds: number) => page.clock.runFor(seconds * 1000);
 

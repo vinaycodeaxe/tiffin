@@ -5162,8 +5162,6 @@
 	"Loading fonts…": "Đang tải phông chữ…",
 	"Loading local type…": "Đang tải phông chữ cục bộ…",
 	"Loading noise removal": "Đang tải bộ khử nhiễu",
-	"Loading speech model ({done}%)": "Đang nạp mô hình giọng nói ({done}%)",
-	"Loading speech model ({progress}%)": "Đang nạp mô hình giọng nói ({progress}%)",
 	"Loading the handwriting styles…": "Đang tải kiểu chữ viết tay…",
 	"Loading the voice model…": "Đang nạp mô hình giọng nói…",
 	"Loading tools…": "Đang tải các công cụ…",

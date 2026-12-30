@@ -5162,8 +5162,6 @@
 	"Loading fonts…": "Cargando fuentes…",
 	"Loading local type…": "Cargando la fuente local…",
 	"Loading noise removal": "Cargando la eliminación de ruido",
-	"Loading speech model ({done}%)": "Cargando el modelo de voz ({done}%)",
-	"Loading speech model ({progress}%)": "Cargando el modelo de voz ({progress}%)",
 	"Loading the handwriting styles…": "Cargando los estilos de letra…",
 	"Loading the voice model…": "Cargando el modelo de voz…",
 	"Loading tools…": "Cargando herramientas…",

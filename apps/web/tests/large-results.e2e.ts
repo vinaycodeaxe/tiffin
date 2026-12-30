@@ -13,6 +13,9 @@ test.use({
 	serviceWorkers: 'block'
 });
 
+// WebKit's own phone-style video controls can't load their icons in Playwright's build and log it.
+test.beforeEach(({ guard }) => guard.allow(/Button failed to load, iconName = [\w-]+-placard/));
+
 const clip = media('clip.mp4');
 
 async function shrink(page: Page, gigabytes: number, inWorkers = '') {

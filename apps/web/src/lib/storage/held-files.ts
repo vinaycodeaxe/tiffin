@@ -22,7 +22,8 @@ export function holdSteps() {
 	return {
 		step(used: TFile[], made: TFile[]) {
 			const before = used.map(({ blob }) => held.get(blob));
-			for (const file of made) held.set(file.blob, holdFiles([file]));
+			// Only these: as keys, all the others would stay in memory until the run is over.
+			for (const file of made) if (file.blob.stored) held.set(file.blob, holdFiles([file]));
 			for (const release of before) release?.();
 		},
 		end() {

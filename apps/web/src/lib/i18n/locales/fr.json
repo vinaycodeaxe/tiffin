@@ -5162,8 +5162,6 @@
 	"Loading fonts…": "Chargement des polices…",
 	"Loading local type…": "Chargement des polices locales…",
 	"Loading noise removal": "Chargement de la suppression du bruit",
-	"Loading speech model ({done}%)": "Chargement du modèle de parole ({done}%)",
-	"Loading speech model ({progress}%)": "Chargement du modèle de parole ({progress}%)",
 	"Loading the handwriting styles…": "Chargement des styles d’écriture…",
 	"Loading the voice model…": "Chargement du modèle vocal…",
 	"Loading tools…": "Chargement des outils…",

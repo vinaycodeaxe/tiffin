@@ -270,26 +270,44 @@ test.describe('image tools', () => {
 });
 
 test.describe('media tools', () => {
-	test('transcribe speech on the device (Whisper)', async ({ page, browserName }) => {
+	test('transcribe speech on the device (Whisper), and show how far it is', async ({
+		page,
+		browserName
+	}) => {
 		test.skip(browserName !== 'chromium', 'AI models are exercised once, in Chromium');
 		test.setTimeout(240_000);
+		/** Everything the card says meanwhile. */
+		await page.addInitScript(() => {
+			const said: string[] = [];
+			Object.assign(window, { said });
+			new MutationObserver(() => {
+				const card = document.querySelector<HTMLElement>('[aria-label="Work in progress"]');
+				if (card) said.push(card.innerText.replaceAll('\n', ' '));
+			}).observe(document, { childList: true, characterData: true, subtree: true });
+		});
 		await page.goto('tools/transcribe-audio-video');
-		// "Hello world. This is a test.", spoken by Kokoro (tests/assets/hello-world.wav, 16 kHz).
+		// "Hello world. This is a test.", spoken by Kokoro (tests/assets/hello-world.wav, 16 kHz), again and again:
+		// Whisper hears 30 seconds at a time, so these 35 take two windows.
+		const hello = readFileSync(new URL('./assets/hello-world.wav', import.meta.url));
+		const speech = Buffer.concat([hello, ...Array.from({ length: 12 }, () => hello.subarray(44))]);
+		speech.writeUInt32LE(speech.length - 8, 4);
+		speech.writeUInt32LE(speech.length - 44, 40);
 		await page
 			.locator('input[type=file]')
 			.first()
-			.setInputFiles([
-				{
-					name: 'hello.wav',
-					mimeType: 'audio/wav',
-					buffer: readFileSync(new URL('./assets/hello-world.wav', import.meta.url))
-				}
-			]);
+			.setInputFiles([{ name: 'hello.wav', mimeType: 'audio/wav', buffer: speech }]);
 		await page.getByRole('radio', { name: 'Text (.txt)' }).click();
 		await page.getByRole('button', { name: 'Transcribe audio & video', exact: true }).click();
 		await expect(page.getByRole('region', { name: 'Results' })).toContainText(
 			/hello,? world[.,]? this is a test/i,
 			{ timeout: 200_000 }
 		);
+		const said = await page.evaluate(() => (window as unknown as { said: string[] }).said);
+		const all = said.join('\n');
+		expect(all).toMatch(/Speech recognition model · only this once.* \d+ of 45 MB/);
+		expect(all).toMatch(/Listening….* 0:00 of 0:35/);
+		expect(all).toMatch(/50%.* 0:25 of 0:35.* 0:\d\d hello,? world/i);
+		// With one jump to go by, nobody can tell how long it still takes.
+		expect(all).not.toMatch(/ left/);
 	});
 });

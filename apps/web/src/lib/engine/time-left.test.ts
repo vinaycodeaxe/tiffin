@@ -7,12 +7,12 @@ const MINUTE = 60_000;
 function play(done: (ms: number) => number, until: number, every = 100) {
 	let samples: Sample[] = [{ at: 0, share: 0 }];
 	let shown: Shown | null = null;
-	const said: { at: number; minutes: number; left: number }[] = [];
+	const said: { at: number; minutes: number | null; left: number | null }[] = [];
 	for (let at = 0; at <= until; at += 100) {
 		if (at % every === 0) samples = sampled(samples, at, done(at));
-		const left = timeLeft(samples, at);
+		const left = timeLeft(samples, at, shown !== null);
 		const next = steady(shown, left, at);
-		if (next !== shown) said.push({ at, minutes: next!.minutes, left: left! });
+		if (next !== shown) said.push({ at, minutes: next?.minutes ?? null, left });
 		shown = next;
 	}
 	return { samples, said, left: timeLeft(samples, until) };
@@ -20,14 +20,34 @@ function play(done: (ms: number) => number, until: number, every = 100) {
 
 describe('timeLeft', () => {
 	it('says nothing before it is worth something', () => {
-		expect(play((ms) => ms / 100_000, 7900).left).toBeNull();
-		expect(play((ms) => ms / 100_000, 8000).left).toBeCloseTo(92_000, -3);
+		expect(play((ms) => ms / 60_000, 7900).left).toBeNull();
+		expect(play((ms) => ms / 60_000, 8000).left).toBeCloseTo(52_000, -3);
 		// Eight seconds in, but hardly begun.
 		expect(play((ms) => ms / 1_000_000, 25_000).left).toBeNull();
 		// Three percent of two hours would take minutes.
-		expect(play((ms) => ms / 7_200_000, 35_000).left).toBeNull();
-		expect(play((ms) => ms / 7_200_000, 37_000).left).toBeCloseTo(7_163_000, -5);
+		expect(play((ms) => ms / 7_200_000, 44_900).left).toBeNull();
+		expect(play((ms) => ms / 7_200_000, 45_000).left).toBeCloseTo(7_155_000, -5);
 		expect(play(() => 0, 60_000).left).toBeNull();
+	});
+
+	it('waits with the first number when it takes long, as the beginning can mislead', () => {
+		const first = (total: number) => play((ms) => ms / total, total).said[0]!.at;
+		expect([60_000, 200_000, 400_000, 3_600_000].map(first)).toEqual([
+			8000, 20_000, 40_000, 45_000
+		]);
+		// As measured with a video of two hours: quick at first, then slow, and steady from half a minute on.
+		const video = (ms: number) =>
+			ms < 9000
+				? ms / 200_000
+				: ms < 30_000
+					? 0.045 + (ms - 9000) / 1_500_000
+					: 0.059 + (0.941 * (ms - 30_000)) / 543_000;
+		const { said } = play(video, 573_000);
+		expect(said[0]!.at).toBeGreaterThanOrEqual(45_000);
+		const numbers = said.map(({ minutes }) => minutes!);
+		expect(numbers[0]).toBeGreaterThanOrEqual(9);
+		expect(numbers[0]).toBeLessThanOrEqual(12);
+		expect(numbers).toEqual(numbers.toSorted((a, b) => b - a));
 	});
 
 	it('follows when the work gets slower or faster', () => {
@@ -46,12 +66,46 @@ describe('timeLeft', () => {
 		}
 	});
 
-	it('takes longer the longer nothing happens', () => {
-		const stuck = (ms: number) => Math.min(ms, 60_000) / 120_000;
-		const left = [61_000, 120_000, 300_000].map((at) => play(stuck, at).left!);
-		expect(left[0]).toBeCloseTo(59_000, -3);
-		expect(left[1]).toBeGreaterThan(100_000);
-		expect(left[2]).toBeGreaterThan(left[1]! * 2);
+	it('promises nothing any more after a silence much longer than usual', () => {
+		// A model loads in ten seconds, and then nothing comes for five minutes.
+		const stuck = (ms: number) => 0.35 * Math.min(1, ms / 10_000);
+		expect(play(stuck, 310_000).said).toEqual([
+			{ at: 8000, minutes: 0, left: expect.closeTo(20_600, -3) as number },
+			{ at: 25_100, minutes: null, left: null }
+		]);
+		// Up to then, the number neither rises nor runs out.
+		const held = [11_500, 18_000, 25_000].map((at) => play(stuck, at).left!);
+		expect(Math.max(...held) - Math.min(...held)).toBeLessThan(10);
+	});
+
+	it('promises nothing after a few jumps', () => {
+		const three = (ms: number) => (ms < 5000 ? 0 : ms < 12_000 ? 0.2 : ms < 20_000 ? 0.5 : 0.8);
+		expect(play(three, 300_000).said).toEqual([]);
+		const four = (ms: number) => [0, 0.1, 0.2, 0.3, 0.35][Math.min(4, Math.floor(ms / 2500))]!;
+		expect(play(four, 310_000).said).toEqual([]);
+	});
+
+	it('measures anew after a pause, which says nothing about the rest', () => {
+		const work = (ms: number) => Math.min(ms, Math.max(30_000, ms - 40_000)) / 100_000;
+		const { said } = play(work, 138_000);
+		expect(said.map(({ minutes }) => minutes)).toEqual([2, null, 2, 0]);
+		const [begun, silent, again] = said;
+		expect(begun!.at).toBe(10_000);
+		expect(silent!.at).toBeCloseTo(45_000, -3);
+		// The pause ends after 70 s, when the rest takes another 70.
+		expect(again!.at).toBeLessThan(80_000);
+		expect(again!.left).toBeCloseTo(140_000 - again!.at, -4);
+	});
+
+	it('takes pauses that come again and again as part of the work', () => {
+		// Ten seconds of work, then half a minute of nothing.
+		const work = (ms: number) =>
+			(Math.floor(ms / 40_000) + Math.min(1, (ms % 40_000) / 10_000)) / 20;
+		for (const at of [250_000, 265_000, 290_000, 330_000]) {
+			const { left } = play(work, at);
+			expect(left! / (800_000 - at), `at ${at}`).toBeGreaterThan(0.7);
+			expect(left! / (800_000 - at), `at ${at}`).toBeLessThan(1.5);
+		}
 	});
 
 	it('keeps one sample a second', () => {
@@ -78,7 +132,7 @@ describe('steady', () => {
 		expect(next(at(6), 7.3)).toBe(8);
 		expect(next(at(0), 1.4)).toBe(0);
 		expect(next(at(0), 1.6)).toBe(2);
-		expect(steady(at(6), null, 10_000)).toEqual(at(6));
+		expect(steady(at(6), null, 10_000)).toBeNull();
 		expect(steady(null, null, 10_000)).toBeNull();
 	});
 
@@ -87,11 +141,11 @@ describe('steady', () => {
 		// A quarter slower and faster in turns, every 40 s.
 		const wave = (ms: number) => ms + 1600 * (1 - Math.cos(ms / 6400));
 		const { said } = play((ms) => Math.min(1, wave(ms) / total), total);
-		expect(said[0]!.at).toBeLessThan(40_000);
+		expect(said[0]!.at).toBe(45_000);
 		expect(said.at(-1)!.minutes).toBe(0);
 		const numbers = said.map((s) => s.minutes);
-		expect(numbers).toEqual([...numbers].sort((a, b) => b - a));
+		expect(numbers).toEqual([...numbers].sort((a, b) => b! - a!));
 		for (const { at, minutes } of said.slice(3))
-			expect(Math.abs(minutes - (total - at) / MINUTE), `at ${at}`).toBeLessThan(2.5);
+			expect(Math.abs(minutes! - (total - at) / MINUTE), `at ${at}`).toBeLessThan(2.5);
 	});
 });

@@ -5162,8 +5162,6 @@
 	"Loading fonts…": "Загрузка шрифтов…",
 	"Loading local type…": "Загрузка локальных шрифтов…",
 	"Loading noise removal": "Загрузка шумоподавления",
-	"Loading speech model ({done}%)": "Загрузка модели речи ({done}%)",
-	"Loading speech model ({progress}%)": "Загрузка модели речи ({progress}%)",
 	"Loading the handwriting styles…": "Загрузка рукописных стилей…",
 	"Loading the voice model…": "Загрузка голосовой модели…",
 	"Loading tools…": "Загрузка инструментов…",

@@ -5162,8 +5162,6 @@
 	"Loading fonts…": "フォントをロードする…",
 	"Loading local type…": "フォントを読み込み中…",
 	"Loading noise removal": "ノイズ除去を読み込み中",
-	"Loading speech model ({done}%)": "音声モデルの読み込み ({done}%)",
-	"Loading speech model ({progress}%)": "音声モデルの読み込み ({progress}%)",
 	"Loading the handwriting styles…": "手書き書体を読み込み中…",
 	"Loading the voice model…": "音声モデルをロードする…",
 	"Loading tools…": "ツールを読み込み中…",

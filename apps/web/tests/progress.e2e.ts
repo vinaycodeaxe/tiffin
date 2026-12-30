@@ -120,6 +120,8 @@ test('shows only in the button when it takes less than a moment', async ({ page 
 			if (document.querySelector('.work, .run .now')) document.documentElement.dataset.flashed = '';
 		}).observe(document.body, { childList: true, subtree: true });
 	});
+	// Only as fast as the test says, however busy the machine is.
+	await page.clock.pauseAt(Date.now() + 60_000);
 	const button = page.getByRole('button', { name: 'Remove background noise', exact: true });
 	await button.click();
 	await expect(button).toHaveAttribute('aria-busy', 'true');
@@ -538,16 +540,16 @@ test('tells somebody in another tab when it is done, if they asked for that', as
 test('reads out the start, each step, every quarter and the end, and nothing else', async ({
 	page
 }) => {
-	const { jobs, say, pass, work } = await start(page);
-	const region = page.locator('p[aria-live]');
-	await region.evaluate((el) => {
+	// From the beginning, as the first announcement can come while the test is still on its way here.
+	await page.addInitScript(() => {
 		const heard: string[] = [];
 		Object.assign(window, { heard });
 		new MutationObserver(() => {
-			const text = el.textContent.trim();
+			const text = document.querySelector('p[aria-live]')?.textContent.trim();
 			if (text && text !== heard.at(-1)) heard.push(text);
-		}).observe(el, { childList: true, characterData: true, subtree: true });
+		}).observe(document, { childList: true, characterData: true, subtree: true });
 	});
+	const { jobs, say, pass, work } = await start(page);
 	await pass(1);
 	await work(0, 0, 0.99, 400, 'Cleaning');
 	await say(0, quiet);

@@ -17,7 +17,7 @@ import {
 } from '@tiffin/core';
 
 import { meetsSizeTarget } from '@tiffin/tools/lib/byte-limits';
-import { sampled, steady, timeLeft, type Sample, type Shown } from './time-left';
+import type { Sample, Shown } from './time-left';
 import { catalogue } from '#lib/catalogue.js';
 import { timeLeftText } from '#lib/run/texts.js';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
@@ -58,14 +58,9 @@ export interface RunOptions {
 	executor?: Executor;
 }
 
+let engine: typeof import('./engine.js') | undefined;
 /** What runs tools. Ask for it as soon as there are files, so that nobody waits for it. */
-export async function loadEngine() {
-	const [{ runPipeline }, { executor }] = await Promise.all([
-		import('@tiffin/core/pipeline'),
-		import('./executor.js')
-	]);
-	return { runPipeline, executor };
-}
+export const loadEngine = async () => (engine ??= await import('./engine.js'));
 
 const COMPRESSORS = new Set(['pdf.compress', 'image.compress', 'image.resize', 'archive.zip']);
 const SENSITIVE = new Set([
@@ -417,7 +412,7 @@ export class RunState {
 		this.message = message ?? (other ? undefined : this.message);
 		this.preparing = prepare ?? null;
 		if (prepare !== undefined) return this.restart(share);
-		this.samples = sampled(this.samples, this.elapsed, share);
+		this.samples = engine!.sampled(this.samples, this.elapsed, share);
 		this.percent = Math.max(this.percent, Math.min(99, Math.floor(share * 100)));
 		this.reckon();
 		const quarter = Math.floor(this.percent / 25);
@@ -428,9 +423,10 @@ export class RunState {
 	}
 
 	private reckon() {
-		if (this.preparing !== null || this.waiting) return;
+		if (!engine || this.preparing !== null || this.waiting) return;
 		const now = this.elapsed;
-		this.estimate = steady(this.estimate, timeLeft(this.samples, now), now);
+		const left = engine.timeLeft(this.samples, now, this.estimate !== null);
+		this.estimate = engine.steady(this.estimate, left, now);
 		this.minutes = this.estimate?.minutes ?? null;
 	}
 
