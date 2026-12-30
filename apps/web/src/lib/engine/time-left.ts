@@ -32,21 +32,23 @@ export function sampled(samples: Sample[], at: number, share: number): Sample[] 
 /** How many milliseconds a step still takes, going by its speed, or null while nobody can tell. `shown`: there is a number. */
 export function timeLeft(samples: readonly Sample[], now: number, shown = false): number | null {
 	// Work that moves in jumps is silent between them. What has happened twice is usual.
-	let [longest, usual, begin] = [0, 0, 0];
+	let [longest, usual, begin, slower] = [0, 0, 0, 0];
 	for (let i = 1; i < samples.length; i++) {
 		const silence = samples[i]!.at - samples[i - 1]!.at;
+		if (!slower && silence > Math.max(PAUSE, 3 * usual)) slower = i - 1;
 		if (silence > longest) [longest, usual, begin] = [silence, longest, i];
 		else if (silence > usual) usual = silence;
 	}
 	const pause = Math.max(PAUSE, 3 * usual);
-	// What comes after the one pause can be other work, so the speed is measured from there.
-	if (longest <= pause) begin = 0;
+	// What comes after the one pause can be other work, so the speed is measured from there. If such pauses have come again,
+	// the work has got slower with the first of them.
+	if (longest <= pause) begin = slower;
 	const first = samples[begin];
 	const last = samples.at(-1);
 	if (!first || !last || samples.length - 1 - begin < FEW || now - last.at > pause) return null;
 	if (!LEAST.some(({ share, ms }) => last.share >= share && now - first.at >= ms)) return null;
 	const since = last.at - Math.max(LATEST.ms, LATEST.share * (last.at - first.at));
-	let index = samples.length - 1 - FEW;
+	let index = samples.length - FEW;
 	while (index > begin && samples[index]!.at > since) index--;
 	const from = samples[index]!;
 	const speed = (last.share - from.share) / (last.at - from.at);

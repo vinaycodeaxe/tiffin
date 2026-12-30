@@ -221,3 +221,31 @@ it('holds on to what there is to go on from, then to the results', async () => {
 	run.reset();
 	expect(held()).toEqual([]);
 });
+
+it('says how long a batch takes only once every step has been through a file', async () => {
+	const run = new RunState();
+	const steps = [{ tool: 'a.one' }, { tool: 'a.two' }];
+	const files = ['a', 'b', 'c', 'd'].map(file);
+	void run.start(steps, files, { registry, executor, sample: true });
+	const said: (number | null)[] = [];
+	/** Two files at a time: three seconds for the first step, five minutes for the second. */
+	for (const pair of [0, 4]) {
+		await pass(3);
+		jobs[pair]!.done();
+		jobs[pair + 1]!.done();
+		for (let i = 1; i <= 100; i++) {
+			await pass(3);
+			for (const { hooks } of jobs.slice(pair + 2, pair + 4)) hooks.onProgress(i / 100);
+			said.push(run.minutes);
+		}
+		jobs[pair + 2]!.done();
+		jobs[pair + 3]!.done();
+	}
+	await pass(1);
+	expect(run.status).toBe('done');
+	expect(new Set(said.slice(0, 100))).toEqual(new Set([null]));
+	// Then the rest takes five minutes more.
+	const [first] = said.slice(100).filter((minutes) => minutes !== null);
+	expect(first).toBeGreaterThanOrEqual(4);
+	expect(first).toBeLessThanOrEqual(6);
+});
