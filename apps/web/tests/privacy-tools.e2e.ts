@@ -612,7 +612,8 @@ test('every populated privacy studio fits 320 px and has no detectable accessibi
 	page
 }) => {
 	await page.setViewportSize({ width: 320, height: 760 });
-	await page.emulateMedia({ colorScheme: 'dark' });
+	// With reduced motion, a button that has just become usable has its own colours at once, not something in between.
+	await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
 	for (const path of pages) {
 		await exercise(page, path);
 		// Measure from the start of the studio, not halfway under the sticky navigation.

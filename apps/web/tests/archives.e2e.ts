@@ -24,6 +24,10 @@ async function runAndDownload(page: Page, button: string, all = false): Promise<
 }
 
 test.describe('password-protected ZIP', () => {
+	// Otherwise a phone's page glides to the field that is filled in. The button waits at the bottom edge until its own
+	// place comes, then moves with the page, and a press at that moment lands beside it.
+	test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }));
+
 	const notes = Buffer.from('Quarterly numbers — confidential\n'.repeat(40));
 	const photo = pixelPng(48, 48, (x) => [x * 5, 90, 160, 255]);
 	const inputs = [
