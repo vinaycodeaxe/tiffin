@@ -619,6 +619,14 @@ test('lets people choose first what a long run depends on, and a link and a copy
 	await expect(steps(page).nth(0).getByLabel('Language')).toHaveValue('auto');
 	await press(page, 'Copy recipe link');
 	expect(new URL((await copied())!).hash).toBe('');
+	// The other model says itself how large it is.
+	const note = page.getByRole('main').getByText(/The first run downloads 4\d\.\d MB once\./);
+	const model = (name: string) => steps(page).nth(0).getByText(name).click();
+	await expect(note.first()).toBeVisible();
+	await model('Accurate (');
+	await expect(note).toHaveCount(0);
+	await model('Fast (');
+	await expect(note.first()).toBeVisible();
 	await steps(page).nth(0).getByLabel('Language').selectOption('Hindi');
 	await steps(page).nth(1).getByText('Large', { exact: true }).click();
 	await steps(page).nth(1).getByText('Top', { exact: true }).click();
