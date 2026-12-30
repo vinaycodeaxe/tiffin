@@ -46,7 +46,7 @@ export async function receive(
 	} catch (error) {
 		throwIfAborted(signal);
 		// Not an AbortError: nobody has cancelled this.
-		throw hangs ? new Error('The connection hangs.') : error;
+		throw hangs ? new DOMException('hangs', 'TimeoutError') : error;
 	} finally {
 		clearTimeout(timer);
 		signal.removeEventListener('abort', cancel);
