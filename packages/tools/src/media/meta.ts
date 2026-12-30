@@ -18,7 +18,7 @@ export const transcribe = defineTool({
 	heavy: true,
 	packs: ['asr-tiny'],
 	memoryFactor: 6,
-	next: ['media.subtitle-editor'],
+	next: ['media.subtitle-editor', 'media.subtitles'],
 	params: [
 		{
 			id: 'model',

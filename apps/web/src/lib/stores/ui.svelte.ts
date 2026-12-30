@@ -25,7 +25,7 @@ class Ui {
 		this.temporary = transfer;
 		this.handoff = transfer
 			? []
-			: shelf.add(files, sender?.id ?? (from as string | undefined)).map((item) => item.id);
+			: shelf.entries(files, sender?.id ?? (from as string | undefined)).map((item) => item.id);
 		const release = holdFiles(files);
 		try {
 			await goto(href);

@@ -5,6 +5,7 @@ import { locales } from './i18n/languages';
 import {
 	dropChoices,
 	fileSuggestions,
+	handover,
 	recipeInfo,
 	registry,
 	resultSuggestions,
@@ -611,5 +612,82 @@ describe('file suggestions', () => {
 			for (const types of fits) expect(suggest(...types).tools, types.join()).toContain(id);
 			for (const types of misfits) expect(suggest(...types).tools, types.join()).not.toContain(id);
 		}
+	});
+
+	describe('after a run', () => {
+		const file = (type: string) => ({ type });
+		const [mp4, mp3, txt, srt, vtt] = [
+			'video/mp4',
+			'audio/mpeg',
+			'text/plain',
+			'application/x-subrip',
+			'text/vtt'
+		].map(file);
+		const speech = registry.require('media.transcribe');
+		const [editor, burn, zip] = ['media.subtitle-editor', 'media.subtitles', 'archive.zip'];
+		/** The first tools on offer, each with the files it gets. */
+		const next = (
+			results: { type: string }[],
+			original?: { type: string },
+			tool = speech
+		): [string, { type: string }[] | undefined][] =>
+			resultSuggestions(results, tool, original)
+				.slice(0, 3)
+				.map((t) => [t.id, handover(t, results, tool, original)]);
+
+		it('gives the subtitles of a video to the tools for them, together with the video', () => {
+			expect(next([txt!, srt!], mp4)).toEqual([
+				[editor, [mp4, srt]],
+				[burn, [mp4, srt]],
+				[zip, [txt, srt]]
+			]);
+			expect(next([vtt!], mp4).slice(0, 2)).toEqual([
+				[editor, [mp4, vtt]],
+				[burn, [mp4, vtt]]
+			]);
+			// With “Keep the original file too”, the video is among the results.
+			expect(next([mp4!, txt!, srt!], mp4).slice(0, 2)).toEqual([
+				[editor, [mp4, srt]],
+				[burn, [mp4, srt]]
+			]);
+			// A recording has no picture to burn them into, and plain text no times to edit.
+			expect(next([txt!, srt!], mp3).slice(0, 2)).toEqual([
+				[editor, [srt]],
+				[zip, [txt, srt]]
+			]);
+			expect(next([txt!], mp4).map(([id]) => id)).not.toEqual(
+				expect.arrayContaining([expect.stringMatching(/subtitle/)])
+			);
+		});
+
+		it('leaves out nothing from a batch or a private tool, and passes on no original of theirs', () => {
+			const all = [txt!, srt!];
+			for (const [tool, original] of [
+				[speech, undefined],
+				[{ ...speech, privateWorkspace: true as const }, mp4],
+				[{ ...speech, temporary: true as const }, mp4]
+			] as const) {
+				const offers = next(all, original, tool);
+				expect(offers[0]).toEqual([zip, all]);
+				for (const [, files] of offers) expect(files).toEqual(all);
+			}
+		});
+
+		it('passes on just the result of every tool that makes one thing', () => {
+			for (const tool of registry.all().filter((t) => t.next && t !== speech))
+				for (const type of tool.accepts.map((type) => type.replace('*', 'png')))
+					for (const result of tool.produces.map(file))
+						for (const t of resultSuggestions([result], tool, { type }))
+							expect(handover(t, [result], tool, { type }), `${tool.id} → ${t.id}`).toEqual([
+								result
+							]);
+			// Not another part of itself.
+			const parts = [file('video/mp4'), file('video/mp4')];
+			const split = registry.require('media.split');
+			expect(next(parts, mp4, split).slice(0, 2)).toEqual([
+				['media.compress', parts],
+				['media.merge', parts]
+			]);
+		});
 	});
 });

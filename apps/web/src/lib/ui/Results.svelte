@@ -81,6 +81,13 @@
 	let panel: HTMLElement;
 	/** What the run got. The list can change afterwards, while these results stay. */
 	const given = untrack(() => inputs.map((f) => f.type));
+	/** The one file that all of this was made from, for a next step that needs it too. */
+	const original = $derived.by((): TFile | undefined => {
+		if (given.length !== 1 || !inputs[0] || sample || example) return;
+		// A plain copy: it may go on to a worker, which can't take Svelte's proxies.
+		const { name, type, blob } = inputs[0];
+		return { name, type, blob };
+	});
 	const recipeSample = $derived(sample && !tool);
 	const lifetime = untrack(() =>
 		tool?.privateWorkspace || recipeSample ? new AbortController() : undefined
@@ -170,7 +177,7 @@
 	});
 
 	const suggested = $derived.by(() => {
-		const list = (cat?.resultSuggestions(results, tool) ?? []).filter(
+		const list = (cat?.resultSuggestions(results, tool, original) ?? []).filter(
 			// Other studios put what they make on the shelf.
 			(t) => !example || t.temporary || t.kind === 'transform'
 		);
@@ -192,7 +199,8 @@
 	function continueWith(next: ToolMeta) {
 		if (!cat) return;
 		const from = example ? 'sample' : tool;
-		void ui.openWithFiles(cat.toolHref(next, page.params.lang), results, next, from);
+		const files = cat.handover(next, results, tool, original) ?? results;
+		void ui.openWithFiles(cat.toolHref(next, page.params.lang), files, next, from);
 	}
 
 	async function copyText() {

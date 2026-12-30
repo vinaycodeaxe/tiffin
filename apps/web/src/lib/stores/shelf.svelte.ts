@@ -79,6 +79,17 @@ class Shelf {
 		return items;
 	}
 
+	/** The entries of these files. One that's here already isn't stored a second time: it can be a large video. */
+	entries(files: TFile[], from?: string): ShelfItem[] {
+		const entry = ({ blob, name }: TFile) =>
+			this.items.find((item) => item.blob === blob && item.name === name);
+		this.add(
+			files.filter((file) => !entry(file)),
+			from
+		);
+		return files.map((file) => entry(file)!);
+	}
+
 	remove(ids: string[]): void {
 		const drop = new Set(ids);
 		this.items = this.items.filter((i) => !drop.has(i.id));

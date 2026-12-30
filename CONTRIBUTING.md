@@ -100,7 +100,7 @@ Letters in Urdu hang into the next line. Where text can wrap, write a line heigh
 
 Don't repeat what is true of every tool. `PrivacyLine.svelte` says once per page that a tool runs on the device. Cards name only exceptions: a first download of 5 MB or more, worked out from `packs.json`, or a model that only Google Chrome has (`needs: ['chrome-ai']`).
 
-A tool's screen has one order: add a file, choose options, download. Next to Download, `Results.svelte` keeps three next steps and the optional tip. Everything else goes under **More**. `RunPanel.svelte` keeps the main button in view from the first file until the result is there, so give a screen only one.
+A tool's screen has one order: add a file, choose options, download. Next to Download, `Results.svelte` keeps three next steps and the optional tip. A tool's `next` names the ones that come first. They needn't take every result: `handover()` in `registry.ts` gives them what belongs together, such as a video and its subtitles. Everything else goes under **More**. `RunPanel.svelte` keeps the main button in view from the first file until the result is there, so give a screen only one.
 
 While a tool or a recipe works, everything else makes way for `lib/run/WorkCard.svelte`: how long it still takes, what it does and what comes next. A run that ends within a second shows only in its button. Nobody loses work by accident: `RunGuard.svelte` asks before they leave, Stop asks once there is work to lose, and `RunState` keeps the files of the last finished step, so that a failed one can be tried again. Screen readers hear only the start, each step, every quarter and the end. In browser tests, `scriptTools()` from `tests/scripted-tools.ts` stands in for the tools, so that an hour passes in a moment.
 

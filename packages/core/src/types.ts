@@ -170,7 +170,10 @@ export interface ToolMeta {
 	sample?: true | Params;
 	/** Offer a "Take a photo" button that opens this camera on phones. */
 	camera?: 'environment' | 'user';
-	/** Tools to suggest after a run besides those that accept the output (e.g. a studio). */
+	/**
+	 * Tools to suggest first after a run. They get the results they take, which needn't be all, and the original too if it's
+	 * something else: the subtitle editor gets the subtitles and their video, not the text beside them.
+	 */
 	next?: string[];
 	/**
 	 * A step that runs right after this one while the boolean param `when` is on, e.g. "Combine into one

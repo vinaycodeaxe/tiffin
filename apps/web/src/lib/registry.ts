@@ -1,6 +1,7 @@
 import {
 	accepts,
 	combines,
+	kindOf,
 	overlaps,
 	parameterLabels,
 	resolveParams,
@@ -268,26 +269,24 @@ export const homeRecipes = [...starterRecipes].sort(
 
 /** A handoff must use the entire selection, whether it's a single tool or a recipe's first step. */
 export function compatibleTools(files: Pick<TFile, 'type'>[]) {
-	const types = [...new Set(files.map((f) => f.type))];
-	return registry.all().filter((t) => {
-		if (files.length < (t.minFiles ?? 1) || files.length > (t.maxFiles ?? Infinity)) return false;
-		if (!types.every((type) => accepts(t.accepts, type))) return false;
-		if (t.id === 'utility.application') {
-			const pdfs = files.filter((file) => file.type === 'application/pdf').length;
-			return pdfs <= 1 && files.length - pdfs <= 2;
-		}
-		// A video and its captions, not two videos or two caption files.
-		if (t.id === 'media.subtitles')
-			return (
-				types.some((m) => m.startsWith('video/')) && types.some((m) => !m.startsWith('video/'))
-			);
-		const count = (kind: string) => files.filter((f) => f.type.startsWith(kind)).length;
-		// One thing to work on, plus at most one file to go with it.
-		if (t.id === 'media.add-music') return count('video/') === 1;
-		if (t.id === 'media.subtitle-editor') return count('video/') === files.length - 1;
-		if (t.id === 'media.slideshow') return count('image/') > 0 && count('audio/') <= 1;
-		return true;
-	});
+	return registry.all().filter((t) => takesAll(t, files));
+}
+
+function takesAll(t: ToolMeta, files: Pick<TFile, 'type'>[]): boolean {
+	if (files.length < (t.minFiles ?? 1) || files.length > (t.maxFiles ?? Infinity)) return false;
+	if (!files.every((f) => accepts(t.accepts, f.type))) return false;
+	if (t.id === 'utility.application') {
+		const pdfs = files.filter((file) => file.type === 'application/pdf').length;
+		return pdfs <= 1 && files.length - pdfs <= 2;
+	}
+	const count = (kind: string) => files.filter((f) => f.type.startsWith(kind)).length;
+	// A video and its captions, not two videos or two caption files.
+	if (t.id === 'media.subtitles') return count('video/') > 0 && count('video/') < files.length;
+	// One thing to work on, plus at most one file to go with it.
+	if (t.id === 'media.add-music') return count('video/') === 1;
+	if (t.id === 'media.subtitle-editor') return count('video/') === files.length - 1;
+	if (t.id === 'media.slideshow') return count('image/') > 0 && count('audio/') <= 1;
+	return true;
 }
 
 const filePriority = [
@@ -360,25 +359,51 @@ export function dropChoices(files: Pick<TFile, 'type'>[], flattenedFolder = fals
 	};
 }
 
-/** Executable handoffs, unlike related links, must use every selected output. */
-export function resultSuggestions(files: Pick<TFile, 'type'>[], tool?: ToolMeta): ToolMeta[] {
-	const compatible = fileSuggestions(files).tools.filter((t) => t.id !== tool?.id);
+/**
+ * The files that a next step gets, if it can use them: as a rule, every result. A run on one file (`original`) can make
+ * different things of it, and then the tools that `next` names get those they take: the subtitles, not the text beside
+ * them. The original goes along if it's something else, like the video that the subtitles belong to.
+ */
+export function handover<F extends Pick<TFile, 'type'>>(
+	next: ToolMeta,
+	results: F[],
+	tool?: ToolMeta,
+	original?: F
+): F[] | undefined {
+	// The signing studio can take one extracted PNG as ink, not a JPEG or a batch.
+	if (next.id === 'pdf.edit-sign' && tool?.id === 'image.signature')
+		return results.length === 1 && results[0]!.type === 'image/png' ? results : undefined;
+	const choices = [results];
+	if (original && tool?.next?.includes(next.id) && !tool.temporary && !tool.privateWorkspace) {
+		const taken = results.filter((f) => accepts(next.accepts, f.type));
+		choices.unshift(taken);
+		if (taken.length && !taken.some((f) => kindOf(f.type) === kindOf(original.type)))
+			choices.unshift([original, ...taken]);
+	}
+	return choices.find((files) => takesAll(next, files));
+}
+
+/** What to do next with the results of a run. The tool's own suggestions come first. */
+export function resultSuggestions(
+	results: Pick<TFile, 'type'>[],
+	tool?: ToolMeta,
+	original?: Pick<TFile, 'type'>
+): ToolMeta[] {
+	const own = (tool?.next ?? [])
+		.map((id) => registry.require(id))
+		.filter((t) => handover(t, results, tool, original));
+	const compatible = fileSuggestions(results).tools.filter((t) => t.id !== tool?.id);
 	const checks =
 		tool?.id === 'office.word-to-pdf' || tool?.id === 'pdf.ocr'
 			? ['pdf.resume', 'utility.application']
 			: ['utility.application', 'pdf.resume'];
-	const first = [...(tool?.next ?? []), ...checks].flatMap((id) => {
-		// The signing studio can take one extracted PNG as ink, not a JPEG or a batch.
-		if (
-			id === 'pdf.edit-sign' &&
-			tool?.id === 'image.signature' &&
-			files.length === 1 &&
-			files[0]?.type === 'image/png'
-		)
-			return [registry.require(id)];
-		return compatible.filter((t) => t.id === id);
-	});
-	return [...new Set([...first, ...compatible.filter((t) => t.kind === 'transform')])].slice(0, 6);
+	return [
+		...new Set([
+			...own,
+			...checks.flatMap((id) => compatible.filter((t) => t.id === id)),
+			...compatible.filter((t) => t.kind === 'transform')
+		])
+	].slice(0, 6);
 }
 
 /** Bytes a tool's first run downloads before it can start. 0 for tools without a model or engine pack. */

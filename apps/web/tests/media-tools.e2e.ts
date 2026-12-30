@@ -542,6 +542,51 @@ test('“Auto-caption a video” transcribes the speech and burns it in', async 
 	expect(p.duration).toBeCloseTo(talk.seconds, 0);
 });
 
+test('a transcript shows its words, and its subtitles go on with the video', async ({
+	page,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'AI models are exercised once, in Chromium');
+	test.setTimeout(240_000);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('tools/transcribe-audio-video');
+	const talk = await speakingVideo();
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	const results = page.getByRole('region', { name: 'Results' });
+	const words = results.getByRole('region', { name: 'talk.txt' });
+
+	await page
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles([{ name: 'talk.mkv', mimeType: 'video/x-matroska', buffer: talk.data }]);
+	await button('Transcribe audio & video').click();
+	await expect(words).toContainText(/hello,? world/i, { timeout: 200_000 });
+	await expect(words).toBeInViewport({ ratio: 1 });
+	await expect(results.locator('.next-chip')).toHaveText([
+		/^\s*Subtitle editor\s*$/,
+		/^\s*Burn subtitles into video\s*$/,
+		/^\s*Create ZIP\s*$/
+	]);
+	await results.getByRole('button', { name: 'Subtitle editor' }).click();
+	await expect(page.getByRole('listbox', { name: 'Subtitle lines' })).toContainText(
+		/hello,? world/i
+	);
+	await expect(page.getByText('talk.mkv', { exact: true })).toBeVisible();
+
+	await page.goBack();
+	await page.getByText('Use files from your shelf (1)').click();
+	await page.getByRole('button', { name: /talk\.mkv/ }).click();
+	await button('Transcribe audio & video').click();
+	await expect(words).toContainText(/hello,? world/i, { timeout: 200_000 });
+	await results.getByRole('button', { name: 'Burn subtitles into video' }).click();
+	const files = page.getByRole('list', { name: 'Selected files' }).getByRole('listitem');
+	await expect(files).toContainText(['talk.mkv', 'talk.srt']);
+	await expect(button('Burn subtitles into video')).toBeEnabled();
+	// The video is there once, next to the text and the subtitles of both times.
+	await page.getByRole('link', { name: /Open the Privacy center/ }).click();
+	await expect(page.getByRole('listitem').filter({ hasText: 'Shelf' })).toContainText('(5,');
+});
+
 test.describe("burning subtitles where text can't be drawn in the background", () => {
 	// Service workers would serve the worker scripts past the stubs.
 	test.use({ serviceWorkers: 'block' });
