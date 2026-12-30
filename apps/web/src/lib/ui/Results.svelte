@@ -6,6 +6,7 @@
 		extOf,
 		formatBytes,
 		formatDelta,
+		kindOf,
 		uiLabel,
 		type TFile,
 		type ToolMeta
@@ -28,6 +29,7 @@
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Button from './Button.svelte';
+	import { comparable } from './comparable.js';
 	import CompareSlider from './CompareSlider.svelte';
 	import FileThumb from './FileThumb.svelte';
 	import Icon from './Icon.svelte';
@@ -77,6 +79,8 @@
 	}: Props = $props();
 
 	let panel: HTMLElement;
+	/** What the run got. The list can change afterwards, while these results stay. */
+	const given = untrack(() => inputs.map((f) => f.type));
 	const recipeSample = $derived(sample && !tool);
 	const lifetime = untrack(() =>
 		tool?.privateWorkspace || recipeSample ? new AbortController() : undefined
@@ -99,7 +103,13 @@
 				? uiLabel('Review size manually')
 				: ''
 	);
-	const shrink = $derived(!warning && outputBytes < inputBytes && results.length > 0);
+	const sized = $derived(
+		comparable(
+			given,
+			results.map((f) => f.type)
+		)
+	);
+	const shrink = $derived(sized && !warning && outputBytes < inputBytes && results.length > 0);
 	const compare = $derived(
 		results.length === 1 &&
 			inputs.length === 1 &&
@@ -108,13 +118,13 @@
 			? { before: inputs[0]!, after: results[0]! }
 			: null
 	);
-	const textPreview = $derived(
-		results.length === 1 &&
-			/^(text\/|application\/(json|yaml|x-subrip))/.test(results[0]!.type) &&
-			results[0]!.blob.size < 400_000
-			? results[0]!
-			: null
-	);
+	const isText = (f: TFile) => /^(text\/|application\/(json|yaml|x-subrip))/.test(f.type);
+	/** What people came for can be the words themselves. A transcript comes with its subtitles in a second file. */
+	const textPreview = $derived.by(() => {
+		const [first] = results;
+		const few = results.length === 1 || (given.length === 1 && results.length <= 3);
+		return first && few && results.every(isText) && first.blob.size < 400_000 ? first : null;
+	});
 	const mediaPreview = $derived(
 		results.length === 1 && /^(video|audio)\//.test(results[0]!.type) ? results[0]! : null
 	);
@@ -142,6 +152,12 @@
 		if (!f) return;
 		void f.blob.text().then((t) => (text = t));
 	});
+	/** Its columns and brackets stay in place. Words run the way that their first letter does. */
+	const isData = $derived(!!textPreview && kindOf(textPreview.type) === 'data');
+	/** It's in letters that Geist Mono doesn't have, such as Urdu ones, and the system's typewriter ones are hard to read. */
+	const script = $derived(
+		!isData && /^\P{L}*[^\P{L}\p{sc=Latin}\p{sc=Greek}\p{sc=Cyrillic}]/u.test(text)
+	);
 
 	// Next-step suggestions need the whole catalogue: loaded once there are results, not with the page.
 	let cat = $state.raw<Catalogue | null>(null);
@@ -213,8 +229,10 @@
 				)}{/if}
 		</h2>
 		<p class="sizes">
-			<span>{formatBytes(inputBytes)}</span>
-			<Icon name="arrow-right" size={14} />
+			{#if sized}
+				<span>{formatBytes(inputBytes)}</span>
+				<Icon name="arrow-right" size={14} />
+			{/if}
 			<span class:good={shrink}>{formatBytes(outputBytes)}</span>
 			{#if shrink}<span class="delta" dir="ltr">{formatDelta(inputBytes, outputBytes)}</span>{/if}
 		</p>
@@ -274,8 +292,14 @@
 	{/if}
 
 	{#if textPreview}
-		<div class="text-preview">
-			<pre>{text}</pre>
+		<div class="text-preview" class:several={results.length > 1}>
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls) -->
+			<pre
+				class:script
+				role="region"
+				aria-label={textPreview.name}
+				dir={isData ? 'ltr' : 'auto'}
+				tabindex="0">{text}</pre>
 			<Button size="sm" icon="copy" onclick={copyText}>{tr('Copy text')}</Button>
 		</div>
 	{/if}
@@ -531,6 +555,13 @@
 		font-size: var(--fs-12);
 		white-space: pre-wrap;
 		word-break: break-word;
+	}
+	pre.script {
+		font-family: var(--font-ui);
+		font-size: var(--fs-14);
+	}
+	.several pre {
+		max-height: 240px;
 	}
 	.media-preview {
 		width: 100%;

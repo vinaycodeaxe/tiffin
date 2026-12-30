@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { packFileUrl } from '../../../packages/tools/src/lib/packs';
 import { packsUrl } from '../site.config.js';
-import { captureClipboard, expect, makePdf, pdfFile, test } from './fixtures';
+import { captureClipboard, expect, inReach, makePdf, pdfFile, test } from './fixtures';
 import { vendorFile } from './hosting';
 import { layout } from './layout';
 import { scriptTools, type Reply, type Text } from './scripted-tools';
@@ -163,6 +163,42 @@ test('shows one milestone, in the result from its first moment, and nothing over
 	await say(3, ready);
 	await expect(results(page)).toContainText('1 file ready');
 	await expect(line).toHaveCount(0);
+});
+
+test('shows a transcript itself, and doesn’t call it a smaller recording', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const { say, flow } = await start(page);
+	const words = Array.from({ length: 200 }, (_, i) => `آج ہم روٹی بنانا سیکھیں گے، حصہ ${i}۔`).join(
+		'\n'
+	);
+	await say(0, quiet);
+	await say(1, {
+		type: 'done',
+		files: [
+			{ name: 'talk.txt', type: 'text/plain', text: words },
+			{ name: 'talk.srt', type: 'application/x-subrip' }
+		]
+	});
+	await flow();
+	const box = results(page).getByRole('region', { name: 'talk.txt' });
+	await expect(box).toContainText('روٹی بنانا');
+	await inReach(box);
+	await expect(box).toHaveCSS('direction', 'rtl');
+	await expect(box).not.toHaveCSS('font-family', /mono/i);
+	await expect(results(page).locator('header')).toHaveText(
+		/^\s*2 files ready\s+\d+(\.\d+)? KB\s*$/
+	);
+
+	// It scrolls inside, with the keyboard too.
+	await box.focus();
+	await page.keyboard.press('End');
+	await expect
+		.poll(() => box.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+		.toBeLessThan(2);
+	const copied = await captureClipboard(page);
+	await results(page).getByRole('button', { name: 'Copy text' }).click();
+	expect(await copied()).toBe(words);
+	await layout(page);
 });
 
 test('shows the words it hears and the picture it makes', async ({ page }) => {
