@@ -40,6 +40,8 @@
 		inputs: TFile[];
 		inputBytes: number;
 		outputBytes: number;
+		/** What this was the first time for. */
+		milestone?: string;
 		publicPath?: PublicTaskPath;
 		sample?: boolean;
 		/** Made from a sample that stays off the shelf and out of the stats, so what comes of it does too. */
@@ -60,6 +62,7 @@
 		inputs,
 		inputBytes,
 		outputBytes,
+		milestone,
 		publicPath,
 		sample = false,
 		example = false,
@@ -322,6 +325,17 @@
 		{/each}
 	</ul>
 
+	<!-- In here from the start: this is the moment people have waited for, so nothing lies over it or moves it. -->
+	{#if milestone}
+		<div class="milestone after">
+			<Icon name="sparkles" size={18} />
+			<p>
+				{tr(milestone)}
+				<span>{tr('Counted only in this browser.')}</span>
+			</p>
+		</div>
+	{/if}
+
 	{#if replaceSample}<div class="after">{@render replaceSample()}</div>{/if}
 
 	{#if nextTools.length}
@@ -526,6 +540,25 @@
 	video.media-preview {
 		background: #000;
 	}
+	.milestone,
+	.milestone p {
+		display: flex;
+		column-gap: var(--s-2);
+		font-size: var(--fs-14);
+		line-height: var(--lines, 1.4);
+	}
+	.milestone p {
+		flex-wrap: wrap;
+	}
+	.milestone span {
+		color: var(--muted);
+	}
+	/* Beside the first line, however high that is. */
+	.milestone > :global(svg) {
+		flex: none;
+		margin-block-start: calc((var(--lines, 1.4) * var(--fs-14) - 18px) / 2);
+		color: var(--accent);
+	}
 	.next {
 		display: grid;
 		gap: var(--s-2);
@@ -617,12 +650,6 @@
 		.next-chip,
 		summary {
 			min-height: 44px;
-		}
-	}
-	/* Notifications come right below the header here (Toasts). They mustn't cover the size of the result. */
-	@media (width < 960px) {
-		.results {
-			scroll-margin-block-start: 76px;
 		}
 	}
 	/* The file's name needs the room more. The main button below says the word. */

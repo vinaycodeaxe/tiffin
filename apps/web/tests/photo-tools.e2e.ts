@@ -224,8 +224,7 @@ test.describe('compress image: a small limit', () => {
 	const start = (page: Page) => button(page).click();
 
 	test('makes a detailed photo smaller until it fits, uses the limit and says so', async ({
-		page,
-		isMobile
+		page
 	}) => {
 		await page.goto('tools/compress-image');
 		await files(page).setInputFiles(await photo(page, true));
@@ -244,11 +243,10 @@ test.describe('compress image: a small limit', () => {
 			);
 			expect(width / height).toBeCloseTo(4 / 3, 1);
 			expect(width).toBeLessThan(widest);
-			// The notice after the first file is beside the button for the next one, not over it.
-			if (widest === Infinity && !isMobile) {
-				const notice = (await page.getByText('First file done').boundingBox())!;
-				expect(notice.x + notice.width).toBeLessThan((await button(page).boundingBox())!.x);
-			}
+			// What it was the first time for is a part of the result. Nothing lies over that or the button for the next one.
+			const first = results(page).getByText('First file done — on your device');
+			await expect(first).toHaveCount(widest === Infinity ? 1 : 0);
+			await expect(page.locator('.toast')).toHaveCount(0);
 			widest = width;
 		}
 		await expect(results(page)).toContainText('-99%');

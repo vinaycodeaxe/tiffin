@@ -90,6 +90,9 @@ test.describe('PDF tools', () => {
 	});
 
 	test('fill a form field and keep it editable', async ({ page }) => {
+		await page.addInitScript(() => {
+			localStorage.setItem('tiffin:stats', JSON.stringify({ keptLocal: 100 * 2 ** 20 - 1 }));
+		});
 		await page.goto('tools/fill-sign-pdf');
 		await page
 			.locator('input[type=file]')
@@ -102,6 +105,8 @@ test.describe('PDF tools', () => {
 			page.waitForEvent('download'),
 			page.getByRole('button', { name: 'Save PDF' }).click()
 		]);
+		// Without a result card, a milestone is a message. This reaches two, and names the last.
+		await expect(page.locator('.toast')).toContainText(['100 MB kept off', 'Signed copy saved']);
 		const form = (await PDFDocument.load(await downloaded(download))).getForm();
 		expect(form.getTextField('full_name').getText()).toBe('Priya Kulkarni');
 		expect(form.getCheckBox('agree').isChecked()).toBe(true);

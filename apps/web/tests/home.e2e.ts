@@ -134,12 +134,20 @@ test.describe('results on a small phone', () => {
 		await page.getByRole('button', { name: 'Format JSON', exact: true }).tap();
 		const results = page.getByRole('region', { name: 'Results' });
 		const save = results.getByRole('button', { name: 'Download', exact: true });
-		await expect(page.getByText('First file done')).toBeVisible();
-		const notice = page.locator('.toast').filter({ hasText: 'First file done' });
+		await expect(results).toContainText('First file done');
+		await expect(page.locator('.toast')).toHaveCount(0);
+		await captureClipboard(page);
+		await results.getByRole('button', { name: 'Copy text' }).tap();
+		const notice = page.locator('.toast').filter({ hasText: 'Copied to clipboard' });
+		await expect(notice).toBeVisible();
 		const { top, bottom } = await page.evaluate(() => ({
 			top: document.querySelector('header.top')!.getBoundingClientRect().bottom,
 			bottom: document.querySelector('nav.tabbar')!.getBoundingClientRect().top
 		}));
+		// The notice covers neither the header's buttons nor the tabs.
+		const box = (await notice.boundingBox())!;
+		expect(box.y).toBeGreaterThanOrEqual(top);
+		expect(box.y + box.height).toBeLessThanOrEqual(bottom);
 		// From when there is room for the button under the result’s heading until that reaches the header.
 		for (let place = bottom - 120; place >= top; place -= 60) {
 			await results.evaluate(
@@ -156,10 +164,6 @@ test.describe('results on a small phone', () => {
 				return points.filter(([x, y]) => !button.contains(document.elementFromPoint(x, y)));
 			});
 			expect(covered, `result at ${place}px`).toEqual([]);
-			// The notice covers neither the header's buttons nor the tabs.
-			const box = (await notice.boundingBox())!;
-			expect(box.y).toBeGreaterThanOrEqual(top);
-			expect(box.y + box.height).toBeLessThanOrEqual(bottom);
 		}
 		// It is still the first control after the heading. Tab skips buttons in Safari's default settings.
 		if (browserName === 'chromium') {

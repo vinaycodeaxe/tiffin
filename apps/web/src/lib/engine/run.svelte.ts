@@ -23,7 +23,6 @@ import { timeLeftText } from '#lib/run/texts.js';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
 import { holdSteps } from '#lib/storage/held-files.js';
 import { stats } from '#lib/stores/stats.svelte.js';
-import { toasts } from '#lib/stores/toasts.svelte.js';
 import { prefs } from '#lib/stores/prefs.svelte.js';
 import { install } from '#lib/stores/install.svelte.js';
 
@@ -129,6 +128,8 @@ export class RunState {
 	seconds = $state(0);
 	/** A message when it's over (lib/run/bell.ts). */
 	bell = $state<'offered' | 'on' | 'blocked'>();
+	/** What it was the first time for (recordSuccess), for the result card. */
+	milestone = $state<string>();
 
 	private controller: AbortController | null = null;
 	private timer: ReturnType<typeof setInterval> | undefined;
@@ -507,7 +508,7 @@ export class RunState {
 	}
 
 	private celebrate(steps: PipelineStep[], files: number, opts: RunOptions) {
-		recordSuccess({
+		this.milestone = recordSuccess({
 			tools: steps.map((s) => s.tool),
 			files,
 			inputBytes: this.inputBytes,
@@ -541,7 +542,7 @@ export class RunState {
 		this.results = [];
 		this.errors = [];
 		this.began = [];
-		this.message = this.technical = this.kept = this.bell = undefined;
+		this.message = this.technical = this.kept = this.bell = this.milestone = undefined;
 		this.preparing = this.minutes = this.error = null;
 		this.files = 1;
 		this.percent = this.failed = this.seconds = 0;
@@ -549,7 +550,10 @@ export class RunState {
 	}
 }
 
-/** Record a finished job (local-only stats), offer install, and celebrate new milestones unless Calm mode is on. */
+/**
+ * Record a finished job (local-only stats) and offer install. Returns the milestone to show with the result: the last of
+ * those it has reached for the first time, or none in Calm mode.
+ */
 export function recordSuccess(o: {
 	tools: string[];
 	files: number;
@@ -557,10 +561,8 @@ export function recordSuccess(o: {
 	outputBytes: number;
 	compress?: boolean;
 	recipe?: boolean;
-}): void {
+}): string | undefined {
 	const fresh = stats.record({ ...o, compress: !!o.compress, recipe: !!o.recipe });
 	install.afterSuccess();
-	if (prefs.calm) return;
-	for (const m of fresh)
-		toasts.show({ kind: 'celebrate', title: m.label, body: 'Counted only in this browser.' });
+	return prefs.calm ? undefined : fresh.at(-1)?.label;
 }

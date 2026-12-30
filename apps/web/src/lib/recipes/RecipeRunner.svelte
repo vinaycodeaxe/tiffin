@@ -704,6 +704,7 @@
 					inputs={files}
 					inputBytes={run.inputBytes}
 					outputBytes={run.outputBytes}
+					milestone={run.milestone}
 					publicPath={run.canRecommend && !rejected.length && reviewOK ? starterPath : undefined}
 					zipName="{recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.zip"
 				/>

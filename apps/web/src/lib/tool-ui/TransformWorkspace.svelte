@@ -650,6 +650,7 @@
 						{inputs}
 						inputBytes={run.inputBytes}
 						outputBytes={run.outputBytes}
+						milestone={run.milestone}
 						publicPath={run.canRecommend && !rejected.length ? path : undefined}
 						{tool}
 						zipName={`${tool.id.split('.')[1]}-results.zip`}

@@ -6,6 +6,8 @@ import {
 	type ToolMeta
 } from '@tiffin/core';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { prefs } from '#lib/stores/prefs.svelte.js';
+import { stats } from '#lib/stores/stats.svelte.js';
 import { loadEngine, RunState } from './run.svelte.js';
 
 const tool = (id: string, batch: ToolMeta['batch'] = 'map') =>
@@ -248,4 +250,32 @@ it('says how long a batch takes only once every step has been through a file', a
 	const [first] = said.slice(100).filter((minutes) => minutes !== null);
 	expect(first).toBeGreaterThanOrEqual(4);
 	expect(first).toBeLessThanOrEqual(6);
+});
+
+it('names one milestone for a run that reaches several, and none of the others later', async () => {
+	const run = new RunState();
+	const recipe = async () => {
+		void run.start([{ tool: 'a.one' }], [file('a')], { registry, executor, recipe: true });
+		expect(run.milestone).toBeUndefined();
+		await pass(1);
+		jobs.at(-1)!.done();
+		await pass(1);
+		return run.milestone;
+	};
+	const almost = () => {
+		stats.reset();
+		stats.data = { ...stats.data, keptLocal: 2 ** 30 - 1 };
+	};
+	almost();
+	// The first run, the first recipe, 100 MB and 1 GB.
+	expect(await recipe()).toBe('1 GB kept off the cloud');
+	expect(stats.data.milestones).toHaveLength(4);
+	expect(await recipe()).toBeUndefined();
+
+	almost();
+	prefs.calm = true;
+	expect(await recipe()).toBeUndefined();
+	expect(stats.data.milestones).toHaveLength(4);
+	prefs.calm = false;
+	stats.reset();
 });

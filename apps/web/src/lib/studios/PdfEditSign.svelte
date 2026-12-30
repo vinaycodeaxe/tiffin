@@ -495,12 +495,18 @@
 			};
 			download(result);
 			shelf.add([result], 'pdf.edit-sign');
-			recordSuccess({
+			const milestone = recordSuccess({
 				tools: ['pdf.edit-sign'],
 				files: 1,
 				inputBytes: bytes.length,
 				outputBytes: out.length
 			});
+			if (milestone)
+				toasts.show({
+					kind: 'celebrate',
+					title: milestone,
+					body: 'Counted only in this browser.'
+				});
 			toasts.show({
 				kind: 'success',
 				title: 'Signed copy saved',

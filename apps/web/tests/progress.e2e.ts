@@ -132,6 +132,39 @@ test('shows only in the button when it takes less than a moment', async ({ page 
 	await expect(page.locator('html')).not.toHaveAttribute('data-flashed');
 });
 
+test('shows one milestone, in the result from its first moment, and nothing over it', async ({
+	page
+}) => {
+	// Four of them at once: the first run, the first recipe, 100 MB and 1 GB.
+	await page.addInitScript(() => {
+		localStorage.setItem('tiffin:stats', JSON.stringify({ keptLocal: 2 ** 30 - 1 }));
+	});
+	const { say, pass } = await start(page);
+	await page.evaluate(() => {
+		new MutationObserver((_, all) => {
+			const card = document.querySelector('.results');
+			if (!card) return;
+			document.documentElement.dataset.first = `${card.textContent.includes('1 GB kept off')}`;
+			all.disconnect();
+		}).observe(document.body, { childList: true, subtree: true });
+	});
+	await say(0, quiet);
+	await say(1, ready);
+	const line = results(page).getByText('kept off the cloud');
+	await expect(line).toHaveText(/^\s*1 GB kept off the cloud\s+Counted only in this browser\.\s*$/);
+	await expect(page.locator('html')).toHaveAttribute('data-first', 'true');
+	await expect(results(page)).not.toContainText(/First (file|recipe)|100 MB/);
+	await expect(page.locator('.toast')).toHaveCount(0);
+	await expect(page.locator('p[aria-live]')).not.toContainText('cloud');
+
+	await pass(1);
+	await press(page, 'Run again');
+	await say(2, quiet);
+	await say(3, ready);
+	await expect(results(page)).toContainText('1 file ready');
+	await expect(line).toHaveCount(0);
+});
+
 test('shows the words it hears and the picture it makes', async ({ page }) => {
 	const { say, pass } = await start(page);
 	await pass(1);
