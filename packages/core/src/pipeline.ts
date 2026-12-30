@@ -50,6 +50,8 @@ export interface StepProgress {
 	fraction: number;
 	/** The same for all steps of the group (PipelineEvents.onGroup). */
 	together: number;
+	/** `together` is no measure of time yet: some of the steps haven't been through a file, and can take much longer. */
+	rough?: boolean;
 	/** What is going on right now. Never worth keeping: what is comes through onLog. */
 	message?: UiMessage;
 	/** Something has to come first, such as a download, and this much of it is there. Not part of the step's progress. */
@@ -353,7 +355,8 @@ export async function runPipeline(
 			const known = track.every((t) => t.bytes || t.passed) && track.some((t) => t.ms);
 			const times = track.map((t) => (known ? t.ms / Math.max(1, t.bytes) : 1));
 			const together = sum(shares.map((share, i) => share * times[i]!)) / sum(times);
-			events.onProgress?.({ step: segSteps[k]!.index, fraction: shares[k]!, together, message, prepare });
+			const rough = track.length > 1 && !known;
+			events.onProgress?.({ step: segSteps[k]!.index, fraction: shares[k]!, together, rough, message, prepare });
 		};
 		/** A file is through with a step, or never gets there. */
 		const leave = (k: number, how?: 'skipped' | 'failed' | 'done') => {

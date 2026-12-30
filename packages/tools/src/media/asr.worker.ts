@@ -76,8 +76,10 @@ async function findMissing(rawBase: string, packs: string | undefined, model: st
 	const ctx = packContext(rawBase.replace(/\/+$/, ''), packs);
 	const wanted = [...packFilesIn(`/models/${model}/`), { path: ENGINE, bytes: ENGINE_BYTES }];
 	const cache = await globalThis.caches?.open(PACK_CACHE).catch(() => undefined);
-	for (const { path, bytes } of wanted)
-		if (!(await cache?.match(packFileUrl(ctx, path), { ignoreVary: true }))) missing.set(path, bytes);
+	for (const { path, bytes } of wanted) {
+		const here = await cache?.match(packFileUrl(ctx, path), { ignoreVary: true }).catch(() => undefined);
+		if (!here) missing.set(path, bytes);
+	}
 	if (missing.size) tellDownload();
 }
 

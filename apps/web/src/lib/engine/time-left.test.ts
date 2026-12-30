@@ -97,6 +97,22 @@ describe('timeLeft', () => {
 		expect(again!.left).toBeCloseTo(140_000 - again!.at, -4);
 	});
 
+	it('forgets the speed from before the work got slower', () => {
+		// Text recognition: pages that have text already take a third of a second each, scans take 20 s.
+		for (const quick of [30, 60]) {
+			const pages = quick + 30;
+			const turn = quick * 300;
+			const work = (ms: number) =>
+				(ms < turn ? Math.floor(ms / 300) : quick + Math.floor((ms - turn) / 20_000)) / pages;
+			const total = turn + 600_000;
+			for (const { at, left } of play(work, total - 60_000).said) {
+				if (left === null || at < turn + 15_000) continue;
+				expect(left / (total - at), `${quick} pages, at ${at}`).toBeGreaterThan(0.6);
+				expect(left / (total - at), `${quick} pages, at ${at}`).toBeLessThan(1.7);
+			}
+		}
+	});
+
 	it('takes pauses that come again and again as part of the work', () => {
 		// Ten seconds of work, then half a minute of nothing.
 		const work = (ms: number) =>

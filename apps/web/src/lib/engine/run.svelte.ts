@@ -369,7 +369,8 @@ export class RunState {
 			}),
 			onProgress: heard((progress) => {
 				this.steps[progress.step]!.share = progress.fraction;
-				this.move(overlap ? progress.together : progress.fraction, progress);
+				if (overlap) this.move(progress.together, progress);
+				else this.move(progress.fraction, { ...progress, rough: false });
 			}),
 			onLog: heard((message) => this.note(message, { finding: true })),
 			onWarning: heard((warning, message) => {
@@ -407,12 +408,12 @@ export class RunState {
 	}
 
 	/** How far the steps at work are, or what has to come before they go on. */
-	private move(share: number, { message, prepare }: StepProgress) {
+	private move(share: number, { message, prepare, rough }: StepProgress) {
 		const other = (prepare === undefined) !== (this.preparing === null);
 		this.message = message ?? (other ? undefined : this.message);
 		this.preparing = prepare ?? null;
 		if (prepare !== undefined) return this.restart(share);
-		this.samples = engine!.sampled(this.samples, this.elapsed, share);
+		this.samples = rough ? [] : engine!.sampled(this.samples, this.elapsed, share);
 		this.percent = Math.max(this.percent, Math.min(99, Math.floor(share * 100)));
 		this.reckon();
 		const quarter = Math.floor(this.percent / 25);
