@@ -6,7 +6,7 @@
 	import { link } from '#lib/paths.js';
 	import { pageTitle } from '#lib/site.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
-	import RecipeRunner from '#lib/recipes/RecipeRunner.svelte';
+	import RecipeTasks from '#lib/recipes/RecipeTasks.svelte';
 	import PublicHead from '#lib/ui/PublicHead.svelte';
 	import PublicLink from '#lib/ui/PublicLink.svelte';
 	import PrivacyLine from '#lib/ui/PrivacyLine.svelte';
@@ -74,10 +74,12 @@
 		</div>
 	</header>
 	{#key recipe.id}
-		<RecipeRunner
+		<RecipeTasks
 			bind:this={runner}
+			address={data.path}
 			starterPath={data.path}
 			sampleLogo={data.sampleLogo}
+			icon={data.icon}
 			{recipe}
 			info={data.info}
 		/>

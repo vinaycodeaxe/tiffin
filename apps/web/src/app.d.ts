@@ -32,7 +32,10 @@ declare global {
 				copy: Record<string, string>;
 			};
 		}
-		// interface PageState {}
+		interface PageState {
+			/** The task that this entry of the browser's history shows (lib/run/TaskPlace.svelte). */
+			task?: string;
+		}
 		// interface Platform {}
 	}
 }

@@ -20,6 +20,7 @@
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { holdFiles } from '#lib/storage/held-files.js';
+	import { tab } from '#lib/run/tab.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { SITE } from '#lib/site.js';
 	import TiffinMark from '#lib/ui/TiffinMark.svelte';
@@ -130,6 +131,8 @@
 		sw.addEventListener('controllerchange', () => {
 			// Reload only when the update the user was offered takes over.
 			if (reloading || !waiting || sw.controller !== waiting) return;
+			// Another tab has accepted it. Tasks here go on, and the offer comes back once they're over.
+			if (tab.tasks?.precious) return void (ui.updateReady = true);
 			reloading = true;
 			location.reload();
 		});
@@ -142,8 +145,9 @@
 	}
 
 	function applyUpdate() {
-		waiting?.postMessage({ type: 'skip-waiting' });
 		ui.updateReady = false;
+		if (waiting === navigator.serviceWorker.controller) location.reload();
+		else waiting?.postMessage({ type: 'skip-waiting' });
 	}
 
 	// The host dates version.json at release. Never assign a newer deployment's date to a cached tab.
@@ -223,6 +227,7 @@
 			<span class="ph">{tr('Search tools…')}</span>
 			{#if keys.combo('K')}<kbd class="mono">{keys.combo('K')}</kbd>{/if}
 		</button>
+		{#if tab.TaskCenter}<tab.TaskCenter />{/if}
 		<PrivacyMeter />
 		<LanguagePicker />
 		<!-- Phones follow the device; Settings has the choice. -->
@@ -250,7 +255,8 @@
 	</div>
 </header>
 
-{#if ui.updateReady}
+<!-- Not while a task is at work, or has made something that's only here. -->
+{#if ui.updateReady && !tab.tasks?.precious}
 	<div class="update" role="status">
 		<Icon name="sparkles" size={16} />
 		<span>{tr('A new version of Tiffin is ready.')}</span>

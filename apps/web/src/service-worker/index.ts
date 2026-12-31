@@ -296,15 +296,25 @@ self.addEventListener('message', (event) => {
 	else if (type === 'adopt') event.waitUntil(adopt());
 });
 
-// The message that a long run is over (lib/run/bell.ts). A click on it brings its page to the front.
+// The message that a task is over (lib/run/bell.ts). A click on it brings its tab to the front, which opens the task.
 self.addEventListener('notificationclick', (event) => {
 	event.notification.close();
-	event.waitUntil(bringBack(event.notification.data));
+	event.waitUntil(bringBack((event.notification.data as { task?: string } | null)?.task));
 });
 
-async function bringBack(url: unknown) {
+async function bringBack(task: string | undefined) {
 	const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-	await (pages.find((page) => page.url === url) ?? pages[0])?.focus();
+	const page = await new Promise<WindowClient | undefined>((found) => {
+		// The tab that has it answers (TaskCenter.svelte).
+		for (const page of pages) {
+			const { port1, port2 } = new MessageChannel();
+			port1.onmessage = () => found(page);
+			page.postMessage({ type: 'open-task', task }, [port2]);
+		}
+		// One that's asleep can't. The first is the one used last, and browsers allow this only right after the click.
+		setTimeout(() => found(pages[0]), 500);
+	});
+	await page?.focus();
 }
 
 /** How much of every tool is saved for offline use (Settings → Offline). */

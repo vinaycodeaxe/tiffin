@@ -35,7 +35,7 @@
 	});
 </script>
 
-<section class="card" aria-label={tr('Files in ZIP')} tabindex="-1" bind:this={panel}>
+<section class="card" aria-label={tr('Files in ZIP')} tabindex="-1" data-task bind:this={panel}>
 	<h2>{tr('Review before saving')}</h2>
 	<p role="status" class:warn={warnings || entries.length !== total}>
 		{tr('ZIP: {count} of {total} photos · {review} size warnings', {

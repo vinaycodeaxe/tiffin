@@ -11,20 +11,25 @@ export function fileError(error: unknown) {
 	return uiLabel('Could not read this file. Try exporting a new copy from the original app.');
 }
 
-/** Save one file via a temporary object URL. Short-lived studios can release it on reset. */
+/**
+ * Save one file via a temporary object URL. Private tools and short-lived studios release it as soon as they discard the
+ * file. The browser goes on copying it then, wherever somebody is by now.
+ */
 export function download(file: TFile, until?: AbortSignal): void {
 	until?.throwIfAborted();
 	const url = URL.createObjectURL(file.blob);
 	const letGo = holdFiles([file]);
-	// A large file takes a while to copy: a minute more for each 600 MB.
-	const timer = setTimeout(release, 60_000 + file.blob.size / 10_000);
-	function release() {
-		clearTimeout(timer);
-		until?.removeEventListener('abort', release);
-		URL.revokeObjectURL(url);
-		letGo();
-	}
+	const release = () => URL.revokeObjectURL(url);
 	until?.addEventListener('abort', release, { once: true });
+	setTimeout(
+		() => {
+			until?.removeEventListener('abort', release);
+			release();
+			letGo();
+		},
+		// A large file takes a while to copy: a minute more for each 600 MB.
+		60_000 + file.blob.size / 10_000
+	);
 	const a = document.createElement('a');
 	a.href = url;
 	a.download = file.name;
@@ -76,12 +81,13 @@ export function canShare(files: TFile[]): boolean {
 	}
 }
 
-/** Native share sheet (iOS/Android/macOS): files go straight to the app the user picks. */
-export async function share(files: TFile[]): Promise<void> {
+/** Native share sheet (iOS/Android/macOS): files go straight to the app the user picks. True once that has them. */
+export async function share(files: TFile[]): Promise<boolean> {
 	try {
 		await navigator.share({
 			files: files.map((f) => new File([f.blob], f.name, { type: f.type }))
 		});
+		return true;
 	} catch (e) {
 		if ((e as Error).name !== 'AbortError')
 			toasts.show({
@@ -89,6 +95,7 @@ export async function share(files: TFile[]): Promise<void> {
 				title: "Couldn't open the share sheet",
 				body: (e as Error).message
 			});
+		return false;
 	}
 }
 
@@ -108,8 +115,8 @@ export function canSaveToFolder(): boolean {
 	);
 }
 
-/** Chromium: write every file into a folder the user picks (no ZIP needed). */
-export async function saveToFolder(files: TFile[]): Promise<void> {
+/** Chromium: write every file into a folder the user picks (no ZIP needed). False if they don't pick any. */
+export async function saveToFolder(files: TFile[]): Promise<boolean> {
 	const picker = (
 		globalThis as unknown as { showDirectoryPicker: (o: object) => Promise<DirHandle> }
 	).showDirectoryPicker;
@@ -117,7 +124,7 @@ export async function saveToFolder(files: TFile[]): Promise<void> {
 	try {
 		dir = await picker({ mode: 'readwrite' });
 	} catch {
-		return;
+		return false;
 	}
 	let bytes = 0;
 	const letGo = holdFiles(files);
@@ -141,6 +148,7 @@ export async function saveToFolder(files: TFile[]): Promise<void> {
 				: phrase('Saved {count} files', { count: files.length }),
 		body: formatBytes(bytes)
 	});
+	return true;
 }
 
 export function isPreviewableImage(type: string): boolean {

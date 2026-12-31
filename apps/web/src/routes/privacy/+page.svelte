@@ -4,6 +4,7 @@
 	import { formatBytes } from '@tiffin/core';
 	import { R2_PACKS } from '../../../security.config.js';
 	import { link, packsOrigin } from '#lib/paths.js';
+	import { tab } from '#lib/run/tab.svelte.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { removeCode, savedCodes } from '#lib/stores/checklists.js';
@@ -60,6 +61,7 @@
 	 */
 	const lost = $derived.by(() => {
 		const own: [string, number | null][] = [
+			[tr('Tasks'), tab.tasks?.precious ? null : 0],
 			[tr('Private notepad'), notes],
 			[tr('Flashcard decks'), decks && decks.length],
 			[tr('Resume and biodata drafts'), drafts],
@@ -160,6 +162,7 @@
 			if (what === 'all') await eraseAll();
 			if (what === 'shelf') await shelf.clear();
 			if (what === 'work') {
+				tab.tasks?.clear(({ holds }) => holds.some((file) => file.blob.stored));
 				shelf.remove(shelf.items.filter((item) => item.blob.stored).map((item) => item.id));
 				await eraseWork();
 			}
@@ -199,6 +202,7 @@
 
 	/** One part failing doesn't stop the others, but then this fails too: something may be left. */
 	async function eraseAll() {
+		tab.tasks?.clear();
 		shelf.hide();
 		recipes.clear();
 		stats.reset();

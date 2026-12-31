@@ -1,4 +1,5 @@
 import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
+import type { RunState } from '#lib/engine/run.svelte.js';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -9,7 +10,8 @@ export function clock(ms: number): string {
 	return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
 }
 
-function span(minutes: number): UiMessage {
+/** Whole minutes, or hours from an hour on. */
+export function span(minutes: number): UiMessage {
 	const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
 	if (!hours || minutes === 60) return phrase('{minutes} min', { minutes });
 	return rest
@@ -35,4 +37,12 @@ export function parts(message: UiMessage | undefined): { what?: UiMessage; where
 	return what && where
 		? { what: phrase(what as UiMessage), where: phrase(where as UiMessage) }
 		: { what: message };
+}
+
+/** What a run is at, in a few words: how long it still takes, or what it waits for. */
+export function headline({ queued, waiting, preparing, message, minutes }: RunState): UiMessage {
+	if (waiting) return uiLabel('Review before saving');
+	if (queued) return uiLabel('Waiting for another task');
+	if (preparing !== null) return parts(message).where ?? uiLabel('Preparing…');
+	return minutes === null ? uiLabel('Working…') : timeLeftText(minutes);
 }

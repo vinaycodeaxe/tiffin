@@ -6,13 +6,13 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import ProgressRibbon from '#lib/ui/ProgressRibbon.svelte';
 	import { setBell } from './bell.js';
-	import { clock, parts, timeLeftText } from './texts.js';
+	import { clock, headline, parts } from './texts.js';
 
 	/**
 	 * What a tool or recipe does right now. Waits feel shorter when they are explained, when their end is known and when
 	 * there is something real to look at (Maister 1985, Buell and Norton 2011).
 	 */
-	let { run }: { run: RunState } = $props();
+	let { run, onanother }: { run: RunState; onanother?: () => void } = $props();
 
 	const several = $derived(run.steps.length > 1);
 	/** Steps that take turns have no number of their own. */
@@ -21,13 +21,7 @@
 	const next = $derived(run.steps[(run.at.at(-1) ?? 0) + 1]);
 	const first = $derived(run.preparing !== null);
 	const share = $derived(first ? run.preparing! : run.percent / 100);
-	const headline = $derived(
-		first
-			? tr(now.where) || tr('Preparing…')
-			: run.minutes === null
-				? tr('Working…')
-				: tr(timeLeftText(run.minutes))
-	);
+	const says = $derived(tr(headline(run)));
 	const what = $derived(tr(now.what) || (step === undefined ? '' : tr(run.steps[step]?.title)));
 	const number = $derived(
 		several && step !== undefined
@@ -63,10 +57,16 @@
 	};
 </script>
 
-<section class="card work" aria-label={tr('Work in progress')} bind:this={card}>
+<section
+	class="card work"
+	aria-label={tr('Work in progress')}
+	tabindex="-1"
+	data-task
+	bind:this={card}
+>
 	<div>
 		<p class="where">
-			{#if first}
+			{#if first && !run.queued}
 				<b>{what}</b> · {tr('only this once')}
 			{:else}
 				{#if number}{number} ·{/if}
@@ -78,18 +78,22 @@
 			{/if}
 		</p>
 		<p class="left">
-			<strong>{headline}</strong>
-			<span>{Math.floor(share * 100)}%</span>
+			<strong>{says}</strong>
+			{#if !run.queued}<span>{Math.floor(share * 100)}%</span>{/if}
 		</p>
 	</div>
-	<ProgressRibbon
-		value={share}
-		parts={bars}
-		{first}
-		label={number || tr('Progress')}
-		text="{Math.floor(share * 100)}% · {headline}"
-	/>
-	{#if !first && (now.where || several)}
+	{#if run.queued}
+		<p class="under">{tr('It starts by itself when another task is done.')}</p>
+	{:else}
+		<ProgressRibbon
+			value={share}
+			parts={bars}
+			{first}
+			label={number || tr('Progress')}
+			text="{Math.floor(share * 100)}% · {says}"
+		/>
+	{/if}
+	{#if !run.queued && !first && (now.where || several)}
 		<p class="under">
 			<span>{run.files > 1 ? '' : tr(now.where)}</span>
 			{#if several}
@@ -129,11 +133,19 @@
 				{tr('This runs on your device, so keep Tiffin open and the screen on.')}
 			</span>
 		</p>
-		{#if run.bell === 'offered'}
-			<Button size="sm" icon="bell" onclick={() => setBell(run)}>
-				{tr('Tell me when it’s done')}
-			</Button>
-		{:else if run.bell}
+		{#if onanother || run.bell === 'offered'}
+			<div class="offers">
+				{#if run.bell === 'offered'}
+					<Button size="sm" icon="bell" onclick={() => setBell(run)}>
+						{tr('Tell me when it’s done')}
+					</Button>
+				{/if}
+				{#if onanother}
+					<Button size="sm" icon="plus" onclick={onanother}>{tr('Start another task')}</Button>
+				{/if}
+			</div>
+		{/if}
+		{#if run.bell && run.bell !== 'offered'}
 			<p role="status">
 				<Icon name={run.bell === 'on' ? 'check' : 'info'} size={16} />
 				{run.bell === 'on'
@@ -276,6 +288,11 @@
 	footer p {
 		display: flex;
 		align-items: center;
+		gap: var(--s-2);
+	}
+	.offers {
+		display: flex;
+		flex-wrap: wrap;
 		gap: var(--s-2);
 	}
 	footer p > :global(svg) {

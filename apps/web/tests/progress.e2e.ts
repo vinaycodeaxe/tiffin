@@ -22,6 +22,18 @@ const steps = (page: Page) =>
 	page.getByRole('list', { name: 'Recipe steps' }).getByRole('listitem');
 const results = (page: Page) => page.getByRole('region', { name: 'Results' });
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+/** Leaves the page, and comes back to its task with the button in the header (tasks.e2e.ts). */
+async function comeBack(page: Page, says: string, meanwhile?: () => Promise<unknown>) {
+	await page.getByRole('link', { name: 'Tiffin — home' }).click();
+	await page
+		.getByRole('banner')
+		.getByRole('button', { name: /^Tasks\./ })
+		.click();
+	const task = page.getByRole('region', { name: 'Tasks', exact: true }).getByRole('listitem');
+	await expect(task).toContainText(says);
+	await meanwhile?.();
+	await task.getByRole('button', { name: 'Open' }).click();
+}
 
 const episode = { name: 'episode.mp3', mimeType: 'audio/mpeg', buffer: Buffer.alloc(3000) };
 const done = (name: string, type = 'audio/mpeg'): Reply => ({
@@ -289,14 +301,9 @@ test('stops at once, but asks when there is work to lose, and goes on from what 
 	await press(page, 'Clear');
 	await expect(page.getByText('What’s done so far would be lost.')).toBeVisible();
 	await press(page, 'Cancel');
-	const asked: string[] = [];
-	page.on('dialog', async (dialog) => {
-		asked.push(dialog.message());
-		await dialog.dismiss();
-	});
 	await flow();
-	await page.getByRole('link', { name: 'Tiffin — home' }).click();
-	await expect.poll(() => asked).toEqual(['What’s done so far would be lost.']);
+	await comeBack(page, 'Podcast-ready audio · Stopped');
+	await expect(stopped(page)).toBeFocused();
 	const saved = page.waitForEvent('download');
 	await press(page, 'Save what’s done');
 	expect((await saved).suggestedFilename()).toBe('episode-clean.mp3');
@@ -397,7 +404,7 @@ test('keeps a finished step that is on the disk until it’s cleared', async ({
 	browserName
 }) => {
 	test.skip(browserName !== 'chromium', 'WebKit’s windows without a profile have no such storage');
-	const { jobs, say, pass } = await start(page);
+	const { jobs, say, pass, flow } = await start(page);
 	/** What a worker does with a result too large for memory (lib/storage/work-files.ts). */
 	await page.evaluate(async () => {
 		const { id, tab, reply } = window.jobs[0]!;
@@ -426,7 +433,11 @@ test('keeps a finished step that is on the disk until it’s cleared', async ({
 	await jobs(2);
 	await say(1, { type: 'error', detail: 'This sound is silent.' });
 	await expect(stopped(page)).toContainText('Step 1 is safe. episode-clean.wav');
-	// What nobody needs any more goes within seconds.
+	// What nobody needs any more goes within seconds. This is still needed, and on another page, too.
+	await pass(30);
+	expect(await stored()).toHaveLength(1);
+	await flow();
+	await comeBack(page, "Podcast-ready audio · That didn't work", () => pass(30));
 	await pass(30);
 	expect(await stored()).toHaveLength(1);
 	await press(page, 'Try step 2 again');
@@ -480,8 +491,8 @@ test('keeps the finished files of a private tool while somebody tries other sett
 	await expect(results(page)).toContainText('3 files ready');
 });
 
-test('can’t be lost by accident', async ({ page, isMobile }) => {
-	const { say, pass, flow } = await start(page);
+test('can’t be lost by accident', async ({ page }) => {
+	const { pass } = await start(page);
 	await pass(1);
 	await expect(card(page)).toBeVisible();
 	for (const name of ['Clear', 'Remove episode.mp3', 'Choose files', 'Save to my recipes'])
@@ -496,32 +507,6 @@ test('can’t be lost by accident', async ({ page, isMobile }) => {
 	});
 	expect(refused).toBe(true);
 	await expect(page.getByRole('region', { name: 'Input files' })).toContainText('episode.mp3');
-
-	const asked: string[] = [];
-	let answer = false;
-	page.on('dialog', async (dialog) => {
-		asked.push(dialog.type() === 'confirm' ? dialog.message() : dialog.type());
-		await (answer ? dialog.accept() : dialog.dismiss());
-	});
-	const tools = page
-		.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' })
-		.getByRole('link', { name: 'Tools', exact: true });
-	await flow();
-	await tools.click();
-	await expect.poll(() => asked).toEqual(['This is still running. Leave and lose it?']);
-	await expect(card(page)).toBeVisible();
-	await page.close({ runBeforeUnload: true });
-	await expect.poll(() => asked.at(-1)).toBe('beforeunload');
-	await say(0, quiet);
-	await expect(card(page)).toContainText('Step 2 of 2');
-	answer = true;
-	await tools.click();
-	await expect(page).toHaveURL(/\/tools$/);
-	expect(asked).toHaveLength(3);
-	// Nothing runs any more, so nothing asks.
-	await page.goBack();
-	await expect(page.getByRole('button', { name: 'Run recipe' })).toBeVisible();
-	expect(asked).toHaveLength(3);
 });
 
 test('keeps the screen awake while it works', async ({ page }) => {
@@ -537,10 +522,14 @@ test('keeps the screen awake while it works', async ({ page }) => {
 		// The browser lets go of it when the tab is hidden.
 		addEventListener('test:hide', () => (lock.released = true));
 	});
-	const { say, pass } = await start(page);
+	const { say, pass, flow } = await start(page);
 	const root = page.locator('html');
 	await expect(root).not.toHaveAttribute('data-awake');
 	await pass(1);
+	await expect(root).toHaveAttribute('data-awake', '1');
+	await flow();
+	await page.getByRole('link', { name: 'Tiffin — home' }).click();
+	await expect(page).not.toHaveURL(/recipes/);
 	await expect(root).toHaveAttribute('data-awake', '1');
 	await page.evaluate(() => {
 		dispatchEvent(new Event('test:hide'));

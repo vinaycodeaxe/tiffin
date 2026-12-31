@@ -85,7 +85,7 @@
 </script>
 
 {#if !failed && !run.kept}
-	<section class="card quiet" bind:this={panel}>
+	<section class="card quiet" tabindex="-1" data-task bind:this={panel}>
 		<RunNotes title={tr('Stopped. Nothing was saved.')} notes={run.notes} />
 	</section>
 {:else}
@@ -94,6 +94,8 @@
 		class:failed
 		role={failed ? 'alert' : undefined}
 		aria-labelledby="stopped-h"
+		tabindex="-1"
+		data-task
 		bind:this={panel}
 	>
 		<h2 id="stopped-h" tabindex="-1" bind:this={heading}>
