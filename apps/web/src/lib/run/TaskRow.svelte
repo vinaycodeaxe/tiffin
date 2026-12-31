@@ -158,7 +158,10 @@
 		font-size: var(--fs-14);
 		line-height: var(--lines, 1.35);
 	}
+	/* On the side where lines start here, even if its letters run the other way. */
 	strong {
+		justify-self: start;
+		max-inline-size: 100%;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

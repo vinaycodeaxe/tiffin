@@ -386,6 +386,7 @@
 				steps={info.steps}
 				states={run?.steps}
 				preparing={!!run && run.preparing !== null}
+				queued={run?.queued}
 				choices={working ? undefined : choices}
 			/>
 			{#if !run && !here}

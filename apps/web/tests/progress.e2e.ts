@@ -176,7 +176,7 @@ test('shows one milestone, in the result from its first moment, and nothing over
 	await expect(page.locator('html')).toHaveAttribute('data-first', 'true');
 	await expect(results(page)).not.toContainText(/First (file|recipe)|100 MB/);
 	await expect(page.locator('.toast')).toHaveCount(0);
-	await expect(page.locator('p[aria-live]')).not.toContainText('cloud');
+	await expect(page.locator('main p[aria-live]')).not.toContainText('cloud');
 
 	await pass(1);
 	await press(page, 'Run again');
@@ -617,7 +617,7 @@ test('reads out the start, each step, every quarter and the end, and nothing els
 		const heard: string[] = [];
 		Object.assign(window, { heard });
 		new MutationObserver(() => {
-			const text = document.querySelector('p[aria-live]')?.textContent.trim();
+			const text = document.querySelector('main p[aria-live]')?.textContent.trim();
 			if (text && text !== heard.at(-1)) heard.push(text);
 		}).observe(document, { childList: true, characterData: true, subtree: true });
 	});

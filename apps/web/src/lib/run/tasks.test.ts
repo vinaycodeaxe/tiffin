@@ -80,7 +80,7 @@ it('knows when removing one would lose its result', () => {
 	const tasks = new Tasks();
 	const one = task('done', { results });
 	expect(tasks.last(one)).toBe(true);
-	shelf.items = [{ ...file, id: '1', from: 'tool', added: 0 }] as unknown as typeof shelf.items;
+	shelf.items = [{ ...file, id: '1', from: 'tool', added: 0 }];
 	expect(tasks.last(one)).toBe(false);
 	shelf.items = [];
 	one.saved = true;

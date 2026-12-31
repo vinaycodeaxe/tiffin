@@ -12,12 +12,19 @@
 		states?: StepState[];
 		/** Something has to come first, such as a download. */
 		preparing?: boolean;
+		/** Another task has its turn first. */
+		queued?: boolean;
 		/** What can be chosen for a step, below its name. */
 		choices?: Snippet<[index: number]>;
 	}
-	let { steps, states = [], preparing = false, choices }: Props = $props();
+	let { steps, states: all = [], preparing = false, queued = false, choices }: Props = $props();
+	const states = $derived(
+		all.map((step) =>
+			queued && step.phase === 'running' ? { ...step, phase: 'waiting' as const } : step
+		)
+	);
 	const next = $derived(
-		states.some(({ phase }) => phase === 'running')
+		queued || states.some(({ phase }) => phase === 'running')
 			? states.findIndex(({ phase }) => phase === 'waiting')
 			: -1
 	);
