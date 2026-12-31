@@ -6,7 +6,7 @@ import type * as Ort from 'onnxruntime-web';
 import { newVideoSize, openMedia, samplePlanes } from '../lib/media';
 import { startOrt } from '../lib/ort';
 import { SincResampler } from '../lib/resample';
-import { SPEECH_FRAME, SPEECH_RATE, speechParts, speechWindows, type Window } from '../lib/speech';
+import { expectSpeech, lengthOf, PLACE_LENGTH, placesIn, SPEECH_FRAME, SPEECH_RATE, speechIn, speechParts, speechWindows, type Place, type Window } from '../lib/speech';
 import { answerCalls, tell } from '../lib/worker-calls';
 
 export interface FindSpeech {
@@ -23,8 +23,9 @@ export interface Reading {
 	read: number;
 	/** Nobody has fetched the speech from here on. */
 	open: number;
-	/** How much speech there is in what's read. */
+	/** How much speech there is in what's read, and in all of it as far as that is known. */
 	found: number;
+	speech: number;
 	/** How long the recording is. */
 	length: number;
 }
@@ -98,6 +99,25 @@ async function* readSound(media: Media, length: number): AsyncGenerator<Float32A
 	yield resampler?.flush()[0] ?? new Float32Array();
 }
 
+/** A few seconds of a recording. */
+async function soundOf({ M, input }: Media, at: number): Promise<Float32Array> {
+	const track = (await input.getPrimaryAudioTrack())!;
+	const out: Float32Array[] = [];
+	let resampler: SincResampler | undefined;
+	for await (const sample of new M.AudioSampleSink(track).samples(at, at + PLACE_LENGTH)) {
+		resampler ??= new SincResampler(sample.sampleRate, SPEECH_RATE, 8);
+		out.push(resampler.push([toMono(samplePlanes(sample))])[0]!);
+		sample.close();
+	}
+	const all = new Float32Array(out.reduce((n, part) => n + part.length, 0));
+	let end = 0;
+	for (const part of out) {
+		all.set(part, end);
+		end += part.length;
+	}
+	return all;
+}
+
 /** The finder also wants the end of the frame before. */
 const CONTEXT = 64;
 
@@ -138,7 +158,21 @@ let finished = false;
 let failure: unknown;
 let wake = () => {};
 
-async function find(sound: AsyncIterable<Float32Array>, length: number, finder: SpeechFinder) {
+/** How long listening into the recording may take, as a share of its length. Reading all of it takes about a hundredth. */
+const LISTENING_IN = 0.0003;
+
+/** Listens into a few places all over the recording, to know how much of it is speech long before it's read. */
+async function listenIn(soundAt: (start: number) => Promise<Float32Array>, length: number, finder: () => SpeechFinder): Promise<Place[]> {
+	const places: Place[] = [];
+	const start = performance.now();
+	for (const at of placesIn(length)) {
+		if (performance.now() - start > length * LISTENING_IN * 1000) break;
+		places.push({ at, speech: speechIn(await finder().score(await soundAt(at))) });
+	}
+	return places;
+}
+
+async function find(sound: AsyncIterable<Float32Array>, length: number, finder: SpeechFinder, places: Place[]) {
 	/** The recording in blocks of 16-bit numbers, as long as windows can still need them. */
 	const blocks = new Map<number, Int16Array>();
 	const scores: number[] = [];
@@ -175,7 +209,7 @@ async function find(sound: AsyncIterable<Float32Array>, length: number, finder: 
 		for (const old of blocks.keys()) if (old < number && (old + 1) * BLOCK < needed * SPEECH_RATE) blocks.delete(old);
 		const read = last ? length : Math.min(length, (scores.length * SPEECH_FRAME) / SPEECH_RATE);
 		const open = (pieces[0]?.window ?? windows[sent])?.parts[0]!.start ?? read;
-		tell({ read, open, found: parts.reduce((n, part) => n + part.end - part.start, 0), length } satisfies Reading);
+		tell({ read, open, found: lengthOf(parts), speech: expectSpeech(parts, places, read, length), length } satisfies Reading);
 		wake();
 		block = new Float32Array(BLOCK);
 		filled = 0;
@@ -205,7 +239,11 @@ answerCalls({
 		const session = await ort.InferenceSession.create(finder, { executionProviders: ['wasm'] });
 		const length = sound ? sound.length / SPEECH_RATE : await media!.input.computeDuration();
 		const all = sound ? (async function* () { yield sound; })() : readSound(media!, length);
-		void find(all, length, new SpeechFinder(ort, session))
+		const soundAt = sound ? async (at: number) => sound.slice(at * SPEECH_RATE, (at + PLACE_LENGTH) * SPEECH_RATE) : (at: number) => soundOf(media!, at);
+		const finderFor = () => new SpeechFinder(ort, session);
+		void listenIn(soundAt, length, finderFor)
+			.catch(() => [])
+			.then((places) => find(all, length, finderFor(), places))
 			.catch((error: unknown) => (failure = error))
 			.finally(() => {
 				finished = true;

@@ -7,6 +7,7 @@ import type { newVideoSize } from '../lib/media';
 import { whereIn } from '../lib/media-time';
 import { checkRoom } from '../lib/result-file';
 import { doneShare, placeLine, SPEECH_RATE, type Span } from '../lib/speech';
+import type { Level } from '../lib/spoken';
 import type { Heard, ModelFacts, Task } from '../lib/whisper';
 import { WorkerCalls } from '../lib/worker-calls';
 import type { Line, OpenHalf, Write, Writing, WrittenLines } from './listen.worker';
@@ -50,13 +51,14 @@ export class Listener {
 	#early: Taken[] = [];
 	/** Where the windows start that are fetched and not begun. */
 	#waiting: number[] = [];
-	#reading: Reading = { read: 0, open: 0, found: 0, length: 0 };
+	#reading: Reading = { read: 0, open: 0, found: 0, speech: 0, length: 0 };
 	/** Seconds of speech in the windows that are done, and how many of them were hard to understand. */
 	#done = 0;
 	#hard = 0;
 	/** Seconds of the current window that are done, and where in the recording that is. */
 	#now: { heard: number; at: number } | undefined;
 	#share = 0;
+	#level: Level = 'tiny';
 	#onWriting: (news: Writing) => void = () => {};
 
 	constructor(private readonly ctx: RunContext) {
@@ -89,8 +91,9 @@ export class Listener {
 	}
 
 	/** Gets a speech model ready, instead of the one before. */
-	async load(engine: Uint8Array, encoder: Uint8Array, decoder: Uint8Array, facts: ModelFacts): Promise<void> {
+	async load(level: Level, engine: Uint8Array, encoder: Uint8Array, decoder: Uint8Array, facts: ModelFacts): Promise<void> {
 		const cores = this.ctx.device.threads ? navigator.hardwareConcurrency || 2 : 1;
+		this.#level = level;
 		const open = { engine, glue: this.ctx.assetUrl('/vendor/ort/') };
 		await Promise.all([
 			this.#encoder.ask('open', { ...open, model: encoder, threads: Math.min(4, Math.max(1, cores - 1)) } satisfies OpenHalf, [encoder.buffer as ArrayBuffer]),
@@ -174,7 +177,7 @@ export class Listener {
 	#report() {
 		const { open, length } = this.#reading;
 		if (!length) return;
-		this.#share = Math.max(this.#share, doneShare({ ...this.#reading, heard: this.#done + (this.#now?.heard ?? 0) }));
+		this.#share = Math.max(this.#share, doneShare({ ...this.#reading, heard: this.#done + (this.#now?.heard ?? 0) }, this.#level));
 		// Everything before this is done, whether somebody speaks there or not.
 		const at = this.#now?.at ?? Math.min(open, ...this.#waiting);
 		this.ctx.progress(this.#share, whereIn(phrase('Listening'), at, length));

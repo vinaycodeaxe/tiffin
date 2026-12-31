@@ -40,7 +40,7 @@ function pretend(o: { chances?: Record<string, Record<string, number>>; write: (
 		onmessage?: (event: { data: object }) => void;
 		terminate() {}
 		constructor(url: URL) {
-			if (String(url).includes('speech.worker')) queueMicrotask(() => this.onmessage?.({ data: { news: { read: 100, open: 0, found: 30, length: 100 } } }));
+			if (String(url).includes('speech.worker')) queueMicrotask(() => this.onmessage?.({ data: { news: { read: 100, open: 0, found: 30, speech: 30, length: 100 } } }));
 		}
 		postMessage({ id, ask, what }: { id: number; ask: string; what: never }) {
 			const writes = ask === 'write';

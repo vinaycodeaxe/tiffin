@@ -2,6 +2,7 @@
  * Where somebody speaks in a recording, and which pieces of it the speech model listens to. The model hears 30 seconds
  * at a time and makes up words for silence, so only speech goes in, packed close together. Times are in seconds.
  */
+import type { Level } from './spoken';
 
 /** Samples per second that both speech models take. */
 export const SPEECH_RATE = 16_000;
@@ -140,11 +141,42 @@ export function heardLines(tokens: number[], firstTime: number, endOfText: numbe
 	return { lines: [{ start, end: length, tokens: text }] };
 }
 
-/** Reading a second of sound next to listening to a second of speech. */
-const READING = 0.02;
+/** Seconds that are listened into at each place. Many short ones tell more than a few long ones. */
+export const PLACE_LENGTH = 1.5;
 
-/** How much of the work is done. How much speech there is only shows while the recording is read. */
-export function doneShare(o: { length: number; read: number; found: number; heard: number }): number {
-	const speech = o.read > 0 && o.read < o.length ? (o.found * o.length) / o.read : o.found;
-	return Math.min(1, (o.read * READING + o.heard) / Math.max(0.001, o.length * READING + speech));
+/** Where to listen into a recording, spread over all of it however few of them there's time for. */
+export function placesIn(length: number): number[] {
+	const golden = (Math.sqrt(5) - 1) / 2;
+	return Array.from({ length: Math.min(200, Math.floor(length / 50)) }, (_, i) => (((i + 0.5) * golden) % 1) * (length - PLACE_LENGTH));
+}
+
+/** How much of what's there is speech, from 0 to 1. */
+export interface Place {
+	at: number;
+	speech: number;
+}
+
+export const lengthOf = (parts: Span[]): number => parts.reduce((n, { start, end }) => n + end - start, 0);
+
+export const speechIn = (scores: ArrayLike<number>): number => (scores.length ? lengthOf(speechParts(scores)) / (scores.length * FRAME) : 0);
+
+/** How much speech there is in a recording: what was found up to `read`, and what the places say about the rest. */
+export function expectSpeech(found: Span[], places: Place[], read: number, length: number): number {
+	const sofar = lengthOf(found);
+	if (read >= length) return sofar;
+	const ahead = places.filter(({ at }) => at >= read);
+	const share = ahead.length ? ahead.reduce((n, { speech }) => n + speech, 0) / ahead.length : read ? sofar / read : 1;
+	return sofar + share * (length - read);
+}
+
+/**
+ * How long it takes to read a second in which nobody speaks, next to listening to a second of speech with each model.
+ * Speech is read while the listener is busy anyway, so that isn't counted. Measured with recordings of one and two hours.
+ */
+const READING: Record<Level, number> = { tiny: 0.12, base: 0.04, small: 0.018 };
+
+/** How much of the work is done. `found` and `speech`: seconds of speech in what's read, and in all of it. */
+export function doneShare(o: { length: number; read: number; found: number; speech: number; heard: number }, level: Level): number {
+	const reading = READING[level];
+	return Math.min(1, (reading * (o.read - o.found) + o.heard) / Math.max(0.001, reading * (o.length - o.speech) + o.speech));
 }
