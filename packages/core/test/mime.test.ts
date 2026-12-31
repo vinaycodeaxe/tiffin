@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { accepts, kindOf, overlaps, renameFile, sniffMime, uniqueNames } from '../src/mime';
 import { formatBytes, formatPageRanges, parsePageRanges } from '../src/format';
-import { detectDevice, detectPlatform } from '../src/device';
+import { detectDevice, detectPlatform, engineOf } from '../src/device';
 
 const bytes = (...xs: (number | string)[]) =>
 	new Uint8Array(xs.flatMap((x) => (typeof x === 'string' ? [...x].map((c) => c.charCodeAt(0)) : [x])));
@@ -114,6 +114,17 @@ describe('device', () => {
 		expect(detectPlatform({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', maxTouchPoints: 5 })).toBe('ios');
 		expect(detectPlatform({ userAgent: 'Mozilla/5.0 (Linux; Android 15)' })).toBe('android');
 		expect(detectPlatform({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', maxTouchPoints: 0 })).toBe('desktop');
+	});
+
+	it('knows whose engine a browser has', () => {
+		const engines = {
+			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0': 'chromium',
+			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15': 'webkit',
+			'Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/159.0.0.0 Mobile/15E148 Safari/604.1': 'webkit',
+			'Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/162.0 Mobile/15E148 Safari/605.1.15': 'webkit',
+			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0': 'gecko'
+		};
+		expect(Object.keys(engines).map((userAgent) => engineOf({ userAgent }))).toEqual(Object.values(engines));
 	});
 
 	it('keeps iPhone budgets well under the tab kill limit', () => {

@@ -3,12 +3,23 @@
  * once. For a big one it needs one of a few places, and keeps that until its last big step is done, so that a recipe doesn't
  * have to wait again in the middle. When all places are taken, tasks wait in the order they were started.
  */
-import { CancelledError, type DeviceInfo, type JobHooks, type ToolMeta } from '@tiffin/core';
+import {
+	CancelledError,
+	engineOf,
+	type DeviceInfo,
+	type JobHooks,
+	type ToolMeta
+} from '@tiffin/core';
 
 /** What only one task can use at a time, and why. A tool that needs any of it counts as big. */
 const ALONE: Record<string, (tool: ToolMeta) => boolean> = {
 	// There is one Office engine. It takes one document at a time, and stopping that ends the engine.
-	office: (tool) => !!tool.packs?.includes('office')
+	office: (tool) => !!tool.packs?.includes('office'),
+	// In Firefox (162), two videos at once take seven times as long as one after the other, and some never end.
+	video: ({ needs, produces }) =>
+		engineOf() === 'gecko' &&
+		!!needs?.includes('webcodecs') &&
+		produces.some((type) => type.startsWith('video/'))
 };
 const aloneFor = (tools: ToolMeta[]) =>
 	Object.keys(ALONE).filter((what) => tools.some((tool) => ALONE[what]!(tool)));
