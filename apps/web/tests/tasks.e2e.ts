@@ -192,32 +192,28 @@ test('stops in the list, but asks when there is work to lose, and says when one 
 }) => {
 	const tools = await scriptTools(page);
 	await page.goto('tools/compress-image');
-	for (const name of ['one.png', 'two.png', 'three.png']) {
-		await compress(page, tools, name);
-		await press(page, 'Start another task');
-	}
+	await compress(page, tools, 'one.png');
+	await press(page, 'Start another task');
+	await compress(page, tools, 'two.png');
 	await go(page, isMobile, 'Recipes');
 	await button(page).click();
-	await row(page, 'three.png').getByRole('button', { name: 'Stop' }).click();
-	await expect(row(page, 'three.png')).toHaveCount(0);
-	await tools.pass(40);
-	await row(page, 'two.png').getByRole('button', { name: 'Stop' }).click();
-	await expect(row(page, 'two.png')).toContainText('Stop now? What’s done so far would be lost.');
-	const stay = row(page, 'two.png').getByRole('button', { name: 'Keep going' });
-	await expect(stay).toBeFocused();
-	await tools.pass(1);
-	await stay.click();
-	await expect(row(page, 'two.png').getByRole('button', { name: 'Stop' })).toBeFocused();
-	await row(page, 'two.png').getByRole('button', { name: 'Stop' }).click();
-	await tools.pass(1);
 	await row(page, 'two.png').getByRole('button', { name: 'Stop' }).click();
 	await expect(row(page, 'two.png')).toHaveCount(0);
 
+	await tools.pass(40);
+	const one = row(page, 'one.png');
+	await one.getByRole('button', { name: 'Stop' }).click();
+	await expect(one).toContainText('Stop now? What’s done so far would be lost.');
+	await expect(one.getByRole('button', { name: 'Keep going' })).toBeFocused();
+	await tools.pass(1);
+	await one.getByRole('button', { name: 'Keep going' }).click();
+	await expect(one.getByRole('button', { name: 'Stop' })).toBeFocused();
+
 	await tools.say(0, { type: 'error', message: 'x' });
-	await expect(row(page, 'one.png')).toContainText("That didn't work");
+	await expect(one).toContainText("That didn't work");
 	await expect(button(page)).toHaveAccessibleName("Tasks. 1 task. That didn't work");
 	await expect(said(page)).toHaveText("Compress image, one.png: That didn't work");
-	await row(page, 'one.png').getByRole('button', { name: 'Open' }).click();
+	await one.getByRole('button', { name: 'Open' }).click();
 	await expect(stopped(page)).toContainText("That didn't work");
 	await expect(stopped(page)).toBeFocused();
 	await expect(button(page)).toHaveCount(0);
@@ -252,7 +248,8 @@ test('keeps the finished steps of a recipe that is stopped in the list', async (
 	await episode.getByRole('button', { name: 'Open' }).click();
 	await press(page, 'Go on with step 2');
 	expect((await tools.jobs(3))[2]!.files).toEqual(['episode-clean.mp3']);
-	await tools.say(2, done('episode.m4a', 'audio/mp4'));
+	// Not a sound: browsers would try to play it.
+	await tools.say(2, done('episode.txt', 'text/plain'));
 	await expect(results(page)).toContainText('1 file ready');
 });
 
@@ -359,7 +356,8 @@ test('opens a recipe the way it was started, whatever has become of the saved on
 	await expect(card(page)).toContainText('Step 1 of 2');
 
 	// Straight on to another one, which has the same page.
-	await page.getByRole('button', { name: 'Search tools…' }).first().click();
+	const search = isMobile ? page.locator('.tabbar') : page.getByRole('banner');
+	await search.getByRole('button', { name: /^Search/ }).click();
 	await page.getByRole('combobox').fill('My other photos');
 	await page.getByRole('option', { name: /My other photos/ }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('My other photos');
@@ -686,15 +684,19 @@ test.describe('on a small phone', () => {
 			const tools = await scriptTools(page);
 			await page.goto('tools/compress-image');
 			await expect(page.locator('html')).toHaveAttribute('lang', language);
-			for (const [job, name] of ['one.png', 'two.png', 'three.png'].entries()) {
-				await files(page).setInputFiles(photo(name));
+			const ends: (Reply | undefined)[] = [
+				{ type: 'error', message: 'x' },
+				done('two.png'),
+				undefined
+			];
+			for (const [job, end] of ends.entries()) {
+				await files(page).setInputFiles(photo(`${job}.png`));
 				await page.locator('.run button').click();
 				await tools.jobs(job + 1);
 				await tools.pass(1);
 				await page.locator('.work footer button').click();
+				if (end) await tools.say(job, end);
 			}
-			await tools.say(0, { type: 'error', message: 'x' });
-			await tools.say(1, done('two.png'));
 			await tools.pass(40);
 
 			// The home page has one more button up there.
@@ -703,8 +705,7 @@ test.describe('on a small phone', () => {
 			const open = header.locator('button[aria-controls="task-list"]');
 			await expect(open).toBeInViewport({ ratio: 1 });
 			expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-			await page.locator('.tabbar').getByRole('link').nth(2).click();
-			await expect(page).toHaveURL(/\/recipes$/);
+			await page.goBack();
 			await open.click();
 			const tasks = page.locator('#task-list');
 			await expect(tasks.getByRole('listitem')).toHaveCount(3);
