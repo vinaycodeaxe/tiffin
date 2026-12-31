@@ -426,8 +426,8 @@ test('speaks the language that somebody uses now', async ({ page, isMobile }) =>
 	await compress(page, tools, 'one.png');
 	await go(page, isMobile, 'Recipes');
 	await speak('de');
-	await page.getByRole('banner').locator('button[aria-controls="tasks"]').click();
-	const item = page.locator('#tasks').getByRole('listitem');
+	await page.getByRole('banner').locator('button[aria-controls="task-list"]').click();
+	const item = page.locator('#task-list').getByRole('listitem');
 	await expect(item).toContainText(`${de['Compress image']} · ${de['Working…']}`);
 	await item.getByRole('button', { name: de.Open }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(de['Compress image']!);
@@ -700,20 +700,20 @@ test.describe('on a small phone', () => {
 			// The home page has one more button up there.
 			const header = page.getByRole('banner');
 			await header.getByRole('link').first().click();
-			const open = header.locator('button[aria-controls="tasks"]');
+			const open = header.locator('button[aria-controls="task-list"]');
 			await expect(open).toBeInViewport({ ratio: 1 });
 			expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 			await page.locator('.tabbar').getByRole('link').nth(2).click();
 			await expect(page).toHaveURL(/\/recipes$/);
 			await open.click();
-			const tasks = page.locator('#tasks');
+			const tasks = page.locator('#task-list');
 			await expect(tasks.getByRole('listitem')).toHaveCount(3);
 			await layout(page);
 			await tasks.getByRole('listitem').last().getByRole('button').last().click();
 			await expect(tasks.locator('.ask')).toBeInViewport({ ratio: 0.95 });
 			await layout(page);
 			const [end, top] = await page.evaluate(() =>
-				['#tasks', '.tabbar'].map((of) => document.querySelector(of)!.getBoundingClientRect())
+				['#task-list', '.tabbar'].map((of) => document.querySelector(of)!.getBoundingClientRect())
 			);
 			expect(end!.bottom).toBeLessThanOrEqual(top!.top);
 		});

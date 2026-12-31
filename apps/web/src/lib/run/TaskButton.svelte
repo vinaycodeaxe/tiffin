@@ -62,7 +62,7 @@
 	<button
 		type="button"
 		aria-expanded={open}
-		aria-controls="tasks"
+		aria-controls="task-list"
 		aria-label={[tr('Tasks'), [words, time].filter(Boolean).join(' · '), ...news].join('. ')}
 		onclick={() => (open = !open)}
 		bind:this={button}

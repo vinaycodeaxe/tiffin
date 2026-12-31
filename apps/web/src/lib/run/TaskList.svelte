@@ -17,8 +17,8 @@
 	}
 </script>
 
-<section id="tasks" aria-labelledby="tasks-h">
-	<h2 id="tasks-h">{tr('Tasks')}</h2>
+<section id="task-list" aria-labelledby="task-list-h">
+	<h2 id="task-list-h">{tr('Tasks')}</h2>
 	<ul bind:this={list}>
 		{#each tasks.away as task, i (task.id)}
 			<TaskRow {task} ongone={() => gone(i)} />
