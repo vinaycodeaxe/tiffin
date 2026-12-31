@@ -105,10 +105,10 @@ describe('big and small tasks', () => {
 });
 
 describe('the real tools, beside two long videos', () => {
+	const real = (id: string) => tools.find((tool) => tool.id === id)!;
 	/** What a job does, with files of so many MB. */
 	const beside = (id: string, mb: number) => {
 		const { job } = start();
-		const real = (id: string) => tools.find((tool) => tool.id === id)!;
 		const long = [job(real('media.transcribe'), 1100), job(real('media.compress'), 1100)];
 		return states(...long, job(real(id), mb)).join(' ');
 	};
@@ -126,6 +126,14 @@ describe('the real tools, beside two long videos', () => {
 		['all results in one ZIP', 'archive.zip', 3000]
 	])('start at once if they take only seconds: %s, %s', (_, id, mb) => {
 		expect(beside(id, mb)).toBe('works works works');
+	});
+
+	it('start at once on a phone, too, if they need little memory', () => {
+		const { job } = start(phone);
+		const long = job(real('media.compress'), 300);
+		const small = [job(real('archive.zip'), 60), job(real('image.compress'), 1)];
+		expect(states(long, ...small)).toEqual(['works', 'works', 'works']);
+		expect(job(real('image.remove-bg'), 3).now).toBe('waits');
 	});
 
 	it.each([

@@ -38,7 +38,7 @@ export const encrypt = defineTool({
 	env: 'worker',
 	heavy: true,
 	heavyFrom: 300,
-	memory: 400,
+	memory: 150,
 	offlineReady: true,
 	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true, help: 'Share it separately from the file. Use 4+ random words.' }],
 	seo: {
@@ -65,7 +65,7 @@ export const decrypt = defineTool({
 	env: 'worker',
 	heavy: true,
 	heavyFrom: 300,
-	memory: 400,
+	memory: 150,
 	offlineReady: true,
 	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true }],
 	seo: {

@@ -35,7 +35,7 @@ export const zip = defineTool({
 	minFiles: 1,
 	env: 'worker',
 	offlineReady: true,
-	memory: 400,
+	memory: 150,
 	params: [
 		{ id: 'name', label: 'Archive name', type: 'text', default: 'files.zip' },
 		{
@@ -104,7 +104,7 @@ export const zipEncrypt = defineTool({
 	minFiles: 1,
 	env: 'worker',
 	offlineReady: true,
-	memory: 400,
+	memory: 150,
 	params: [
 		{ id: 'password', label: 'Password', type: 'password', default: '', secret: true, required: true, help: 'At least 8 characters. Share it separately from the ZIP.' },
 		{ id: 'name', label: 'Archive name', type: 'text', default: 'protected.zip' },
