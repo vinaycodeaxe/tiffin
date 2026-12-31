@@ -10,7 +10,7 @@
 	import { pageTitle } from '#lib/site.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
-	import TransformWorkspace from '#lib/tool-ui/TransformWorkspace.svelte';
+	import ToolTasks from '#lib/tool-ui/ToolTasks.svelte';
 	import StudioHost from '#lib/studios/StudioHost.svelte';
 	import Menu from '#lib/ui/Menu.svelte';
 	import PrivacyLine from '#lib/ui/PrivacyLine.svelte';
@@ -181,7 +181,7 @@
 		{#if tool.kind === 'studio'}
 			<StudioHost {tool} code={data.code} heights={data.heights} about={guide(tool.seo.answer)} />
 		{:else}
-			<TransformWorkspace
+			<ToolTasks
 				bind:this={workspace}
 				{tool}
 				start={exact?.params}

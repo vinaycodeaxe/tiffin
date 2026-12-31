@@ -1127,7 +1127,7 @@ export const load: PageServerLoad = ({ params }) => {
 			.filter((r) => r.steps.some((s) => s.tool === tool.id))
 			.slice(0, 3)
 			.map(recipeCard),
-		download: sureDownload(tool.packs),
+		download: sureDownload([tool]),
 		heights: heights[slug],
 		code: tool.kind === 'studio' ? studioCode(tool.ui) : [],
 		office: tool.packs?.includes('office') ? officeSize() : undefined

@@ -3,35 +3,15 @@
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import {
-		accepts,
-		applySettings,
-		CancelledError,
-		formatBytes,
-		readSettings,
-		startParams,
-		writeSettings,
-		type Executor,
-		type Params,
-		type PipelineStep,
-		type Recipe,
-		type TFile,
-		type UiMessage
-	} from '@tiffin/core';
-	import { withBrandKits } from '@tiffin/tools/lib/brand-kit';
-	import type { RecipeInfo } from '#lib/registry.js';
+	import { accepts, applySettings, formatBytes, readSettings, type TFile } from '@tiffin/core';
 	import { MODEL_PACKS, onDevice, packTransfer, type Pack } from '#lib/packs.js';
 	import { focusFile, holdFocus, keepFocus } from '#lib/focus.js';
 	import { link } from '#lib/paths.js';
-	import { executor } from '#lib/engine/executor.js';
-	import { loadEngine, RunState } from '#lib/engine/run.svelte.js';
-	import { FileLine, RunGuard, RunView, StopButton } from '#lib/run/screen.js';
-	import { holdFiles } from '#lib/storage/held-files.js';
-	import { recipes } from '#lib/stores/recipes.svelte.js';
+	import { FileLine, RunTitle, RunView, StopButton } from '#lib/run/screen.js';
+	import { loadRuntime } from '#lib/run/task.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
-	import { studioDownloads } from '#lib/studios/downloads.js';
 	import CameraButton from '#lib/ui/CameraButton.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileList from '#lib/ui/FileList.svelte';
@@ -41,83 +21,27 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import RecipeSteps from './RecipeSteps.svelte';
-	import type { PhotoPack } from './photo-pack.js';
-	import type { Example } from './samples.js';
+	import type { RecipeTask } from './recipe-task.svelte.js';
 
 	interface Props {
-		recipe: Recipe;
-		info: RecipeInfo;
-		savedId?: string;
-		starterPath?: `/recipes/${string}`;
-		sampleLogo?: string;
+		/** What is shown here. It can be at work or over already. */
+		task: RecipeTask;
+		/** Frees the page for another task. */
+		onanother: () => void;
 	}
-	let { recipe, info, savedId, starterPath, sampleLogo }: Props = $props();
+	let { task, onanother }: Props = $props();
+	const { recipe, info, savedId, starterPath, sampleLogo } = untrack(() => task.source);
+	const { asks, errors, first } = info;
 
-	let run = $state.raw(new RunState());
-	let files = $state<TFile[]>([]);
-	let sample = $state(false);
+	const run = $derived(task.run);
+	const files = $derived(task.files);
+	const { canGoOn, example, sample } = $derived(task);
 	let preparing = $state(false);
 	let reading = $state(0);
-	let secrets = $state<Record<string, string>>({});
-	let rejected = $state<string[]>([]);
 	let revision = 0;
-	let entries = $state.raw<TFile[]>([]);
-	let reports = $state.raw<UiMessage[][]>([]);
-	let photos = $state.raw<PhotoPack>();
-	let pack = $state<(() => void) | undefined>();
-	let scanChecked = $state(false);
-	const saves = studioDownloads();
-
-	/**
-	 * What can be chosen here before the run, as one tool's settings, so that a link carries them
-	 * (`#language=hindi&size=large`).
-	 */
-	const offered = $derived({
-		kind: 'transform' as const,
-		params: info.steps.flatMap((step) => step.choices)
-	});
-	let chosen = $state<Params>(untrack(() => startParams(offered.params)));
-	/** The recipe as it is set now. */
-	const tuned = $derived<Recipe>({
-		...recipe,
-		steps: recipe.steps.map((step, i) => {
-			const own = info.steps[i]!.choices.map(({ id }) => [id, chosen[id]!] as const);
-			return { ...step, params: { ...step.params, ...Object.fromEntries(own) } };
-		})
-	});
-	const steps = $derived(
-		tuned.steps.map(({ tool, params, onError }, i): PipelineStep => {
-			const extra: Record<string, string> = {};
-			for (const a of asks)
-				if (a.step === i) extra[a.param] = secrets[`${a.step}.${a.param}`] ?? '';
-			return { tool, params: { ...params, ...extra }, onError };
-		})
-	);
-	/** The steps as they last ran, to tell what changed since. */
-	let ran = $state.raw<PipelineStep[]>([]);
-	const unchanged = (count: number) =>
-		JSON.stringify(ran.slice(0, count)) === JSON.stringify(steps.slice(0, count));
-	/** What the last run needs, also to go on: the steps before may have left something in it. */
-	let runner: Executor;
-	let checks: UiMessage[][] = [];
-	let zipRequested = false;
-	/** It's in “Your recipes”, set as it is now. */
-	let savedAs = $state('');
-	const keptRecipe = $derived(savedAs === JSON.stringify(tuned));
 	/** What the first run downloads is here already. */
 	let here = $state(false);
 
-	const example = $derived<Example | undefined>(
-		sampleLogo
-			? 'logo'
-			: starterPath === '/recipes/csv-to-api-json'
-				? 'csv'
-				: starterPath === '/recipes/product-photo-pack'
-					? 'photos'
-					: starterPath === '/recipes/scan-to-searchable-pdf'
-						? 'pages'
-						: undefined
-	);
 	const cost = $derived(
 		[
 			example === 'pages' ? tr('Printed English only.') : '',
@@ -130,53 +54,43 @@
 			.filter(Boolean)
 			.join(' ')
 	);
-	const photoLimit = $derived(
-		Number(recipe.steps.find((s) => s.tool === 'image.compress')?.params.targetKB)
-	);
-	const reviewOK = $derived((example !== 'pages' || scanChecked) && !photos?.warnings);
-	const first = $derived(info.first);
-	const errors = $derived(info.errors);
-	const asks = $derived(info.asks);
-	const required = $derived(asks.filter((a) => a.required));
-	const optional = $derived(asks.filter((a) => !a.required));
+	const reviewOK = $derived((example !== 'pages' || task.scanChecked) && !task.photos?.warnings);
+	const required = asks.filter((a) => a.required);
+	const optional = asks.filter((a) => !a.required);
 	const ready = $derived(
-		!errors.length &&
-			files.length > 0 &&
-			asks.every((a) => !a.required || secrets[`${a.step}.${a.param}`]) &&
-			!reading &&
-			!preparing &&
-			!run.running
+		!errors.length && files.length > 0 && task.filled && !reading && !preparing && !task.running
 	);
-	const reduceFirst = $derived(first?.batch === 'reduce');
+	const reduceFirst = first?.batch === 'reduce';
 	/** Large optional downloads (e.g. the Office engine) that steps fetch the first time they run. */
-	const downloads = $derived(
-		info.packs
-			.map((id) => MODEL_PACKS.find((p) => p.id === id && p.optional))
-			.filter((p): p is Pack => !!p)
+	const downloads = info.packs
+		.map((id) => MODEL_PACKS.find((p) => p.id === id && p.optional))
+		.filter((p): p is Pack => !!p);
+	const completed = $derived(
+		(run?.items ?? [])
+			.filter((item) => item.status === 'done')
+			.map((item) => ({ index: item.index, file: task.given[item.index]! }))
 	);
-	const completed = $derived(run.items.filter((item) => item.status === 'done'));
-	const finished = $derived(run.status === 'done' && run.results.length > 0);
+	const finished = $derived(run?.status === 'done' && run.results.length > 0);
 	/** Long enough to show. */
-	const working = $derived(run.running && run.shown);
+	const working = $derived(!!run?.running && run.shown);
 	/** It failed or was stopped. On phones, what to do now comes before the steps, not after them. */
-	const ended = $derived(run.status === 'error' || run.status === 'cancelled');
-	/** The rest of it still fits what is set now. */
-	const canGoOn = $derived(!run.running && !!run.kept && unchanged(run.kept.settled));
+	const ended = $derived(run?.status === 'error' || run?.status === 'cancelled');
 	/** How many files there are. The keyboard goes there when the button that added them makes way for them. */
 	let count = $state<HTMLElement>();
 
-	$effect(() => holdFiles([...files, ...run.holds]));
-
 	$effect(() => {
-		if (files.length) void loadEngine().catch(() => {});
+		if (files.length) void loadRuntime().catch(() => {});
 	});
 
 	// A link can bring settings, also while the page is open.
 	$effect(() => {
-		const given = readSettings(offered, page.url.hash);
+		const { hash } = page.url;
+		if (!hash || hash === task.link) return;
+		task.link = hash;
+		const given = readSettings(task.offered, hash);
 		if (!Object.keys(given).length) return;
 		untrack(() => {
-			if (!run.running) chosen = applySettings(offered, chosen, given);
+			if (!task.running) task.chosen = applySettings(task.offered, task.chosen, given);
 		});
 	});
 
@@ -185,55 +99,35 @@
 			add(shelf.get(ui.handoff));
 			ui.handoff = [];
 		}
-		void lookForPacks();
 		return () => {
 			revision++;
 			preparing = false;
-			run.reset();
 		};
 	});
 
-	/** For the link to this page, as it is set now. */
-	export const settings = () => writeSettings(offered, chosen);
-	/** For the recipe builder. */
-	export const asSet = () => $state.snapshot(tuned);
-
+	// Again after a run, which may have brought it.
+	$effect(() => {
+		if (!task.running) void lookForPacks();
+	});
 	async function lookForPacks() {
 		here = info.packs.length > 0 && (await onDevice(info.packs).catch(() => false));
 	}
 
-	function resetRun() {
-		run.reset();
-		// An aborted run can still settle after the next selection.
-		run = new RunState();
-		saves.reset();
-		entries = [];
-		reports = [];
-		photos = undefined;
-		pack = undefined;
-		scanChecked = false;
-	}
-
 	function clear() {
 		revision++;
-		files = [];
-		sample = false;
-		rejected = [];
-		secrets = {};
-		resetRun();
+		task.clear();
 		void focusFile();
 	}
 
 	function add(list: TFile[]) {
 		if (!first) return;
-		if (run.status !== 'idle') resetRun();
 		const ok = list.filter((f) => accepts(first.accepts, f.type));
-		rejected = list.filter((f) => !accepts(first.accepts, f.type)).map((f) => f.name);
-		files = [...files, ...ok];
+		task.rejected = list.filter((f) => !accepts(first.accepts, f.type)).map((f) => f.name);
+		task.arrange([...files, ...ok]);
 	}
 
 	async function onfiles(list: File[]) {
-		if (run.running) return;
+		if (task.running) return;
 		if (sample) clear();
 		if (preparing) revision++;
 		const started = revision;
@@ -265,7 +159,7 @@
 			// A real selection made while an example rendered always takes precedence.
 			if (started !== revision || reading || files.length) return;
 			add(inputs);
-			sample = true;
+			task.sample = true;
 		} catch {
 			if (started !== revision) return;
 			toasts.show({
@@ -282,120 +176,33 @@
 	}
 
 	function remove(index: number) {
-		if (files.length === 1) clear();
-		else {
-			resetRun();
-			files = files.filter((_, i) => i !== index);
-			// Not the next file's button: people would remove that one, too, without noticing.
-			void keepFocus(() => count, { preventScroll: true });
-		}
+		if (files.length === 1) return clear();
+		task.arrange(files.filter((_, i) => i !== index));
+		// Not the next file's button: people would remove that one, too, without noticing.
+		void keepFocus(() => count, { preventScroll: true });
 	}
 
 	function move(from: number, to: number) {
 		if (to < 0 || to >= files.length || from === to) return;
-		resetRun();
 		const next = [...files];
 		const [m] = next.splice(from, 1);
 		next.splice(to, 0, m!);
-		files = next;
-	}
-
-	function waitForZip(signal: AbortSignal) {
-		signal.throwIfAborted();
-		return new Promise<void>((resolve, reject) => {
-			const cancel = () => reject(new CancelledError());
-			signal.addEventListener('abort', cancel, { once: true });
-			pack = () => {
-				signal.removeEventListener('abort', cancel);
-				pack = undefined;
-				resolve();
-			};
-		});
-	}
-
-	function save(file: TFile) {
-		try {
-			saves.save(file);
-		} catch {
-			toasts.show({
-				kind: 'error',
-				title: 'Could not start the download. Check the browser’s download settings.'
-			});
-		}
+		task.arrange(next);
 	}
 
 	async function start() {
-		if (!ready) return;
-		resetRun();
-		checks = [];
-		zipRequested = false;
-		const job = run;
-		runner = withBrandKits(steps, {
-			async run(tool, inputs, params, hooks) {
-				if (example === 'csv' && hooks.item && tool.id !== 'data.json-format') {
-					const report = (checks[hooks.item.index] ??= []);
-					return executor.run(tool, inputs, params, {
-						...hooks,
-						onLog(message) {
-							report.push(message);
-							hooks.onLog(message);
-						}
-					});
-				}
-				if (tool.id === 'archive.zip' && example === 'photos') {
-					const { photoPack } = await import('./photo-pack.js');
-					hooks.signal.throwIfAborted();
-					photos = photoPack(inputs, photoLimit);
-					inputs = photos.entries;
-					await job.hold(waitForZip(hooks.signal));
-					zipRequested = true;
-				} else if (tool.id === 'archive.zip' && example === 'logo') {
-					hooks.signal.throwIfAborted();
-					entries = inputs;
-				}
-				return executor.run(tool, inputs, params, hooks);
-			}
-		});
-		await follow(job, () => job.start(steps, files, options()));
-	}
-
-	/** The rest of a run that failed or was stopped, with what its finished steps made. */
-	async function goOn() {
-		const job = run;
-		if (canGoOn) await follow(job, () => job.resume(steps, files, options()));
-	}
-
-	const options = () => ({ recipe: true, sample, executor: runner });
-
-	async function follow(job: RunState, begin: () => Promise<boolean>) {
-		ran = $state.snapshot(steps);
-		const ok = await begin();
-		if (job !== run || run.running) return;
-		pack = undefined;
-		if (run.status === 'cancelled') {
-			saves.reset();
-			entries = [];
-			photos = undefined;
-		}
-		if (!ok || !run.results.length) return;
-		reports = checks;
-		if (!sample) {
-			shelf.add(run.results, 'recipe');
-			if (savedId) recipes.markRun(savedId);
-		}
-		if (zipRequested) save(run.results[0]!);
+		if (ready) await task.start();
 	}
 
 	function saveCopy() {
-		const saved = recipes.save(asSet());
+		const id = task.keep();
 		toasts.show({
 			kind: 'success',
 			title: 'Saved to your recipes',
 			body: 'Find it on the Recipes page — it stays in this browser.'
 		});
-		// What a run made, or kept, is only on this page.
-		if (run.status === 'idle') void goto(link(`/recipes/run?id=${saved.id}`), { replace: true });
-		else savedAs = JSON.stringify(tuned);
+		// Files, and what a run made of them, are only on this page.
+		if (!run && !files.length) void goto(link(`/recipes/run?id=${id}`), { replace: true });
 	}
 </script>
 
@@ -435,23 +242,23 @@
 {#snippet review()}
 	{#if example === 'logo'}
 		{#await import('./BrandPreview.svelte') then { default: BrandPreview }}
-			<BrandPreview {entries} />
+			<BrandPreview entries={task.entries} />
 		{:catch}
 			<p role="alert">{tr('Could not open the results. Check your connection and run again.')}</p>
 		{/await}
 	{:else if example === 'csv'}
 		{#await import('./CsvReview.svelte') then { default: CsvReview }}
 			<CsvReview
-				inputs={completed.map((item) => files[item.index]!)}
-				checks={completed.map((item) => reports[item.index] ?? [])}
-				outputs={run.results}
+				inputs={completed.map(({ file }) => file)}
+				checks={completed.map(({ index }) => task.reports[index] ?? [])}
+				outputs={run!.results}
 			/>
 		{:catch}
 			<p role="alert">{tr('Could not open the results. Check your connection and run again.')}</p>
 		{/await}
 	{:else if example === 'pages'}
 		{#await import('./ScanReview.svelte') then { default: ScanReview }}
-			<ScanReview file={run.results[0]!} inputs={files} bind:checked={scanChecked} />
+			<ScanReview file={run!.results[0]!} inputs={task.given} bind:checked={task.scanChecked} />
 		{:catch}
 			<p role="alert">{tr('Could not open the results. Check your connection and run again.')}</p>
 		{/await}
@@ -459,24 +266,29 @@
 {/snippet}
 
 {#snippet work()}
-	<RunView
-		{run}
-		inputs={files}
-		steps={info.steps.map((step) => step.title)}
-		ongoon={canGoOn ? goOn : undefined}
-		onagain={start}
-	/>
+	{#if run}
+		<RunView
+			{run}
+			inputs={task.given}
+			steps={info.steps.map((step) => step.title)}
+			ongoon={canGoOn ? task.goOn : undefined}
+			onagain={start}
+			onanother={sample ? undefined : onanother}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet choices(i: number)}
 	<ParamsForm
 		specs={info.steps[i]!.choices}
 		idPrefix="step-{i + 1}"
-		bind:values={() => ({ ...recipe.steps[i]!.params, ...chosen }), (values) => (chosen = values)}
+		bind:values={
+			() => ({ ...recipe.steps[i]!.params, ...task.chosen }), (values) => (task.chosen = values)
+		}
 	/>
 {/snippet}
 
-<RunGuard {run} title={starterPath ? tr(recipe.name) : recipe.name} onended={lookForPacks} />
+{#if run}<RunTitle {run} />{/if}
 <div class="runner">
 	<div class="col main">
 		{#if errors.length}
@@ -506,7 +318,7 @@
 				/>
 				{#if example === 'pages'}<CameraButton {onfiles} />{/if}
 			</div>
-		{:else if working || run.kept}
+		{:else if run && (working || run.kept)}
 			<FileLine {files} precious={run.precious} onclear={run.running ? undefined : clear} />
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
@@ -541,28 +353,29 @@
 						title={tr('Add more')}
 					/>
 					{#if example === 'pages'}<CameraButton {onfiles} />{/if}
-				{:else if run.status !== 'done'}
+				{:else if run?.status !== 'done'}
 					{@render ownFiles()}
 				{/if}
 			</section>
 		{/if}
 
-		{#if rejected.length}
+		{#if task.rejected.length}
+			{@const { length } = task.rejected}
 			<p class="warn" role="status">
 				<Icon name="info" size={16} />
 				{tr("The first step ({title}) can't use {value}{value2}.", {
 					title: tr(first?.title),
-					value: rejected.slice(0, 3).join(', '),
-					value2:
-						rejected.length > 3 ? ' ' + tr('and {value} more', { value: rejected.length - 3 }) : ''
+					value: task.rejected.slice(0, 3).join(', '),
+					value2: length > 3 ? ' ' + tr('and {value} more', { value: length - 3 }) : ''
 				})}
 			</p>
 		{/if}
 
 		{#if ended}{@render work()}{/if}
+		{#if task.problem}<p role="alert">{tr(task.problem)}</p>{/if}
 	</div>
 
-	<RunPanel pinned={files.length > 0 && !finished && !canGoOn} working={working && !run.waiting}>
+	<RunPanel pinned={files.length > 0 && !finished && !canGoOn} working={working && !run?.waiting}>
 		<section class="card panel" aria-labelledby="steps-h">
 			<h2 id="steps-h" class="eyebrow">
 				{tr(recipe.steps.length === 1 ? '{count} step' : '{count} steps', {
@@ -571,11 +384,12 @@
 			</h2>
 			<RecipeSteps
 				steps={info.steps}
-				states={run.steps}
-				preparing={run.preparing !== null}
+				states={run?.steps}
+				preparing={!!run && run.preparing !== null}
+				queued={run?.queued}
 				choices={working ? undefined : choices}
 			/>
-			{#if run.status === 'idle' && !here}
+			{#if !run && !here}
 				{#each downloads as p (p.id)}
 					<p class="muted small">
 						<Icon name="download" size={14} />
@@ -600,7 +414,7 @@
 								class="input"
 								type="password"
 								autocomplete="new-password"
-								bind:value={secrets[`${a.step}.${a.param}`]}
+								bind:value={task.secrets[`${a.step}.${a.param}`]}
 							/>
 						</label>
 					{/each}
@@ -620,33 +434,33 @@
 								class="input"
 								type="password"
 								autocomplete="new-password"
-								bind:value={secrets[`${a.step}.${a.param}`]}
+								bind:value={task.secrets[`${a.step}.${a.param}`]}
 							/>
 						</label>
 					{/each}
 				</details>
 			{/if}
 
-			{#if cost && files.length && run.status === 'idle'}
+			{#if cost && files.length && !run}
 				<p class="muted cost"><Icon name="download" size={16} /> {cost}</p>
 			{/if}
 		</section>
 		{#snippet button(free: boolean)}
-			{#if working}
+			{#if run && working}
 				{#if run.waiting}<strong>{tr('Review before saving')}</strong>{/if}
 				<StopButton {run} />
 			{:else}
 				<!-- Once there is a result, or something to go on with, that is the main action. -->
 				<Button
-					variant={(finished && unchanged(steps.length)) || canGoOn ? 'secondary' : 'primary'}
+					variant={(finished && task.unchanged()) || canGoOn ? 'secondary' : 'primary'}
 					size="lg"
 					full
 					icon="play"
-					busy={run.running}
+					busy={task.running}
 					disabled={!ready || !free}
 					onclick={start}
 				>
-					{run.kept && !run.running
+					{run?.kept && !run.running
 						? tr('Start over')
 						: finished
 							? tr('Run again')
@@ -662,33 +476,35 @@
 					<Button
 						variant="ghost"
 						full
-						icon={keptRecipe ? 'check' : 'plus'}
-						disabled={keptRecipe}
+						icon={task.kept ? 'check' : 'plus'}
+						disabled={task.kept}
 						onclick={saveCopy}
 					>
-						{keptRecipe ? tr('Saved') : tr('Save to my recipes')}
+						{task.kept ? tr('Saved') : tr('Save to my recipes')}
 					</Button>
 				</div>
 			{/if}
 		{/snippet}
 	</RunPanel>
 
-	{#if run.status !== 'idle' && !ended}
+	{#if run && !ended}
 		<div class="col output">
-			{#if photos}
+			{#if task.photos}
 				{#await import('./PhotoReview.svelte') then { default: PhotoReview }}
 					<PhotoReview
-						{photos}
-						inputs={completed.map((item) => files[item.index]!)}
-						total={files.length + rejected.length}
-						onsave={save}
-						{pack}
+						photos={task.photos}
+						inputs={completed.map(({ file }) => file)}
+						total={files.length + task.rejected.length}
+						onsave={task.save}
+						pack={task.pack}
 					/>
 				{:catch}
 					<p role="alert">
 						{tr('Could not open the results. Check your connection and run again.')}
 					</p>
-					{#if pack}<Button icon="download" onclick={pack}>{tr('Download ZIP')}</Button>{/if}
+					{#if task.pack}<Button icon="download" onclick={task.pack}>
+							{tr('Download ZIP')}
+						</Button>{/if}
 				{/await}
 			{/if}
 
@@ -696,15 +512,19 @@
 				<Results
 					{sample}
 					{review}
-					outdated={!unchanged(steps.length)}
+					outdated={!task.unchanged()}
 					replaceSample={sample ? ownFiles : undefined}
 					results={run.results}
-					inputs={files}
+					inputs={task.given}
 					inputBytes={run.inputBytes}
 					outputBytes={run.outputBytes}
 					milestone={run.milestone}
-					publicPath={run.canRecommend && !rejected.length && reviewOK ? starterPath : undefined}
+					publicPath={run.canRecommend && !task.rejected.length && reviewOK
+						? starterPath
+						: undefined}
 					zipName="{recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.zip"
+					until={sample ? task.until : undefined}
+					onsaved={() => (task.saved = true)}
 				/>
 				{#if run.errors.length}
 					<p class="warn" role="status">
@@ -720,7 +540,7 @@
 	{/if}
 	<!-- Only what matters: every tick would drown out the rest. -->
 	<p class="visually-hidden" aria-live="polite">
-		{run.said.map((text) => tr(text)).join('. ')}
+		{run?.said.map((text) => tr(text)).join('. ')}
 	</p>
 </div>
 

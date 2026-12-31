@@ -138,12 +138,18 @@ export interface ToolMeta {
 	 */
 	mainWhen?: { param: string; equals: string };
 	needs?: Capability[];
-	/** Heavy tools (WASM/AI) run with concurrency 1 and are terminated on cancel. */
+	/** It can take minutes (video, sound, WASM, AI). Within a run it works on one file at a time. */
 	heavy?: boolean;
+	/** For heavy tools: with less than this many MB in a run it takes only seconds, so it counts as small. Default 0. */
+	heavyFrom?: number;
 	/** AI/WASM packs this tool requires (ids from the asset manifest, or an engine's from the app's packs.ts). */
 	packs?: string[];
-	/** Rough multiplier of input bytes needed at peak (memory admission). Default 3. */
+	/** Packs that it can need instead or as well, depending on the settings or the file. */
+	morePacks?: string[];
+	/** How many times the size of its files it needs in memory. Default 3, or 0 with `memory`. */
 	memoryFactor?: number;
+	/** MB that it needs however small or large the files are: for a model, or as it works on them in pieces. Measured. */
+	memory?: number;
 	/** Custom UI component key (studios and tools with bespoke editors). */
 	ui?: string;
 	/** Studio takes handoffs once, in memory, without adding files to the shelf or a recent visit. */
@@ -194,6 +200,8 @@ export interface DeviceInfo {
 	platform: 'ios' | 'android' | 'desktop';
 	/** Working-set budget in bytes for concurrently running jobs. */
 	memoryBudget: number;
+	/** How many big tasks can work at the same time. */
+	bigTasks: number;
 	/** Worker pool size for light tools. */
 	poolSize: number;
 	webgpu: boolean;

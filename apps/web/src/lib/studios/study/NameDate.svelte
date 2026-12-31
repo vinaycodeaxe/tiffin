@@ -164,7 +164,7 @@
 		const fileName = renameFile(photo.name, { ext: 'jpg', suffix: 'name-date' });
 		const png = makeFile('photo.png', 'image/png', await canvasToBlob(canvas, 'image/png'));
 		const { registry } = await catalogue();
-		const tool = { ...registry.require('image.resize'), heavy: true };
+		const tool = registry.require('image.resize');
 		let { width, height } = plan;
 		for (let i = 0; i < 6; i++) {
 			throwIfAborted(signal);

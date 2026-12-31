@@ -2,32 +2,24 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { ToolPath } from '#lib/i18n/tool-pages.js';
 	import { onMount, untrack, type Component } from 'svelte';
-	import { goto, type BeforeNavigate } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
 		accepts,
 		applySettings,
-		combines,
 		encodeRecipe,
 		formatBytes,
 		paramActive,
 		readSettings,
-		resolveParams,
-		startParams,
-		ToolRegistry,
 		uiLabel,
-		writeSettings,
 		type Params,
 		type TFile,
-		type ToolMeta,
 		type UiMessage
 	} from '@tiffin/core';
-	import { sizeTarget, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
 	import { focusFile, holdFocus, keepFocus } from '#lib/focus.js';
 	import { loadError } from '#lib/offline.js';
 	import { link } from '#lib/paths.js';
-	import { loadEngine, RunState } from '#lib/engine/run.svelte.js';
-	import { holdFiles } from '#lib/storage/held-files.js';
+	import { loadRuntime } from '#lib/run/task.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -42,41 +34,37 @@
 	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 	import PasteText from './PasteText.svelte';
 	import { assists, type AssistProps } from './assist';
+	import { loadScreen, screenNow } from './screen.js';
+	import type { ToolTask } from './tool-task.svelte.js';
 
 	interface Props {
-		tool: ToolMeta;
+		/** What is shown here. It can be at work or over already. */
+		task: ToolTask;
 		/** Settings of the page itself, such as the size it is for. */
 		start?: Params;
 		path: ToolPath;
 		/** Of tools with the Office engine: how much it is. */
 		office?: { download: number; disk: number };
+		/** Frees the page for another task. */
+		onanother: () => void;
 	}
-	let { tool, start: preset, path, office }: Props = $props();
-	/** Running and saving a recipe need only this tool, not the whole catalogue. */
-	const registry = $derived(new ToolRegistry([tool]));
+	let { task, start: preset, path, office, onanother }: Props = $props();
+	const { tool } = untrack(() => task);
 
-	let files = $state<TFile[]>([]);
-	let target = $state<SizeTarget>();
-	let sample = $state(false);
-	/** The sample was made here or in the tool before: neither it nor its result goes on the shelf or into the stats. */
-	let example = $state(false);
+	const files = $derived(task.files);
+	const inputs = $derived(task.inputs);
+	const params = $derived(task.params);
+	const run = $derived(task.run);
 	let preparing = $state(false);
 	let sampleError = $state<UiMessage | null>(null);
 	let sampling: AbortController | undefined;
-	/** The settings a sample replaced, to put back when it is cleared. */
-	let usual: Params | undefined;
 	let reviewing = $state(false);
 	let initials = $state(false);
 	const privateMode = $derived(reviewing || initials);
-	/** From the start, so the page is built with the same options that it then shows. */
-	let params = $state<Params>(untrack(() => ({ ...startParams(tool.params), ...preset })));
-	let run = $state.raw(new RunState());
 	let revision = 0;
-	let rejected = $state<string[]>([]);
-	let pasted = $state('');
-	const assist = untrack(() => (tool.ui ? assists[tool.ui] : undefined));
+	const assist = tool.ui ? assists[tool.ui] : undefined;
 	/** Its controls bring a PDF engine along, so they come with the first file, or ahead of it where there's room. */
-	const heavy = untrack(() => tool.ui === 'pdf-print-colours');
+	const heavy = tool.ui === 'pdf-print-colours';
 	let Assist = $state<Component<AssistProps> | null>(null);
 	/** Office tools: the engine card (download, readiness, or why it can't run here). */
 	let OfficeEngine = $state<typeof import('#lib/studios/OfficeEngine.svelte').default | null>(null);
@@ -85,87 +73,43 @@
 	let officeRunLabel = $state<string | null>(null);
 	let officeBusy = $state(false);
 	let officeLook = $state.raw(unchecked);
-	let runs = $state(0);
-	let ran = $state.raw<{ files: TFile[]; params: string }>();
-	/** “More options” is open. */
-	let more = $state(false);
 	/** How many files there are. The keyboard goes there when the button that added them makes way for them. */
 	let count = $state<HTMLElement>();
 	/** What shows a run comes with the first file. RecipeRunner has it from the start, and so the offline shell too. */
-	let screen = $state.raw<typeof import('#lib/run/screen.js')>();
-	const loadScreen = async () => (screen ??= await import('#lib/run/screen.js'));
+	let screen = $state.raw(screenNow());
 
-	const reduce = $derived(combines(tool, params));
+	const { reduce } = $derived(task);
 	const zipSelection = $derived(tool.ui === 'zip-contents' && !!params.only);
 	const privateChoices = $derived(
 		zipSelection ||
 			(tool.id === 'pdf.stamp' && !!(params.header || params.footer || params.date)) ||
 			(tool.ui === 'pdf-region' && params.mode === 'area')
 	);
-	/** Typed or pasted text is the input until files are added. */
-	const pastedFile = $derived.by((): TFile | null => {
-		if (!tool.textInput || files.length || !pasted.trim()) return null;
-		return {
-			name: tool.textInput.name,
-			type: 'text/plain',
-			blob: new Blob([pasted], { type: 'text/plain' })
-		};
-	});
-	const inputs = $derived(pastedFile ? [pastedFile] : files);
-	const canRun = $derived(inputs.length >= (tool.minFiles ?? 1) && !run.running && !officeBusy);
+	const canRun = $derived(inputs.length >= (tool.minFiles ?? 1) && !task.running && !officeBusy);
 	/** The result on screen is up to date, so Download is the main action until something changes. */
-	const unchanged = $derived(ran?.files === inputs && ran.params === JSON.stringify(params));
-	const settled = $derived(run.status === 'done' && run.results.length > 0 && unchanged);
+	const settled = $derived(run?.status === 'done' && run.results.length > 0 && task.unchanged);
 	/** Long enough to show. */
-	const working = $derived(run.running && run.shown && !!screen);
+	const working = $derived(!!run?.running && run.shown && !!screen);
 	/** It failed or was stopped. On phones, what to do now comes before the options, not after them. */
-	const ended = $derived(run.status === 'error' || run.status === 'cancelled');
-	/** The rest of it still fits what is set now. */
-	const canGoOn = $derived(!run.running && !!run.kept && unchanged);
+	const ended = $derived(run?.status === 'error' || run?.status === 'cancelled');
+	const { canGoOn } = $derived(task);
 	const runLabel = $derived(
 		inputs.length > 1 && !reduce
 			? tr('{title} · {count} files', { title: tr(tool.title), count: inputs.length })
 			: tr(tool.title)
 	);
 
-	$effect(() => holdFiles([...files, ...run.holds]));
-
-	// Editing the text makes earlier results stale.
-	$effect(() => {
-		void pasted;
-		untrack(() => {
-			if (run.status !== 'idle' && !run.running) run.reset();
-		});
-	});
-
 	let noCodecs = $state(false);
-
-	// Discard stale previews and downloads on any change to the reviewed selection. What is kept of a run that didn't
-	// finish isn't stale: it can still be saved, and goes only when it's cleared.
-	$effect(() => {
-		if (!tool.privateWorkspace) return;
-		void params;
-		void files;
-		untrack(() => {
-			if (run.status === 'idle' || (run.kept && !run.running)) return;
-			run.reset();
-			run = new RunState();
-		});
-	});
-
-	/** Another language version of this page keeps the run. */
-	const stays = ({ to }: BeforeNavigate) =>
-		to?.route.id === page.route.id && to?.params?.slug === page.params.slug;
 
 	onMount(() => {
 		noCodecs = !!tool.needs?.includes('webcodecs') && typeof VideoDecoder === 'undefined';
 		const transfer = ui.takeTemporary(tool.id);
 		if (transfer.length) {
-			sample = example = transfer[0]?.from === 'sample';
+			task.sample = task.example = transfer[0]?.from === 'sample';
 			addTFiles(transfer);
 		} else if (!tool.privateWorkspace && ui.handoff.length) {
 			const picked = shelf.get(ui.handoff);
-			sample = picked.length === 1 && picked[0]?.from === 'sample';
+			task.sample = picked.length === 1 && picked[0]?.from === 'sample';
 			addTFiles(picked);
 			ui.handoff = [];
 		}
@@ -174,7 +118,6 @@
 		return () => {
 			revision++;
 			sampling?.abort();
-			run.reset();
 		};
 	});
 
@@ -182,16 +125,23 @@
 	$effect(() => {
 		if (!started) return;
 		if (heavy) void loadControls();
-		void Promise.all([loadScreen(), loadEngine()]).catch(() => {});
+		void loadRuntime().catch(() => {});
+		void loadScreen().then(
+			(found) => (screen = found),
+			() => {}
+		);
 	});
 
 	// A link can bring settings, also while the tool is open. What was typed or marked by then stays.
 	$effect(() => {
-		const given = readSettings(tool, page.url.hash);
+		const { hash } = page.url;
+		if (!hash || hash === task.link) return;
+		task.link = hash;
+		const given = readSettings(tool, hash);
 		if (!Object.keys(given).length) return;
 		untrack(() => {
-			params = applySettings(tool, params, given);
-			more ||= tool.params.some((spec) => spec.advanced && spec.id in given);
+			task.params = applySettings(tool, task.params, given);
+			task.more ||= tool.params.some((spec) => spec.advanced && spec.id in given);
 		});
 	});
 
@@ -200,13 +150,8 @@
 	$effect(() => {
 		if (preset === applied) return;
 		applied = preset;
-		if (preset) params = { ...untrack(() => params), ...preset };
+		if (preset) task.params = { ...untrack(() => task.params), ...preset };
 	});
-
-	/** For a link that opens the tool the way it is set now. */
-	export function settings(): string {
-		return writeSettings(tool, params);
-	}
 
 	async function loadControls() {
 		try {
@@ -223,16 +168,14 @@
 	}
 
 	function addTFiles(list: TFile[]) {
-		if (run.running) return;
+		if (task.running) return;
 		sampling?.abort();
 		const ok = list.filter((f) => accepts(tool.accepts, f.type));
 		// The visitor's own files replace a sample. Next to it, they would count as part of it.
-		if (sample && files.length && ok.length) empty();
-		rejected = list.filter((f) => !accepts(tool.accepts, f.type)).map((f) => f.name);
-		const max = tool.maxFiles ?? Infinity;
-		files = [...files, ...ok].slice(0, max);
+		if (task.sample && files.length && ok.length) task.clear();
+		task.rejected = list.filter((f) => !accepts(tool.accepts, f.type)).map((f) => f.name);
+		task.add(ok);
 		sampleError = null;
-		if (run.status !== 'idle') run.reset();
 	}
 
 	async function trySample() {
@@ -244,12 +187,7 @@
 			const made = await sampleFiles(tool, signal);
 			// The visitor's own files take precedence over a sample still being made.
 			if (signal.aborted || files.length) return;
-			sample = example = true;
-			if (typeof tool.sample === 'object') {
-				usual = params;
-				params = { ...params, ...tool.sample };
-			}
-			addTFiles(made);
+			task.addSample(made);
 		} catch (e) {
 			if (!signal.aborted) sampleError = loadError(e, uiLabel("Couldn't prepare the sample"));
 		} finally {
@@ -272,34 +210,7 @@
 		const next = [...files];
 		const [m] = next.splice(from, 1);
 		next.splice(to, 0, m!);
-		files = next;
-	}
-
-	async function start() {
-		target = sizeTarget(tool.id, resolveParams(tool.params, params));
-		ran = { files: inputs, params: JSON.stringify(params) };
-		void loadScreen().catch(() => {});
-		await follow(run.start(steps(), inputs, options()));
-	}
-
-	/** The rest of a run that failed or was stopped. */
-	async function goOn() {
-		if (canGoOn) await follow(run.resume(steps(), inputs, options()));
-	}
-
-	const steps = () => [{ tool: tool.id, params }];
-	/**
-	 * A follow-up step (tool.then, e.g. "Combine into one PDF") runs another tool: let the run load the catalogue for it,
-	 * on demand.
-	 */
-	const options = () => ({ ...(tool.then ? {} : { registry }), sample: example });
-
-	async function follow(job: Promise<boolean>) {
-		const ok = await job;
-		if (run.running) return;
-		runs++;
-		if (!tool.privateWorkspace && !example && ok && run.results.length)
-			shelf.add(run.results, tool.id);
+		task.arrange(next);
 	}
 
 	async function saveAsRecipe() {
@@ -314,7 +225,7 @@
 				name: tool.title,
 				steps: [{ tool: tool.id, v: tool.version, params: settings }]
 			},
-			registry
+			task.registry
 		);
 		void goto(link(`/recipes/new#${code}`));
 	}
@@ -322,22 +233,9 @@
 	function clearAll() {
 		// Files that are still being read go too.
 		revision++;
-		empty();
-		void focusFile();
-	}
-
-	function empty() {
 		sampling?.abort();
-		files = [];
-		sample = example = false;
-		if (usual) params = usual;
-		usual = undefined;
-		rejected = [];
-		run.reset();
-		if (tool.privateWorkspace) {
-			params = startParams(tool.params);
-			run = new RunState();
-		}
+		task.clear();
+		void focusFile();
 	}
 
 	/** Files added here are on the shelf too, as entries of their own. */
@@ -355,22 +253,21 @@
 {/snippet}
 
 {#snippet work()}
-	{#if screen}
+	{#if screen && run}
 		<screen.RunView
 			{run}
-			{inputs}
+			inputs={task.given}
 			steps={[tool.title]}
-			ongoon={canGoOn ? goOn : undefined}
-			onagain={start}
+			ongoon={canGoOn ? task.goOn : undefined}
+			onagain={task.start}
+			onanother={task.sample ? undefined : onanother}
 		/>
-	{:else if run.error}
+	{:else if run?.error}
 		<p role="alert">{tr(run.error)}</p>
 	{/if}
 {/snippet}
 
-{#if screen}
-	<screen.RunGuard {run} title={tr(tool.title)} {stays} />
-{/if}
+{#if screen && run}<screen.RunTitle {run} />{/if}
 <div class="workspace" class:reviewing={privateMode}>
 	<div class="col">
 		{#if noCodecs}
@@ -395,7 +292,7 @@
 					</p>
 					<Button
 						icon="shield"
-						disabled={run.running}
+						disabled={task.running}
 						onclick={() => {
 							clearAll();
 							reviewing = true;
@@ -439,7 +336,7 @@
 					{tr('Could not open review. Open it once while online to save it for offline use.')}
 				</p>
 			{/await}
-		{:else if screen && (working || run.kept)}
+		{:else if screen && run && (working || run.kept)}
 			<screen.FileLine
 				files={inputs}
 				precious={run.precious}
@@ -449,7 +346,7 @@
 			<div class="start" {@attach holdFocus(() => count)}>
 				{#if tool.textInput}
 					<PasteText
-						bind:value={pasted}
+						bind:value={task.pasted}
 						placeholder={tr(tool.textInput.placeholder)}
 						accept={tool.accepts}
 						{onfiles}
@@ -474,14 +371,14 @@
 				<header>
 					<strong class="files-h" tabindex="-1" bind:this={count}>
 						<span class="step-n" aria-hidden="true">1</span>
-						{sample
+						{task.sample
 							? tr('Sample')
 							: tr(files.length === 1 ? '{count} file' : '{count} files', { count: files.length })} ·
 						{formatBytes(files.reduce((n, f) => n + f.blob.size, 0))}
 					</strong>
 					<div class="row-actions">
 						<Button size="sm" variant="ghost" icon="trash" onclick={clearAll}>
-							{sample ? tr('Clear sample') : tr('Clear')}
+							{task.sample ? tr('Clear sample') : tr('Clear')}
 						</Button>
 					</div>
 				</header>
@@ -492,12 +389,12 @@
 				<FileList
 					{files}
 					orderable={reduce}
-					onremove={sample
+					onremove={task.sample
 						? undefined
 						: (i) => {
-								if (run.running) return;
+								if (task.running) return;
 								if (tool.privateWorkspace && files.length === 1) clearAll();
-								else files = files.filter((_, j) => j !== i);
+								else task.arrange(files.filter((_, j) => j !== i));
 								// Not the next file's button: people would remove that one, too, without noticing.
 								void (files.length ? keepFocus(() => count, { preventScroll: true }) : focusFile());
 							}}
@@ -505,7 +402,7 @@
 				/>
 				{#if zipSelection}
 					<p class="hint">{tr('Select all entries before adding another ZIP.')}</p>
-				{:else if !sample && files.length < (tool.maxFiles ?? Infinity)}
+				{:else if !task.sample && files.length < (tool.maxFiles ?? Infinity)}
 					<DropZone
 						variant="more"
 						{onfiles}
@@ -519,27 +416,28 @@
 					<CameraButton
 						facing={tool.camera}
 						{onfiles}
-						label={sample ? undefined : tr('Take another photo')}
+						label={task.sample ? undefined : tr('Take another photo')}
 					/>
 				{/if}
 			</section>
 		{/if}
 
-		{#if rejected.length}
+		{#if task.rejected.length}
+			{@const { length } = task.rejected}
 			<p class="warn" role="status">
 				<Icon name="info" size={16} />
 				{tr("{title} can't use {value}{value2}.", {
 					title: tr(tool.title),
-					value: rejected.slice(0, 3).join(', '),
-					value2:
-						rejected.length > 3 ? ' ' + tr('and {value} more', { value: rejected.length - 3 }) : ''
+					value: task.rejected.slice(0, 3).join(', '),
+					value2: length > 3 ? ' ' + tr('and {value} more', { value: length - 3 }) : ''
 				})}
 			</p>
 		{/if}
 
 		{#if ended}{@render work()}{/if}
+		{#if task.problem}<p role="alert">{tr(task.problem)}</p>{/if}
 
-		{#if !privateMode && !sample && !zipSelection && shelfCandidates.length && !working && !run.kept}
+		{#if !privateMode && !task.sample && !zipSelection && shelfCandidates.length && !working && !run?.kept}
 			<details class="shelf-pick" {@attach holdFocus(() => count)}>
 				<summary>
 					<Icon name="layers" size={16} />
@@ -563,9 +461,9 @@
 				<Assist
 					files={inputs}
 					{params}
-					onparams={(p) => (params = p)}
+					onparams={(p) => (task.params = p)}
 					{tool}
-					text={pastedFile ? pasted : undefined}
+					text={task.pastedFile ? task.pasted : undefined}
 					{onfiles}
 				/>
 			</div>
@@ -581,8 +479,8 @@
 					specs={tool.params}
 					quick={tool.quick}
 					live={tool.privateWorkspace || tool.ui === 'split-plan'}
-					bind:values={params}
-					bind:more
+					bind:values={task.params}
+					bind:more={task.more}
 					idPrefix={tool.id.replace('.', '-')}
 				/>
 				{#if tool.ui !== 'pdf-region' || params.mode === 'area'}
@@ -594,7 +492,7 @@
 							<OfficeEngine
 								{tool}
 								{params}
-								recheck={runs}
+								recheck={task.runs}
 								bind:look={officeLook}
 								bind:runLabel={officeRunLabel}
 								bind:busy={officeBusy}
@@ -606,7 +504,7 @@
 				{/if}
 			</section>
 			{#snippet button(free: boolean)}
-				{#if screen && working}
+				{#if screen && run && working}
 					<screen.StopButton {run} />
 				{:else}
 					<Button
@@ -614,9 +512,9 @@
 						size="lg"
 						full
 						icon="play"
-						busy={run.running}
+						busy={task.running}
 						disabled={!canRun || !free}
-						onclick={start}
+						onclick={task.start}
 					>
 						{canGoOn ? tr('Start over') : (officeRunLabel ?? runLabel)}
 					</Button>
@@ -635,7 +533,7 @@
 		</RunPanel>
 	{/if}
 
-	{#if run.status !== 'idle' && !ended}
+	{#if run && !ended}
 		<div class="col output">
 			{#if run.status === 'done' && run.results.length}
 				<!-- RecipeRunner imports this directly, so the offline shell already has it. -->
@@ -643,17 +541,19 @@
 					<Results
 						step={3}
 						outdated={!settled}
-						{sample}
-						{example}
-						{target}
+						sample={task.sample}
+						example={task.example}
+						target={task.target}
 						results={run.results}
-						{inputs}
+						inputs={task.given}
 						inputBytes={run.inputBytes}
 						outputBytes={run.outputBytes}
 						milestone={run.milestone}
-						publicPath={run.canRecommend && !rejected.length ? path : undefined}
+						publicPath={run.canRecommend && !task.rejected.length ? path : undefined}
 						{tool}
 						zipName={`${tool.id.split('.')[1]}-results.zip`}
+						until={task.until}
+						onsaved={() => (task.saved = true)}
 						onsaverecipe={privateChoices ? undefined : saveAsRecipe}
 					/>
 				{:catch}
@@ -676,7 +576,7 @@
 	{/if}
 	<!-- Only what matters: every tick would drown out the rest. -->
 	<p class="visually-hidden" aria-live="polite">
-		{run.said.map((text) => tr(text)).join('. ')}
+		{run?.said.map((text) => tr(text)).join('. ')}
 	</p>
 </div>
 

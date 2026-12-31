@@ -1,8 +1,16 @@
-/** What the page around a tool knows about its run. */
-export const tab = $state({
-	/** What the browser's tab says before the name of the page: how far it is, or that it's over. */
-	note: '',
-	working: false
-});
+import type { Component } from 'svelte';
+import type { Tasks } from './tasks.svelte.js';
+
+/** What the pages know about the work in this tab. The code for it comes with the first file (runtime.ts). */
+export const tab = $state<{
+	/** What the browser's tab says before the name of the page: how far its task is, or that it's over. */
+	note: string;
+	/** The task on this page is at work. */
+	working: boolean;
+	/** Everything that has begun, whichever page it's on. */
+	tasks?: Tasks;
+	/** Looks after the tasks, and shows those that aren't on this page. */
+	TaskCenter?: Component;
+}>({ note: '', working: false });
 
 export const tabTitle = (title: string) => (tab.note ? `${tab.note} · ${title}` : title);

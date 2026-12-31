@@ -1,7 +1,7 @@
 import { phrase, ToolError } from '@tiffin/core';
 import packsJson from '@tiffin/tools/ai/packs.json';
 import { download, HttpError } from '@tiffin/tools/lib/download';
-import { packFileUrl, sha256Hex } from '@tiffin/tools/lib/packs';
+import { downloadFailure, packFileUrl, sha256Hex } from '@tiffin/tools/lib/packs';
 import { VENDOR_MANIFEST, vendorPath } from '@tiffin/tools/lib/vendor';
 import { PACK_CACHE } from './cache-names';
 import { ENGINE_BYTES } from './engine-bytes';
@@ -208,7 +208,8 @@ export async function downloadPack(
 			resume: p.kind === 'model',
 			onBytes: (n) => onProgress(Math.min(1, (done + n) / total))
 		}).catch((error: unknown) => {
-			if (!(error instanceof HttpError)) throw error;
+			if (signal?.aborted) throw error;
+			if (!(error instanceof HttpError)) throw downloadFailure(error);
 			throw new ToolError(
 				phrase("Couldn't download {value} (HTTP {status}).", {
 					value: f.path.split('/').pop(),

@@ -1,0 +1,39 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { holdFiles } from '#lib/storage/held-files.js';
+	import { offerBell, ring } from './bell.js';
+	import type { Task } from './task.svelte.js';
+	import { nameOf, outcome, stateOf, tasks } from './tasks.svelte.js';
+
+	/** Looks after one task, whichever page somebody is on. */
+	let { task }: { task: Task } = $props();
+	const at = $derived(stateOf(task));
+
+	// Without a gap when it goes from its page to the background: large results are deleted when nothing holds them.
+	$effect(() => holdFiles(task.holds));
+
+	$effect(() => {
+		if (at === 'working' && task.run?.shown) offerBell(task.run);
+	});
+
+	$effect(() => {
+		if (at !== 'review' && at !== 'ready' && at !== 'failed') return;
+		untrack(() => {
+			const text = tr(outcome(task));
+			void ring(task, text, `${nameOf(task)} · ${task.title}`);
+			// On its own page, that says it.
+			if (!task.place) tasks.say(`${task.title}, ${nameOf(task)}: ${text}`);
+		});
+	});
+
+	$effect(() => {
+		if (task.running || !task.place) return;
+		const look = () => {
+			if (!document.hidden) task.seen = true;
+		};
+		look();
+		document.addEventListener('visibilitychange', look);
+		return () => document.removeEventListener('visibilitychange', look);
+	});
+</script>

@@ -209,6 +209,15 @@ const stoppedEngine = (why: string) =>
 let engine: Engine | null = null;
 let sessionStore: ChunkStore | null = null;
 
+/** Settles once nobody uses the engine. */
+let free: Promise<unknown> = Promise.resolve();
+/** Stopping a document ends the engine, and with it everything that's in it. So the next one comes only after that. */
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+	const result = free.then(work);
+	free = result.catch(() => {});
+	return result;
+}
+
 /**
  * Marks an error as "the engine can't be had right now" (no download, no space, no memory to start it), as
  * opposed to a problem with one document: tools with a fallback use it then.
@@ -340,21 +349,26 @@ export async function convertWithEngine(file: TFile, opts: OfficeOptions, ctx: R
 			officeSize: formatBytes(officeSize().download)
 		})
 	);
-	throwIfAborted(ctx.signal);
-	const fresh = !engine || engine.dead;
-	const e = await startEngine(ctx);
-	if (fresh) ctx.log('Office engine ready — LibreOffice is running on this device');
-	ctx.progress(CONVERTING, phrase('Converting {name}…', { name: file.name }));
-	const job = async () => ({ name: file.name, input: await file.blob.arrayBuffer(), to: opts.to, layout: opts.layout, pdf: opts.pdf });
-	let result: { bytes: ArrayBuffer; kind: string };
-	try {
-		result = await e.convert(await job(), ctx.signal);
-	} catch (err) {
-		if ((err as { code?: string }).code !== 'threads') throw err;
-		// A new engine has all its threads in reserve again.
-		ctx.log('The Office engine got stuck waiting for a thread; it starts again for this file.');
-		result = await (await startEngine(ctx)).convert(await job(), ctx.signal);
-	}
+	const convert = async () => {
+		const job = { name: file.name, input: await file.blob.arrayBuffer(), to: opts.to, layout: opts.layout, pdf: opts.pdf };
+		throwIfAborted(ctx.signal);
+		return (await startEngine(ctx)).convert(job, ctx.signal);
+	};
+	const result = await inTurn(async () => {
+		throwIfAborted(ctx.signal);
+		const fresh = !engine || engine.dead;
+		await startEngine(ctx);
+		if (fresh) ctx.log('Office engine ready — LibreOffice is running on this device');
+		ctx.progress(CONVERTING, phrase('Converting {name}…', { name: file.name }));
+		try {
+			return await convert();
+		} catch (err) {
+			if ((err as { code?: string }).code !== 'threads') throw err;
+			// A new engine has all its threads in reserve again.
+			ctx.log('The Office engine got stuck waiting for a thread; it starts again for this file.');
+			return convert();
+		}
+	});
 	const name = renameFile(file.name, { ext: opts.to });
 	ctx.log(`${file.name} → ${name} (${formatBytes(result.bytes.byteLength)})`);
 	return makeFile(name, MIME[opts.to], new Uint8Array(result.bytes) as unknown as BlobPart);

@@ -5,7 +5,7 @@ import {
 	type TFile,
 	type ToolMeta
 } from '@tiffin/core';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prefs } from '#lib/stores/prefs.svelte.js';
 import { stats } from '#lib/stores/stats.svelte.js';
 import { loadEngine, RunState } from './run.svelte.js';
@@ -22,16 +22,29 @@ const tool = (id: string, batch: ToolMeta['batch'] = 'map') =>
 const registry = new ToolRegistry([tool('a.one'), tool('a.two'), tool('a.join', 'reduce')]);
 const file = (name: string): TFile => ({ name, type: 'text/plain', blob: new Blob(['x']) });
 
-/** The jobs that have begun. Each works until the test ends it. */
-let jobs: { files: string[]; hooks: JobHooks; done(name?: string): void; fail(): void }[];
+interface Job {
+	files: string[];
+	hooks: JobHooks;
+	/** It gets its turn. */
+	begin(): void;
+	done(name?: string): void;
+	fail(): void;
+}
+/** All jobs. Each works until the test ends it. */
+let jobs: Job[];
+/** Other tasks are at work, so every job waits until the test lets it begin. */
+let full: boolean;
 const executor: Executor = {
 	run: (_tool, files, _params, hooks) =>
 		new Promise((resolve, reject) => {
-			hooks.onStart?.();
+			const begin = () => hooks.onStart?.();
+			if (full) hooks.onWait?.();
+			else begin();
 			hooks.signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError')));
 			jobs.push({
 				files: files.map(({ name }) => name),
 				hooks,
+				begin,
 				done: (name) => resolve(name ? [file(name)] : files),
 				fail: () => reject(new Error('broken'))
 			});
@@ -47,10 +60,14 @@ async function pass(seconds: number) {
 	}
 }
 
+/** What has just happened gets through, and the clock hasn't moved. */
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
 // It comes with the first run, which takes a moment that no fake clock knows of.
 beforeAll(loadEngine);
 beforeEach(() => {
 	jobs = [];
+	full = false;
 	now = 0;
 	vi.useFakeTimers();
 	vi.spyOn(performance, 'now').mockImplementation(() => now);
@@ -169,6 +186,137 @@ it('doesn’t count the wait either when the run is stopped meanwhile', async ()
 	expect(Math.round(run.durationMs / 1000)).toBe(11 + 4);
 	const times = run.notes.map(({ at }) => at);
 	expect(times).toEqual(times.toSorted((a, b) => a - b));
+});
+
+describe('a run that waits for its turn', () => {
+	const options = { registry, executor, sample: true };
+	const one = [{ tool: 'a.one' }];
+	const seconds = (ms = 0) => Math.round(ms / 1000);
+
+	it('says so, and its clock starts with the work', async () => {
+		full = true;
+		const run = new RunState();
+		void run.start(one, [file('a')], options);
+		await settle();
+		await pass(200);
+		expect([run.queued, run.shown, run.seconds, run.minutes]).toEqual([true, true, 0, null]);
+		expect(run.said).toEqual(['Waiting for another task to finish…']);
+		jobs[0]!.begin();
+		expect(run.queued).toBe(false);
+		expect(run.said).toEqual(['a.one']);
+		for (let i = 1; i <= 60; i++) {
+			await pass(1);
+			jobs[0]!.hooks.onProgress(i / 240);
+		}
+		expect([run.seconds, run.minutes]).toEqual([60, 3]);
+		jobs[0]!.done();
+		await settle();
+		expect(seconds(run.durationMs)).toBe(60);
+		expect(seconds(run.steps[0]!.ms)).toBe(60);
+	});
+
+	it('keeps its times and its time left when it waits in the middle', async () => {
+		const run = new RunState();
+		void run.start([...one, { tool: 'a.join' }], ['a', 'b', 'c'].map(file), options);
+		await settle();
+		await pass(1);
+		for (let i = 1; i <= 40; i++) {
+			await pass(1);
+			for (const { hooks } of jobs) hooks.onProgress(i / 80);
+		}
+		full = true;
+		jobs[0]!.done();
+		jobs[1]!.done();
+		await settle();
+		await pass(1);
+		// The third file waits, and nothing else is at work.
+		expect([run.queued, run.seconds]).toEqual([true, 41]);
+		const { minutes } = run;
+		expect(minutes).not.toBeNull();
+		await pass(300);
+		expect([run.minutes, run.seconds]).toEqual([minutes, 41]);
+		jobs[2]!.begin();
+		await pass(10);
+		expect([run.queued, run.minutes, run.seconds]).toEqual([false, minutes, 51]);
+		full = false;
+		jobs[2]!.done();
+		await settle();
+		await pass(5);
+		jobs[3]!.done();
+		await settle();
+		expect(run.status).toBe('done');
+		expect(run.steps.map(({ ms }) => seconds(ms))).toEqual([51, 5]);
+		expect(seconds(run.durationMs)).toBe(56);
+	});
+
+	it('doesn’t count as waiting while another of its files is at work, or for a moment between two', async () => {
+		const run = new RunState();
+		const seen: boolean[] = [];
+		void run.start(one, ['a', 'b', 'c'].map(file), options);
+		await pass(1);
+		full = true;
+		jobs[0]!.done();
+		for (let i = 0; i < 30; i++) {
+			await pass(1);
+			seen.push(run.queued);
+		}
+		jobs[1]!.done();
+		await settle();
+		seen.push(run.queued);
+		jobs[2]!.begin();
+		await pass(5);
+		seen.push(run.queued);
+		expect(new Set(seen)).toEqual(new Set([false]));
+		expect(run.seconds).toBe(36);
+		run.reset();
+	});
+
+	it('counts from when its last job ended, however late that shows, and also while the computer sleeps', async () => {
+		const run = new RunState();
+		void run.start(one, ['a', 'b', 'c'].map(file), options);
+		await pass(10);
+		full = true;
+		jobs[0]!.done();
+		await pass(1);
+		jobs[1]!.done();
+		await settle();
+		now += 600_000;
+		await pass(1);
+		expect([run.queued, run.seconds]).toEqual([true, 11]);
+		now += 600_000;
+		await pass(1);
+		jobs[2]!.begin();
+		await pass(4);
+		expect(run.seconds).toBe(15);
+		run.reset();
+	});
+
+	it('can be stopped, and waits again when it goes on', async () => {
+		const run = new RunState();
+		const steps = [...one, { tool: 'a.join' }];
+		void run.start(steps, [file('a')], options);
+		await pass(40);
+		full = true;
+		jobs[0]!.done();
+		await settle();
+		await pass(500);
+		expect(run.queued).toBe(true);
+		run.cancel();
+		expect([run.queued, seconds(run.durationMs)]).toEqual([false, 40]);
+		await pass(60);
+		void run.resume(steps, [file('a')], options);
+		await settle();
+		await pass(100);
+		expect([run.queued, run.seconds]).toEqual([true, 0]);
+		// A job of the run before has nothing to say any more.
+		jobs[1]!.begin();
+		expect(run.queued).toBe(true);
+		jobs[2]!.begin();
+		await pass(5);
+		jobs[2]!.done();
+		await settle();
+		expect([run.status, seconds(run.durationMs)]).toEqual(['done', 45]);
+	});
 });
 
 it('knows whether everything that is finished has been saved', async () => {

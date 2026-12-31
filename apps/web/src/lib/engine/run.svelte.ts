@@ -6,6 +6,7 @@ import {
 	type Checkpoint,
 	type Executor,
 	type ItemState,
+	type JobHooks,
 	type Look,
 	type PipelineError,
 	type PipelineEvents,
@@ -17,6 +18,7 @@ import {
 } from '@tiffin/core';
 
 import { meetsSizeTarget } from '@tiffin/tools/lib/byte-limits';
+import type { Task } from './queue';
 import type { Sample, Shown } from './time-left';
 import { catalogue } from '#lib/catalogue.js';
 import { timeLeftText } from '#lib/run/texts.js';
@@ -88,6 +90,8 @@ export class RunState {
 	shown = $state(false);
 	/** It waits for the person, to check something for example. */
 	waiting = $state(false);
+	/** It waits for its turn: other tasks are at work, and nothing of this one is. */
+	queued = $state(false);
 	steps = $state<StepState[]>([]);
 	/** The steps at work: several when more than one file goes through them, each file through all of them in turn. */
 	at = $state.raw<number[]>([]);
@@ -132,12 +136,16 @@ export class RunState {
 	milestone = $state<string>();
 
 	private controller: AbortController | null = null;
+	/** Its place in the queue. */
+	private task: Task | undefined;
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private soon: ReturnType<typeof setTimeout> | undefined;
 	private started = 0;
 	private heard = 0;
-	/** Since when it waits. */
-	private paused = 0;
+	/** Since when the clock stands still, because the run waits for the person or for its turn. */
+	private paused: number | null = null;
+	/** Since when no job works, though one is waiting. Mostly that one begins right after the one before. */
+	private idle: number | null = null;
 	/** `items` are the files of the steps at work, after those that failed in earlier ones. */
 	private listed = false;
 	private failed = 0;
@@ -172,7 +180,7 @@ export class RunState {
 
 	/** Milliseconds since the start, without the time the run waited or the computer was asleep. */
 	private get elapsed(): number {
-		return (this.waiting ? this.paused : performance.now()) - this.started;
+		return (this.paused ?? performance.now()) - this.started;
 	}
 
 	private note(text: UiMessage, more: Pick<RunNote, 'finding' | 'warning'> = {}) {
@@ -239,30 +247,37 @@ export class RunState {
 		const since = this.elapsed;
 		this.timer = setInterval(() => {
 			this.beat();
-			if (!this.waiting) this.seconds = Math.floor((this.elapsed - since) / 1000);
+			if (this.idle !== null) this.queue(true, this.idle);
+			this.seconds = Math.floor((this.elapsed - since) / 1000);
 		}, 1000);
 		// Going on takes as long as it did before, so there is nothing to wait for.
 		this.soon = setTimeout(() => this.show(), from ? 0 : BRIEF);
 		try {
-			const [{ runPipeline, executor }, { registry }] = await Promise.all([
+			const [{ runPipeline, executor, newTask }, { registry }] = await Promise.all([
 				loadEngine(),
 				opts.registry ? { registry: opts.registry } : catalogue()
 			]);
 			signal.throwIfAborted();
-			this.steps = steps.map(({ tool }, i) =>
-				from && i < from.finished
-					? this.steps[i]!
-					: { tool, title: registry.require(tool).title, phase: 'waiting', share: 0 }
+			const tools = steps.map(({ tool }) => registry.require(tool));
+			this.steps = tools.map(({ id, title }, i) =>
+				from && i < from.finished ? this.steps[i]! : { tool: id, title, phase: 'waiting', share: 0 }
 			);
+			const left = () => tools.filter((_, i) => /waiting|running/.test(this.steps[i]!.phase));
+			const task = newTask(from?.files ?? files, left());
+			this.task = task;
 			let metSizeTargets = true;
+			const turns = this.turns(signal, task);
 			const result = await runPipeline(steps, files, {
 				registry,
 				executor: {
-					// Check each primary output before later recipe steps (e.g. ZIP) change its size.
 					async run(tool, inputs, params, hooks) {
-						const out = await (opts.executor ?? executor).run(tool, inputs, params, hooks);
+						const turn = turns(hooks);
+						const out = await (opts.executor ?? executor)
+							.run(tool, inputs, params, turn.hooks)
+							.finally(turn.over);
 						held.step(inputs, out);
 						signal.throwIfAborted();
+						// Check each primary output before later recipe steps (e.g. ZIP) change its size.
 						if (out[0] && !meetsSizeTarget(tool.id, params, out[0].blob.size))
 							metSizeTargets = false;
 						return out;
@@ -270,7 +285,7 @@ export class RunState {
 				},
 				signal,
 				concurrency: 2,
-				events: this.events(signal, steps.length),
+				events: this.events(signal, steps.length, () => task.left(left())),
 				from
 			});
 			signal.throwIfAborted();
@@ -314,7 +329,63 @@ export class RunState {
 		}
 	}
 
-	private events(signal: AbortSignal, count: number): PipelineEvents {
+	/** Follows the jobs of a run, to know when it waits for its turn. */
+	private turns(signal: AbortSignal, task: Task) {
+		const jobs = { waiting: 0, working: 0 };
+		const waits = () => jobs.waiting > 0 && !jobs.working;
+		return (hooks: JobHooks) => {
+			let now: keyof typeof jobs | undefined;
+			const move = (to?: keyof typeof jobs) => {
+				if (now) jobs[now]--;
+				if (to) jobs[to]++;
+				now = to;
+			};
+			const tell = (to: keyof typeof jobs) => {
+				move(to);
+				if (!signal.aborted) this.queue(waits());
+			};
+			return {
+				hooks: {
+					...hooks,
+					task,
+					onWait: () => {
+						hooks.onWait?.();
+						tell('waiting');
+					},
+					onStart: () => {
+						hooks.onStart?.();
+						tell('working');
+					}
+				},
+				over: () => {
+					move();
+					if (!signal.aborted && waits()) this.idle = performance.now();
+				}
+			};
+		};
+	}
+
+	private queue(waits: boolean, since?: number) {
+		this.idle = null;
+		if (waits === this.queued) return;
+		this.queued = waits;
+		if (waits) this.pause(since);
+		else this.go();
+		if (this.shown) this.sayWhere();
+	}
+
+	/** The clock stands still for as long as the run waits for the person or for its turn. */
+	private pause(since = performance.now()) {
+		this.paused ??= since;
+	}
+	private go() {
+		if (this.paused === null || this.waiting || this.queued) return;
+		this.heard = performance.now();
+		this.started += this.heard - this.paused;
+		this.paused = null;
+	}
+
+	private events(signal: AbortSignal, count: number, onDone: () => void): PipelineEvents {
 		/** Several files take turns in several steps, so no step has a name or a time to itself. */
 		let overlap = false;
 		/** A job that is being stopped can still report. */
@@ -355,6 +426,7 @@ export class RunState {
 				if (phase !== 'start') {
 					const began = this.began[i];
 					step.phase = phase;
+					onDone();
 					if (phase === 'failed') return;
 					step.share = 1;
 					step.ms = overlap || began === undefined ? undefined : this.elapsed - began;
@@ -425,7 +497,7 @@ export class RunState {
 	}
 
 	private reckon() {
-		if (!engine || this.preparing !== null || this.waiting) return;
+		if (!engine || this.preparing !== null || this.paused !== null) return;
 		const now = this.elapsed;
 		const left = engine.timeLeft(this.samples, now, this.estimate !== null);
 		this.estimate = engine.steady(this.estimate, left, now);
@@ -446,7 +518,10 @@ export class RunState {
 		const now = performance.now();
 		const silence = now - this.heard;
 		// While it waits, the clock stands still anyway.
-		if (silence > ASLEEP && !this.waiting) this.started += silence;
+		if (silence > ASLEEP && this.paused === null) {
+			this.started += silence;
+			if (this.idle !== null) this.idle += silence;
+		}
 		this.heard = now;
 		this.reckon();
 	}
@@ -457,6 +532,7 @@ export class RunState {
 	}
 
 	private sayWhere() {
+		if (this.queued) return this.say(uiLabel('Waiting for another task to finish…'));
 		const [step] = this.at;
 		const state = step === undefined ? undefined : this.steps[step];
 		if (!state) return;
@@ -468,16 +544,16 @@ export class RunState {
 		);
 	}
 
-	/** While the person checks something, the clock stands still. */
+	/** While the person checks something, the clock stands still, and other tasks can have its place. */
 	async hold<T>(until: Promise<T>): Promise<T> {
-		this.paused = performance.now();
 		this.waiting = true;
+		this.pause();
+		this.task?.rest();
 		try {
 			return await until;
 		} finally {
 			this.waiting = false;
-			this.heard = performance.now();
-			this.started += this.heard - this.paused;
+			this.go();
 			this.restart(this.samples.at(-1)?.share);
 		}
 	}
@@ -488,10 +564,12 @@ export class RunState {
 	) {
 		clearInterval(this.timer);
 		clearTimeout(this.soon);
+		this.task?.rest();
 		this.controller = null;
 		this.durationMs = this.elapsed;
 		this.status = status;
-		this.waiting = false;
+		this.waiting = this.queued = false;
+		this.paused = this.idle = null;
 		this.see(null);
 		if (status === 'done') this.kept = undefined;
 		else {
@@ -527,12 +605,15 @@ export class RunState {
 
 	reset(): void {
 		this.controller?.abort();
+		this.task?.rest();
 		this.controller = null;
 		clearInterval(this.timer);
 		clearTimeout(this.soon);
 		this.see(null);
 		this.status = 'idle';
-		this.shown = this.waiting = this.canRecommend = this.saved = this.listed = false;
+		this.shown = this.waiting = this.queued = false;
+		this.canRecommend = this.saved = this.listed = false;
+		this.paused = this.idle = null;
 		this.steps = [];
 		this.at = [];
 		this.items = [];

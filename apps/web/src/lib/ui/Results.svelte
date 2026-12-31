@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
-	import { onMount, untrack, type Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import {
 		extOf,
 		formatBytes,
@@ -39,6 +39,7 @@
 
 	interface Props {
 		results: TFile[];
+		/** What the run got. The list on the page can have changed since. */
 		inputs: TFile[];
 		inputBytes: number;
 		outputBytes: number;
@@ -58,6 +59,10 @@
 		/** Something changed since, so running again is the main action. */
 		outdated?: boolean;
 		onsaverecipe?: () => void;
+		/** Links to these files are released with it. */
+		until?: AbortSignal;
+		/** All of them have been saved. */
+		onsaved?: () => void;
 	}
 	let {
 		results,
@@ -75,23 +80,18 @@
 		target,
 		zipName = 'tiffin-results.zip',
 		outdated = false,
-		onsaverecipe
+		onsaverecipe,
+		until,
+		onsaved
 	}: Props = $props();
 
 	let panel: HTMLElement;
-	/** What the run got. The list can change afterwards, while these results stay. */
-	const given = untrack(() => inputs.map((f) => f.type));
+	const given = $derived(inputs.map((f) => f.type));
 	/** The one file that all of this was made from, for a next step that needs it too. */
 	const original = $derived.by((): TFile | undefined => {
-		if (given.length !== 1 || !inputs[0] || sample || example) return;
-		// A plain copy: it may go on to a worker, which can't take Svelte's proxies.
-		const { name, type, blob } = inputs[0];
-		return { name, type, blob };
+		if (inputs.length === 1 && !sample && !example) return inputs[0];
 	});
 	const recipeSample = $derived(sample && !tool);
-	const lifetime = untrack(() =>
-		tool?.privateWorkspace || recipeSample ? new AbortController() : undefined
-	);
 	onMount(() => {
 		if (sample) panel.focus({ preventScroll: true });
 		// The main button is always in view, so this can start far down. Nobody is taken from a field they're filling in.
@@ -99,7 +99,6 @@
 		const cramped = top < 0 || innerHeight - top < 500;
 		if (sample || (cramped && !document.activeElement?.matches('input, select, textarea')))
 			panel.scrollIntoView({ block: 'start', behavior: 'instant' });
-		return () => lifetime?.abort();
 	});
 
 	const verdicts = $derived(target && results.map((f) => checkSize(f.blob.size, target)));
@@ -208,16 +207,34 @@
 		toasts.show({ kind: 'success', title: 'Copied to clipboard' });
 	}
 
+	const safe: TFile[] = [];
+	function saved(...files: TFile[]) {
+		safe.push(...files);
+		if (results.every((file) => safe.includes(file))) onsaved?.();
+	}
+
+	function save(file: TFile) {
+		download(file, until);
+		saved(file);
+	}
+
 	function downloadZip() {
-		downloadAll(results, zipName, lifetime?.signal).catch(() => {
-			if (lifetime?.signal.aborted) return;
-			toasts.show({
-				kind: 'error',
-				title: "Couldn't put the files in a ZIP",
-				body: 'Try again, or download them one by one.',
-				action: { label: 'Try again', run: downloadZip }
-			});
-		});
+		downloadAll(results, zipName, until).then(
+			() => saved(...results),
+			() => {
+				if (until?.aborted) return;
+				toasts.show({
+					kind: 'error',
+					title: "Couldn't put the files in a ZIP",
+					body: 'Try again, or download them one by one.',
+					action: { label: 'Try again', run: downloadZip }
+				});
+			}
+		);
+	}
+
+	async function pass(how: (files: TFile[]) => Promise<boolean>) {
+		if (await how(results)) saved(...results);
 	}
 </script>
 
@@ -227,6 +244,7 @@
 	aria-label={tr('Results')}
 	bind:this={panel}
 	tabindex="-1"
+	data-task
 >
 	<header>
 		<h2 class:miss={!!warning}>
@@ -264,7 +282,7 @@
 				size="lg"
 				full
 				icon="download"
-				onclick={() => download(results[0]!, lifetime?.signal)}
+				onclick={() => save(results[0]!)}
 			>
 				{tr('Download')}
 			</Button>
@@ -347,7 +365,7 @@
 					<Button
 						size="sm"
 						icon="download"
-						onclick={() => download(f, lifetime?.signal)}
+						onclick={() => save(f)}
 						aria-label={tr('Download {name}', { name: f.name })}
 					>
 						<span class="word">{tr('Download')}</span>
@@ -401,12 +419,12 @@
 			<summary>{tr('More')}<Icon name="chevron-down" size={16} /></summary>
 			<div class="more">
 				{#if canShare(results)}
-					<Button size="sm" icon="share-2" onclick={() => share(results)}>
+					<Button size="sm" icon="share-2" onclick={() => pass(share)}>
 						{results.length === 1 ? tr('Share file') : tr('Share files')}
 					</Button>
 				{/if}
 				{#if results.length > 1 && canSaveToFolder()}
-					<Button size="sm" icon="folder-down" onclick={() => saveToFolder(results)}>
+					<Button size="sm" icon="folder-down" onclick={() => pass(saveToFolder)}>
 						{tr('Save to folder')}
 					</Button>
 				{/if}

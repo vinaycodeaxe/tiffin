@@ -2,6 +2,7 @@ import { phrase, formatBytes, ToolError, type RunContext } from '@tiffin/core';
 import manifest from '../ai/packs.json';
 import { HttpError, receive } from './download';
 import { PACK_CACHE, packFileUrl, sha256Hex } from './packs';
+import { isRunning, share } from './shared';
 
 /**
  * The Office engine pack (LibreOffice for WebAssembly, apps/web/scripts/office-pack.mjs): soffice.wasm and
@@ -264,29 +265,19 @@ export async function downloadChunks(
 	);
 }
 
-let inflight: { promise: Promise<void>; listeners: Set<(p: DownloadProgress) => void> } | null = null;
+const SHARED = 'office engine';
 
 /**
  * downloadChunks, once at a time: a second caller (say, the Run button while the engine card is already
  * downloading) waits for the same download and gets its progress too.
  */
 export function downloadOffice(ctx: UrlContext, store: ChunkStore, opts: DownloadOptions = {}, files: PackChunk[] = pinned): Promise<void> {
-	const listen = opts.onProgress;
-	if (inflight) {
-		const current = inflight;
-		if (listen) current.listeners.add(listen);
-		return current.promise.finally(() => listen && current.listeners.delete(listen));
-	}
-	const listeners = new Set<(p: DownloadProgress) => void>(listen ? [listen] : []);
-	const promise = downloadChunks(ctx, store, { ...opts, onProgress: (p) => listeners.forEach((l) => l(p)) }, files).finally(() => {
-		inflight = null;
-	});
-	inflight = { promise, listeners };
-	return promise;
+	const start = (signal: AbortSignal, onProgress: (p: DownloadProgress) => void) => downloadChunks(ctx, store, { ...opts, signal, onProgress }, files);
+	return share(SHARED, start, { signal: opts.signal, onNews: opts.onProgress });
 }
 
 /** Is a download of the engine running (in this page)? */
-export const officeDownloading = () => inflight !== null;
+export const officeDownloading = () => isRunning(SHARED);
 
 /** Removes the engine's chunks — and any from older versions — from the store. */
 export async function removeChunks(ctx: UrlContext, store: ChunkStore, files: PackChunk[] = pinned): Promise<void> {

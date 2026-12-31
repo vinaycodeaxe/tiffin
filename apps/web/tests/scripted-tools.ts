@@ -10,7 +10,12 @@ export type Reply =
 	| { type: 'words'; lines: { at: number; text: string }[] }
 	| { type: 'picture'; width: number; height: number }
 	| { type: 'error'; name?: string; message?: string; detail?: Text; hint?: Text }
-	| { type: 'done'; files: { name: string; type: string; text?: string }[] };
+	/** Pictures are real ones. */
+	| { type: 'done'; files: { name: string; type: string; text?: string }[] }
+	/** Done, with the files that it got. */
+	| { type: 'same' }
+	/** Done, with a result too large for memory: a file in private storage (lib/storage/work-files.ts). */
+	| { type: 'large'; name: string; mime: string; text: string };
 
 interface Job {
 	id: number;
@@ -68,24 +73,42 @@ export async function scriptTools(page: Page) {
 	async function say(job: number, reply: Reply) {
 		await jobs(job + 1);
 		await page.evaluate(
-			({ job, reply }) => {
+			async ({ job, reply }) => {
 				const send = (data: object) => window.jobs[job]!.reply(data);
+				const paint = (width: number, height: number) => {
+					const canvas = new OffscreenCanvas(width, height);
+					const draw = canvas.getContext('2d')!;
+					draw.fillStyle = 'teal';
+					draw.fillRect(0, 0, width, height);
+					return canvas;
+				};
 				if (reply.type === 'words') {
 					send({ type: 'show', look: { kind: 'words', lines: reply.lines } });
 				} else if (reply.type === 'picture') {
-					const canvas = new OffscreenCanvas(reply.width, reply.height);
-					const draw = canvas.getContext('2d')!;
-					draw.fillStyle = 'teal';
-					draw.fillRect(0, 0, reply.width, reply.height);
-					const picture = canvas.transferToImageBitmap();
+					const picture = paint(reply.width, reply.height).transferToImageBitmap();
 					send({ type: 'show', look: { kind: 'picture', picture } });
 				} else if (reply.type === 'done') {
-					const files = reply.files.map(({ name, type, text = name }) => ({
-						name,
-						type,
-						blob: new Blob([text], { type })
-					}));
-					send({ type: 'done', files });
+					const files = reply.files.map(async ({ name, type, text = name }) => {
+						const blob = type.startsWith('image/')
+							? await paint(8, 8).convertToBlob({ type })
+							: new Blob([text], { type });
+						return { name, type, blob };
+					});
+					send({ type: 'done', files: await Promise.all(files) });
+				} else if (reply.type === 'large') {
+					const { id, tab } = window.jobs[job]!;
+					send({ type: 'disk' });
+					const root = await navigator.storage.getDirectory();
+					const work = await root.getDirectoryHandle('work', { create: true });
+					const folder = await work.getDirectoryHandle(tab, { create: true });
+					const handle = await folder.getFileHandle(`${id}-1.large`, { create: true });
+					const writer = await handle.createWritable();
+					await writer.write(reply.text);
+					await writer.close();
+					const file = { name: reply.name, type: reply.mime, blob: await handle.getFile() };
+					send({ type: 'done', files: [file], stored: [handle.name] });
+				} else if (reply.type === 'same') {
+					send({ type: 'done', files: window.jobs[job]!.files.map((file) => ({ ...file })) });
 				} else if (reply.type === 'error') {
 					const { type, name = 'ToolError', message = '', ...error } = reply;
 					send({ type, error: { name, message, ...error } });

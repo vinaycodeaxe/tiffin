@@ -26,6 +26,8 @@ const page = { hidden: false };
 vi.stubGlobal('Worker', FakeWorker);
 vi.stubGlobal('document', page);
 vi.stubGlobal('location', { href: 'https://tiffin.test/' });
+// Here only one big task works at a time.
+vi.stubGlobal('navigator', { hardwareConcurrency: 4 });
 
 const { executor } = await import('#lib/engine/executor.js');
 // The first job loads this, and the pretended time wouldn't wait for it.

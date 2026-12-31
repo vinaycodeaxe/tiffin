@@ -16,9 +16,11 @@
 		steps: string[];
 		ongoon?: () => void;
 		onagain: () => void;
+		/** Frees the page for another task, while this one goes on. */
+		onanother?: () => void;
 	}
 	/** A run while it works, and what is left to say about it afterwards. The result has its own card (Results.svelte). */
-	let { run, inputs, steps, ongoon, onagain }: Props = $props();
+	let { run, inputs, steps, ongoon, onagain, onanother }: Props = $props();
 </script>
 
 {#snippet warnings()}
@@ -28,7 +30,7 @@
 {/snippet}
 
 {#if run.running}
-	{#if run.shown && !run.waiting}<WorkCard {run} />{/if}
+	{#if run.shown && !run.waiting}<WorkCard {run} {onanother} />{/if}
 	{#if run.shown}{@render warnings()}{/if}
 {:else if run.status === 'done'}
 	{@render warnings()}
