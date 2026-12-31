@@ -110,7 +110,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		const [engine, finder, ...model] = await loadPackFiles(ctx, what, [ENGINE.path, FINDER, ...modelFiles(level)]);
 		const load = ([config, generation, tokenizer, encoder, decoder]: Uint8Array[]) => {
 			const read = (json: Uint8Array | undefined) => JSON.parse(new TextDecoder().decode(json));
-			return listener.load(engine!, encoder!, decoder!, { config: read(config), generation: read(generation), tokenizer: read(tokenizer) } satisfies ModelFacts);
+			return listener.load(level, engine!, encoder!, decoder!, { config: read(config), generation: read(generation), tokenizer: read(tokenizer) } satisfies ModelFacts);
 		};
 		await Promise.all([listener.read(file, engine!, finder!), load(model)]);
 		/** Listens for the language. If that needs a better model, that one is asked again, as it also tells languages apart better. */

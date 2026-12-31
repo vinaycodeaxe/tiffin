@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneShare, heardLines, placeLine, speechParts, speechWindows, type Window } from '../src/lib/speech';
+import { doneShare, expectSpeech, heardLines, PLACE_LENGTH, placeLine, placesIn, speechIn, speechParts, speechWindows, type Window } from '../src/lib/speech';
 
 const FRAME = 0.032;
 /** Scores for a recording of `seconds` with speech in `parts`. */
@@ -58,10 +58,42 @@ describe('lines in a window', () => {
 });
 
 describe('progress', () => {
-	it('follows what is heard, and what is read where nobody speaks', () => {
-		expect(doneShare({ length: 100, read: 50, found: 50, heard: 0 })).toBeLessThan(0.02);
-		expect(doneShare({ length: 100, read: 100, found: 80, heard: 40 })).toBeCloseTo(0.51, 2);
-		expect(doneShare({ length: 100, read: 50, found: 0, heard: 0 })).toBe(0.5);
-		expect(doneShare({ length: 100, read: 100, found: 80, heard: 80 })).toBe(1);
+	it('goes on evenly, whether somebody speaks all the time, from the start, late or hardly ever', () => {
+		// How far real recordings were after so many seconds of work: what was read, found and heard. The last one is the end.
+		const runs = [
+			[[60, 1966, 1966, 449], [210, 3600, 3600, 1775], [300, 3600, 3600, 2544], [448, 3600, 3600, 3600]],
+			[[24, 852, 600, 182], [48, 1901, 682, 408], [128, 5964, 1049, 1026], [160, 8000, 1212, 1212]],
+			[[40, 3539, 0, 0], [140, 7471, 3871, 865], [260, 8000, 4001, 2150], [420, 8000, 4001, 4001]],
+			[[24, 1573, 51, 26], [48, 3539, 115, 104], [80, 6095, 204, 181], [107, 8000, 268, 268]]
+		] as [seconds: number, read: number, found: number, heard: number][][];
+		for (const run of runs) {
+			const [whole, length, speech] = run.at(-1)!;
+			for (const [seconds, read, found, heard] of run) expect(Math.abs(doneShare({ length, read, found, speech, heard }, 'tiny') - seconds / whole)).toBeLessThan(0.06);
+		}
+		expect(doneShare({ length: 100, read: 50, found: 0, speech: 0, heard: 0 }, 'small')).toBe(0.5);
+	});
+});
+
+describe('how much speech there is', () => {
+	it('is known early from places all over the recording', () => {
+		// Ten minutes of talk, and then somebody says something now and then.
+		const talk = (at: number) => at < 600 || at % 100 < 10;
+		const places = placesIn(8000).map((at) => ({ at, speech: speechIn(scores(PLACE_LENGTH, ...(talk(at) ? [[0, PLACE_LENGTH] as [number, number]] : []))) }));
+		expect(places).toHaveLength(160);
+		const really = 600 + 740;
+		const guess = expectSpeech([{ start: 0, end: 120 }], places, 120, 8000);
+		expect(Math.abs(guess / really - 1)).toBeLessThan(0.25);
+		// Going by the beginning alone, it would be all of it.
+		expect(expectSpeech([{ start: 0, end: 120 }], [], 120, 8000)).toBe(8000);
+		expect(expectSpeech([{ start: 0, end: 600 }], places, 8000, 8000)).toBe(600);
+	});
+
+	it('comes from places that are spread, however few there was time for', () => {
+		for (const few of [8, 20, 160]) {
+			const places = placesIn(8000).slice(0, few).sort((a, b) => a - b);
+			const gaps = [...places, 8000].map((at, i) => at - (places[i - 1] ?? 0));
+			expect(Math.max(...gaps)).toBeLessThan((8000 / few) * 2.2);
+		}
+		expect(placesIn(40)).toEqual([]);
 	});
 });
