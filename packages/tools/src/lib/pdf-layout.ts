@@ -510,7 +510,7 @@ const guardStart = (s: string) => s.replace(/^(\d+)([.)] )/, '$1\\$2').replace(/
 
 function tableMarkdown(rows: string[][]): string {
 	const cols = Math.max(...rows.map((r) => r.length));
-	const cell = (s: string | undefined) => (s ?? '').replace(/\|/g, '\\|').replace(/\n/g, '<br>').trim();
+	const cell = (s: string | undefined) => (s ?? '').replace(/[\\|]/g, '\\$&').replace(/\n/g, '<br>').trim();
 	const line = (r: string[]) => `| ${Array.from({ length: cols }, (_, i) => cell(r[i])).join(' | ')} |`;
 	return [line(rows[0]!), `| ${Array.from({ length: cols }, () => '---').join(' | ')} |`, ...rows.slice(1).map(line)].join('\n');
 }

@@ -498,7 +498,7 @@ export function writeVcard(contact: Contact, version: VcardVersion): string {
 	for (const { value, type, preferred } of contact.phones) typed('TEL', type, !!preferred, escape(value));
 	for (const { value, type, preferred } of contact.emails) typed('EMAIL', type, !!preferred, escape(value), version === '4.0' ? [] : ['INTERNET']);
 	for (const a of contact.addresses) typed('ADR', a.type, false, [a.box, a.extra, a.street, a.city, a.region, a.postcode, a.country].map(escape).join(';'));
-	for (const { value, type } of contact.urls) typed('URL', type, false, version === '2.1' ? value : value.replace(/([,;])/g, '\\$1'));
+	for (const { value, type } of contact.urls) typed('URL', type, false, old ? value : escape(value));
 	const date = (head: string, text: string) => {
 		const [, year = '', month, day] = /^(\d{4}|-)-(\d\d)-(\d\d)$/.exec(text) ?? [];
 		if (!year) add(head, escape(text));

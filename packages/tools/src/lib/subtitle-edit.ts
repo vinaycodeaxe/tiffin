@@ -294,7 +294,7 @@ function vttCue(cue: EditCue): { text: string; settings?: string } {
 
 function srtText({ text, coded }: EditCue): string {
 	const plain = text.replace(/<[^<>]*>/g, (tag) => (vttTag(tag) && !/^<\/?[ibu]>$/i.test(tag) ? '' : tag));
-	return (coded ? release(plain) : plain).replace(/-->/g, '->');
+	return (coded ? release(plain) : plain).replace(/-{2,}>?/g, (run) => (run.endsWith('>') ? '->' : run));
 }
 
 /** A finished file in time order. Lines without text are left out: they show nothing and confuse some players. */

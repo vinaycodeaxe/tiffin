@@ -377,7 +377,8 @@ function go(m: Model): string {
 			let name = goName(f.key);
 			for (let i = 2; seen.has(name); i++) name = `${goName(f.key)}${i}`;
 			seen.add(name);
-			return [name, ref(f.ref, f.optional), `\`json:"${f.key.replace(/"/g, '\\"')}${f.optional ? ',omitempty' : ''}"\``];
+			const tag = `json:${JSON.stringify(f.key + (f.optional ? ',omitempty' : ''))}`;
+			return [name, ref(f.ref, f.optional), tag.includes('`') ? JSON.stringify(tag) : `\`${tag}\``];
 		});
 		const w0 = Math.max(0, ...rows.map((r) => r[0]!.length));
 		const w1 = Math.max(0, ...rows.map((r) => r[1]!.length));

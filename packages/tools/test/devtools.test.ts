@@ -221,6 +221,11 @@ describe('JSON to types', () => {
 		expect(go).toMatch(/ID\s+int64\s+`json:"id"`/);
 		expect(go).toMatch(/Zip\s+\*string\s+`json:"zip,omitempty"`/);
 		expect(go).toMatch(/FirstName\s+string\s+`json:"first-name"`/);
+		// A tag is a string within a string, and one in backquotes can't have any in it.
+		const odd = printModel(inferModel(JSON.stringify({ 'a\\b': 1, 'say "hi"': 1, 'c`d': 1 })).model, 'go');
+		expect(odd).toContain('`json:"a\\\\b"`');
+		expect(odd).toContain('`json:"say \\"hi\\""`');
+		expect(odd).toContain('"json:\\"c`d\\""');
 
 		const py = printModel(model, 'python');
 		expect(py).toContain('from pydantic import BaseModel, Field, RootModel');

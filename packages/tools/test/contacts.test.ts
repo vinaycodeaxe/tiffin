@@ -148,6 +148,11 @@ describe('writing vCards', () => {
 		expect(parseVcards(bytes(card)).contacts[0]).toMatchObject({ phones: [], emails: [], birthday: text, anniversary: text, notes: text, urls: [{ value: text }], photo: { url: `https://x.example/${text}` }, other: [{ raw: text.replace(/\n/g, '\\n') }] });
 	});
 
+	it.each(['3.0', '4.0'] as VcardVersion[])('keeps the backslashes of a web address in version %s', (version) => {
+		const urls = [{ value: '\\\\server\\notes, 2026; new.htm', type: 'other' }];
+		expect(parseVcards(bytes(writeVcard(make({ name: 'A', urls }), version))).contacts[0]!.urls).toEqual(urls);
+	});
+
 	it('never lets a split line pass for another property in version 2.1', () => {
 		// Long values go over several lines, and one of these breaks right before EMAIL.
 		for (let n = 1; n < 75; n++) {

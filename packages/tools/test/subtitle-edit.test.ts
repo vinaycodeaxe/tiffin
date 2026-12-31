@@ -167,8 +167,8 @@ describe('writing subtitles', () => {
 	it('converts what the other format cannot hold, keeps the header, and never lets text pose as a time', () => {
 		const srt = [cue(1, 0, 1000, '{\\an8}<font color="red">Top</font> a --> b')];
 		expect(saveSubtitles(srt, 'vtt', 'STYLE\n::cue { color: red }')).toBe('WEBVTT\n\nSTYLE\n::cue { color: red }\n\n00:00:00.000 --> 00:00:01.000 line:0\nTop a --&gt; b\n');
-		const vtt = [{ ...cue(1, 0, 1000, '<v Asha>Hello</v> <c.big><b>there</b></c> a --> b'), settings: 'line:0' }];
-		expect(saveSubtitles(vtt, 'srt')).toBe('1\n00:00:00,000 --> 00:00:01,000\nHello <b>there</b> a -> b\n');
+		const vtt = [{ ...cue(1, 0, 1000, '<v Asha>Hello</v> <c.big><b>there</b></c> a --> b ---> c'), settings: 'line:0' }];
+		expect(saveSubtitles(vtt, 'srt')).toBe('1\n00:00:00,000 --> 00:00:01,000\nHello <b>there</b> a -> b -> c\n');
 	});
 
 	it('writes the tags of SRT players in small letters for WebVTT, and what is no tag as text', () => {

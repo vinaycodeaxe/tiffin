@@ -2,6 +2,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { blocksToDocx } from '../src/lib/docx';
 import { countWords, htmlToMarkdown, markdownToBlocks, renderMarkdown } from '../src/lib/markdown';
+import { blocksToMarkdown } from '../src/lib/pdf-layout';
 
 const DOC = `# Trip plan
 
@@ -95,5 +96,11 @@ describe('HTML to Markdown', () => {
 	it('writes tables as pipe tables', async () => {
 		const md = await htmlToMarkdown('<table><tr><th>City</th><th>Pin</th></tr><tr><td>Pune</td><td>411001</td></tr></table>');
 		expect(md).toBe('| City | Pin |\n| --- | --- |\n| Pune | 411001 |\n');
+	});
+
+	it('writes cells that read back as they were, also with bars and backslashes', async () => {
+		const rows = [['Folder', 'Choice'], ['\\\\server\\_new', 'a\\|b'], ['C:\\', 'a | b']];
+		const html = `<table>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</table>`;
+		for (const md of [await htmlToMarkdown(html), blocksToMarkdown([{ kind: 'table', rows }])]) expect(await markdownToBlocks(md)).toEqual([{ kind: 'table', rows }]);
 	});
 });

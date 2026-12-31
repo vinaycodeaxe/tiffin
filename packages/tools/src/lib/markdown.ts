@@ -188,7 +188,7 @@ export async function htmlToMarkdown(html: string | Node): Promise<string> {
 		filter: 'table',
 		replacement: (_content, node) => {
 			const rows = Array.from((node as HTMLTableElement).querySelectorAll('tr')).map((tr) =>
-				Array.from(tr.querySelectorAll('th, td')).map((cell) => (cell.textContent ?? '').replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|'))
+				Array.from(tr.querySelectorAll('th, td')).map((cell) => (cell.textContent ?? '').replace(/\s+/g, ' ').trim().replace(/[\\|]/g, '\\$&'))
 			);
 			if (!rows.length) return '';
 			const cols = Math.max(...rows.map((r) => r.length));
