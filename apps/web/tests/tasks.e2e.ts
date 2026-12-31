@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { languages, type Locale } from '../src/lib/i18n/languages';
 import { downloaded, expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
-import { nothingStored } from './layout';
+import { layout, nothingStored } from './layout';
 import { scriptTools, type Reply } from './scripted-tools';
 
 /** The task on the page, at work. */
@@ -626,4 +626,48 @@ test('a click on the message that one is ready opens it in the tab that has it',
 	await expect(page).toHaveURL(/\/tools\/compress-image$/);
 	await expect(results(page)).toContainText('one-small.png');
 	await expect(other).toHaveURL(/\/tools$/);
+});
+
+test.describe('on a small phone', () => {
+	test.use({ viewport: { width: 320, height: 640 } });
+	// The longest words, and a language that runs from right to left.
+	for (const language of ['ru', 'ur'])
+		test(`has room for the button and for every kind of row (${language})`, async ({ page }) => {
+			await page.addInitScript((language) => {
+				localStorage.setItem('tiffin:prefs', JSON.stringify({ language, theme: 'light' }));
+			}, language);
+			const tools = await scriptTools(page);
+			await page.goto('tools/compress-image');
+			await expect(page.locator('html')).toHaveAttribute('lang', language);
+			for (const [job, name] of ['one.png', 'two.png', 'three.png'].entries()) {
+				await files(page).setInputFiles(photo(name));
+				await page.locator('.run button').click();
+				await tools.jobs(job + 1);
+				await tools.pass(1);
+				await page.locator('.work footer button').click();
+			}
+			await tools.say(0, { type: 'error', message: 'x' });
+			await tools.say(1, done('two.png'));
+			await tools.pass(40);
+
+			// The home page has one more button up there.
+			const header = page.getByRole('banner');
+			await header.getByRole('link').first().click();
+			const open = header.locator('button[aria-controls="tasks"]');
+			await expect(open).toBeInViewport({ ratio: 1 });
+			expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+			await page.locator('.tabbar').getByRole('link').nth(2).click();
+			await expect(page).toHaveURL(/\/recipes$/);
+			await open.click();
+			const tasks = page.locator('#tasks');
+			await expect(tasks.getByRole('listitem')).toHaveCount(3);
+			await layout(page);
+			await tasks.getByRole('listitem').last().getByRole('button').last().click();
+			await expect(tasks.locator('.ask')).toBeInViewport({ ratio: 0.95 });
+			await layout(page);
+			const [end, top] = await page.evaluate(() =>
+				['#tasks', '.tabbar'].map((of) => document.querySelector(of)!.getBoundingClientRect())
+			);
+			expect(end!.bottom).toBeLessThanOrEqual(top!.top);
+		});
 });
