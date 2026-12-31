@@ -43,9 +43,13 @@
 		font-size: var(--fs-14);
 		line-height: var(--lines, 1.4);
 	}
+	/* Below each other where long words don't fit side by side. */
 	div {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
+		display: flex;
+		flex-wrap: wrap;
 		gap: var(--s-2);
+	}
+	div > :global(.btn) {
+		flex: 1 1 40%;
 	}
 </style>
