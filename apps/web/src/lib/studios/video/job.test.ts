@@ -45,7 +45,9 @@ const wait = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-it('waits for its turn as long as it takes, then gives up after a minute of silence', async () => {
+const file = { name: 'a.mp4', type: 'video/mp4', blob: new Blob(['a']) };
+
+it('looks at a file at once, but waits for its turn to work on it, then gives up after a minute of silence', async () => {
 	const other = executor.run(
 		tool,
 		[],
@@ -57,14 +59,20 @@ it('waits for its turn as long as it takes, then gives up after a minute of sile
 		}
 	);
 	const job = new MediaJob(tool);
-	const run = job.run([], { action: 'inspect' }, 'Checking the file…');
+	const look = job.run([], { action: 'inspect' }, 'Checking the file…');
+	await wait(1);
+	expect([started(), job.status]).toEqual([2, 'Checking the file…']);
+	FakeWorker.all[1]!.reply({ type: 'done', files: [file] });
+	expect(await look).toEqual([file]);
+
+	const run = job.run([], { action: 'export' }, 'Starting export…');
 	await wait(300);
-	expect([started(), job.busy, job.error]).toEqual([1, true, '']);
+	expect([started(), job.busy, job.error]).toEqual([2, true, '']);
 	expect(job.status).toBe('Waiting for another task to finish…');
 	FakeWorker.all[0]!.reply({ type: 'done', files: [] });
 	await other;
 	await wait(59);
-	expect([started(), job.busy, job.status]).toEqual([2, true, 'Checking the file…']);
+	expect([started(), job.busy, job.status]).toEqual([3, true, 'Starting export…']);
 	await wait(1);
 	expect(await run).toBeUndefined();
 	expect(job.busy).toBe(false);
@@ -83,7 +91,6 @@ it('doesn’t count the time in which the page is hidden', async () => {
 	FakeWorker.all.at(-1)!.reply({ type: 'progress', fraction: 0.5, message: 'Halfway' });
 	await wait(50);
 	expect([job.progress, job.status]).toEqual([0.5, 'Halfway']);
-	const file = { name: 'a.mp4', type: 'video/mp4', blob: new Blob(['a']) };
 	FakeWorker.all.at(-1)!.reply({ type: 'done', files: [file] });
 	expect(await run).toEqual([file]);
 	expect([job.busy, job.error]).toEqual([false, '']);

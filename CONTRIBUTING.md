@@ -92,6 +92,8 @@ People can have several tasks going in one tab. `apps/web/src/lib/engine/queue.t
 - `memory`: the MB it needs whatever the size of its files, for a model or because it works on them in pieces. `memoryFactor`: how many times the size of its files comes on top. Measure both in a browser, with a small and a large file. Pictures need memory by their pixels, so a small JPEG can take a hundred times its size. A job that needs more than all small ones may have together is a big one, too.
 - `packs`: what it downloads the first time. If a choice or a file can need others, list them in `morePacks`, and its card says “from 47 MB once”.
 
+In a studio, a job that only looks at a file or makes an example is called `inspect`, `open`, `sample` or `demo` (`params.action`). Through `runWatched()` it never waits for a long task, so people can get everything ready until then.
+
 `run()` works beside itself and beside every other tool. So keep nothing that belongs to one run in a variable of the module, and when a run is stopped, end only what that run has started. What several runs on the page download or start goes through `share()` (`packages/tools/src/lib/shared.ts`), which ends it only when nobody wants it any more. If only one task can use something at a time, such as the Office engine, add it to `ALONE` at the top of `queue.ts`.
 
 For downloads, create `const downloads = studioDownloads()` from `#lib/studios/downloads.js` at component initialisation, call `downloads.save(file)` only on request, and call `downloads.reset()` when discarding work. The helper also revokes download URLs on unmount.

@@ -4,6 +4,12 @@ import { executor } from './executor';
 /** Seconds of silence after which a job counts as stuck. */
 const PATIENCE = 60;
 
+/** What studios do before anybody decides anything: they look at a file, or make an example. */
+const LOOKS = ['inspect', 'open', 'sample', 'demo'];
+/** A look takes a moment and little memory, so it needn't wait until a long task has made room. */
+const costOf = (tool: ToolMeta, { action }: Params): ToolMeta =>
+	LOOKS.includes(String(action)) ? { ...tool, heavy: false, memory: 150 } : tool;
+
 /**
  * Runs a job that can get stuck, as video encoders do, and gives up on it when it stops responding. Only time in which
  * it could respond counts: not its wait behind another job, nor time when the page was hidden, frozen or asleep.
@@ -25,7 +31,7 @@ export async function runWatched(
 	let silent = 0;
 	let clock: ReturnType<typeof setInterval> | undefined;
 	try {
-		return await executor.run(tool, files, params, {
+		return await executor.run(costOf(tool, params), files, params, {
 			signal: controller.signal,
 			onLog: () => {},
 			onStart() {
