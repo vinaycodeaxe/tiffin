@@ -387,7 +387,7 @@
 							<CopyButton
 								text={toIso(BigInt(added) * 1_000_000n, zoneOk ? zoneIn : 'UTC')}
 								variant="ghost"
-								ariaLabel={tr('Copy ISO 8601')}
+								ariaLabel={tr('Copy {label}', { label: 'ISO 8601' })}
 							/>
 						</dd>
 					</div>
@@ -398,7 +398,7 @@
 							<CopyButton
 								text={String(Math.floor(added / 1000))}
 								variant="ghost"
-								ariaLabel={tr('Copy Unix seconds')}
+								ariaLabel={tr('Copy {label}', { label: tr('Unix seconds') })}
 							/>
 						</dd>
 					</div>

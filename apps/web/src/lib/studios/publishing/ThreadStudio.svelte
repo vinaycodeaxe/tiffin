@@ -120,7 +120,7 @@
 						{/if}
 						<CopyButton
 							label={tr('Copy post')}
-							ariaLabel={tr('Copy post {index}', { index: i + 1 })}
+							ariaLabel="{tr('Copy post')} {i + 1}"
 							text={copyable[i] ? numbered[i]! : ''}
 						/>
 					</div>

@@ -202,7 +202,7 @@ test('exports the same fictional records twice and remembers only the chosen for
 	await expect(button(page, 'Download JSON')).toBeDisabled();
 	expect(await active()).toBe(0);
 	await page.goto('privacy');
-	await button(page, 'Clear saved tool settings').click();
+	await button(page, 'Clear: Saved tool settings').click();
 	expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
 });
 
@@ -275,7 +275,7 @@ test(
 		expect(pdf).toContain('JPY\n129');
 		expect(pdf).toContain('PrivateRail');
 		expect(await active()).toBe(2);
-		await button(page, 'Remove expense 3').click();
+		await button(page, 'Remove: Expense 3').click();
 		await expect(page.getByText('JPY 129', { exact: true })).toHaveCount(0);
 		await button(page, 'Reset').click();
 		await expect(page.getByLabel('Category', { exact: true })).toHaveValue('');

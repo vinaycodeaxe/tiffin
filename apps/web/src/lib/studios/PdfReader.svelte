@@ -198,23 +198,11 @@
 />
 
 {#snippet controls()}
-	<Button
-		size="sm"
-		icon="chevron-left"
-		disabled={page <= 1}
-		onclick={() => go(page - 1)}
-		aria-label={tr('Previous page')}
-	>
+	<Button size="sm" icon="chevron-left" disabled={page <= 1} onclick={() => go(page - 1)}>
 		{tr('Previous')}
 	</Button>
 	<span role="status">{tr('Page {page} of {count}', { page, count })}</span>
-	<Button
-		size="sm"
-		iconRight="chevron-right"
-		disabled={page >= count}
-		onclick={() => go(page + 1)}
-		aria-label={tr('Next page')}
-	>
+	<Button size="sm" iconRight="chevron-right" disabled={page >= count} onclick={() => go(page + 1)}>
 		{tr('Next')}
 	</Button>
 {/snippet}

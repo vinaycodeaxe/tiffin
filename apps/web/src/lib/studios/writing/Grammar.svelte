@@ -518,7 +518,7 @@
 								<Button
 									size="sm"
 									variant="ghost"
-									aria-label={tr('Ignore “{text}”', { text: part.marked })}
+									aria-label="{tr('Ignore')}: {part.marked}"
 									onclick={() => ignore(issue)}
 								>
 									{tr('Ignore')}

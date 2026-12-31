@@ -120,14 +120,7 @@
 						{#if r.id === 'custom'}
 							<label class="custom">
 								{tr('Number base')}
-								<input
-									class="input mono"
-									type="number"
-									min="2"
-									max="36"
-									bind:value={custom}
-									aria-label={tr('Custom base')}
-								/>
+								<input class="input mono" type="number" min="2" max="36" bind:value={custom} />
 							</label>
 						{:else}
 							{tr(r.label)}

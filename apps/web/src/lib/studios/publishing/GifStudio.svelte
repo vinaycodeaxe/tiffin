@@ -239,7 +239,7 @@
 									min="20"
 									max="10000"
 									step="10"
-									aria-label={tr('Frame {index} delay (ms)', { index: i + 1 })}
+									aria-label="{tr('Delay (ms)')}: {i + 1}. {frame.file.name}"
 									disabled={!!job}
 									value={Number.isNaN(frame.delay) ? '' : frame.delay}
 									oninput={(e) => delay(i, e.currentTarget.valueAsNumber)}

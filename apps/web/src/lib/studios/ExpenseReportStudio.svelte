@@ -144,7 +144,7 @@
 						size="sm"
 						variant="ghost"
 						icon="trash"
-						aria-label={tr('Remove expense {index}', { index: i + 1 })}
+						aria-label="{tr('Remove')}: {tr('Expense {index}', { index: i + 1 })}"
 						onclick={() => items.splice(i, 1)}
 					>
 						{tr('Remove')}

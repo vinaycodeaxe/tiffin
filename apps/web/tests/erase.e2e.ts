@@ -80,13 +80,14 @@ test('recipes, requirements and 2FA keys are deleted only after a question', asy
 	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
 	const remove = async (name: string, action: string) => {
 		await button(page, action).click();
-		await expect(button(page, 'Cancel')).toBeFocused();
+		const question = page.getByRole('group', { name: action, exact: true });
+		await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
 		await expect(row(page, name)).toContainText('— 1 ');
 		await button(page, 'Delete for good').click();
 		await expect(row(page, name)).toContainText('— 0 ');
 	};
-	await remove('Your recipes', 'Clear saved recipes');
-	await remove('2FA accounts', 'Remove 2FA accounts');
+	await remove('Your recipes', 'Clear: Your recipes');
+	await remove('2FA accounts', 'Remove: 2FA accounts');
 
 	await button(page, 'Erase everything').click();
 	await expect(page.getByRole('alert')).toHaveText(
@@ -94,7 +95,7 @@ test('recipes, requirements and 2FA keys are deleted only after a question', asy
 	);
 	await expect(button(page, 'Erase everything')).toBeEnabled();
 	await button(page, 'Cancel').click();
-	await remove('Application requirements', 'Clear saved requirements');
+	await remove('Application requirements', 'Clear: Application requirements');
 });
 
 test('the second tap of a double tap deletes nothing', async ({ page, context }) => {
@@ -104,7 +105,7 @@ test('the second tap of a double tap deletes nothing', async ({ page, context })
 	// On a narrow screen “Delete for good” appears right where “Clear” was.
 	await page.setViewportSize({ width: 360, height: 740 });
 	await open(page, 'privacy');
-	const clear = button(page, 'Clear saved notes');
+	const clear = button(page, 'Clear: Private notepad');
 	await clear.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
 	const { x, y, width, height } = (await clear.boundingBox())!;
 	const finger = [x + width / 2, y + height / 2] as const;

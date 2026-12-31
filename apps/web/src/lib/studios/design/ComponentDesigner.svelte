@@ -180,7 +180,7 @@
 							size="sm"
 							variant="ghost"
 							icon="trash"
-							aria-label={tr('Remove layer {index}', { index: i + 1 })}
+							aria-label="{tr('Remove')}: {tr('Layer {index}', { index: i + 1 })}"
 							onclick={() => paint.shadows.splice(i, 1)}
 						>
 							{tr('Remove')}

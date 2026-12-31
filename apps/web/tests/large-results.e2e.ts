@@ -82,7 +82,7 @@ test('a large result is a file until nothing needs it any more', async ({ page, 
 	await expect(row).toContainText(files ? /— 1\d\d KB\./ : '— 0 B.');
 	expect(await count(page)).toBe(files);
 	if (!files) return;
-	await row.getByRole('button', { name: 'Clear large results' }).click();
+	await row.getByRole('button', { name: 'Clear: Large results' }).click();
 	await expect(row).toContainText('— 0 B.');
 	expect(await count(page)).toBe(0);
 	await expect(

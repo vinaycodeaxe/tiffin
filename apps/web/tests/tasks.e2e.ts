@@ -581,7 +581,7 @@ test('goes when its large result is cleared', async ({ page, browserName }) => {
 	await expect(button(page)).toHaveAccessibleName('Tasks. 2 ready');
 	await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy center' }).click();
 	const large = page.getByRole('listitem').filter({ hasText: 'Large results' });
-	await large.getByRole('button', { name: 'Clear large results' }).click();
+	await large.getByRole('button', { name: 'Clear: Large results' }).click();
 	await expect(large).toContainText('— 0 B.');
 	await button(page).click();
 	await expect(list(page).getByRole('listitem')).toHaveCount(1);

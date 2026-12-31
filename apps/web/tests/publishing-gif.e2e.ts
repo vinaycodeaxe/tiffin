@@ -52,7 +52,7 @@ test(
 		const picker = page.locator('input[type=file]');
 		await picker.setInputFiles([red, green, blue]);
 		const make = page.getByRole('button', { name: 'Make GIF' });
-		const delay = (i: number) => page.getByRole('spinbutton', { name: `Frame ${i} delay (ms)` });
+		const delay = (i: number) => page.getByRole('spinbutton', { name: `Delay (ms): ${i}.` });
 		await delay(2).fill('25');
 		await expect(make).toBeDisabled();
 		await expect(page.getByRole('alert')).toContainText('Frame 2');

@@ -633,7 +633,7 @@ test('shows a hostile email without running, sending or fetching anything @smoke
 	const [, zip] = await save(page, 'All attachments (ZIP)');
 	expect(Object.keys(readZip(zip))).toEqual(['invoice.pdf.js', 'forwarded.eml', 'terms.pdf']);
 
-	await button(page, 'Open forwarded.eml').click();
+	await button(page, 'Open: forwarded.eml').click();
 	await expect(page.getByRole('heading', { name: 'Inside' })).toBeFocused();
 	await expect(message).toHaveText('Second message');
 	await button(page, 'Back to “Your account”').click();
@@ -666,7 +666,7 @@ test('opens an Outlook message and saves it as .eml', async ({ page }) => {
 	await expect(page.getByRole('region', { name: 'Message' })).toHaveText('Plain body');
 	await expect(page.getByText('Asha <asha@example.com>')).toBeVisible();
 	await expect(page.getByText('Office <office@example.com>')).toBeVisible();
-	const [name, note] = await save(page, 'Save notes.txt');
+	const [name, note] = await save(page, 'Save: notes.txt');
 	expect([name, note.toString()]).toEqual(['notes.txt', 'Hi']);
 	const [, copy] = await save(page, 'Email (.eml)');
 	expect(copy.toString()).toContain('asha@example.com');

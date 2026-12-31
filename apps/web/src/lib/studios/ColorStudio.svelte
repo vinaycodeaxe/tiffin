@@ -157,8 +157,8 @@
 	<section class="card pane" aria-labelledby="contrast-h">
 		<h2 id="contrast-h" class="h">{tr('Contrast checker (WCAG 2.2)')}</h2>
 		<div class="pair">
-			<label class="field">
-				<span class="label">{tr('Text colour')}</span>
+			<div class="field">
+				<label class="label" for="fg-input">{tr('Text colour')}</label>
 				<span class="combo">
 					<input
 						type="color"
@@ -176,17 +176,17 @@
 						aria-invalid={!fg}
 					/>
 				</span>
-			</label>
+			</div>
 			<Button
 				variant="ghost"
 				icon="arrow-left-right"
 				onclick={swap}
-				aria-label={tr('Swap text and background')}
+				aria-label="{tr('Swap')}: {tr('Text colour')}, {tr('Background')}"
 			>
 				{tr('Swap')}
 			</Button>
-			<label class="field">
-				<span class="label">{tr('Background')}</span>
+			<div class="field">
+				<label class="label" for="bg-input">{tr('Background')}</label>
 				<span class="combo">
 					<input
 						type="color"
@@ -204,7 +204,7 @@
 						aria-invalid={!bg}
 					/>
 				</span>
-			</label>
+			</div>
 		</div>
 
 		{#if ratio && results && fg && bg}

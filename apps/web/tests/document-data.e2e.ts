@@ -261,7 +261,7 @@ test(
 		await button(page, 'Present').click();
 		const stage = page.getByRole('dialog', { name: 'PDF presentation' });
 		await expect(stage.getByRole('img')).toBeVisible();
-		await stage.getByRole('button', { name: 'Previous page' }).click();
+		await stage.getByRole('button', { name: 'Previous' }).click();
 		await expect(stage.getByRole('img', { name: 'PDF page 1' })).toBeVisible();
 		await stage.getByRole('button', { name: 'Exit presentation' }).click();
 		await expect(stage).toBeHidden();

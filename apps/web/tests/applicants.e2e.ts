@@ -601,7 +601,7 @@ test('saves only explicit requirements, reopens empty, and deletes one or all fr
 	await slot.locator('input[type=file]').setInputFiles(pdfFile('second.pdf', await certificate()));
 	await expect(slot.getByRole('row', { name: /^Size/ })).toContainText('Needs a fix');
 	await page.goto('privacy');
-	await page.getByRole('button', { name: 'Clear saved requirements' }).click();
+	await page.getByRole('button', { name: 'Clear: Application requirements' }).click();
 	await page.getByRole('button', { name: 'Delete for good' }).click();
 	expect(await saved()).toBeNull();
 });

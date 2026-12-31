@@ -39,7 +39,7 @@
 			{tr('Sheet')}
 			<select
 				class="input"
-				aria-label={of && tr('Sheet of {name}', { name: of })}
+				aria-label={of && `${tr('Sheet')}: ${of}`}
 				{disabled}
 				value={sheet}
 				onchange={(e) => pickSheet(e.currentTarget)}
@@ -54,7 +54,7 @@
 		{tr('Headings')}
 		<select
 			class="input"
-			aria-label={of && tr('Headings of {name}', { name: of })}
+			aria-label={of && `${tr('Headings')}: ${of}`}
 			{disabled}
 			value={info.header}
 			onchange={(e) => pickHeader(e.currentTarget)}

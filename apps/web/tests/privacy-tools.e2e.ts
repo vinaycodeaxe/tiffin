@@ -180,8 +180,8 @@ test('redacts selected text, rechecks the exported bytes and only remembers an e
 	expect(await page.evaluate((k) => localStorage.getItem(k), preference)).toBeNull();
 	await button(page, 'Save settings').click();
 	await page.goto('privacy');
-	await button(page, 'Clear saved tool settings').click();
-	await expect(button(page, 'Clear saved tool settings')).toBeDisabled();
+	await button(page, 'Clear: Saved tool settings').click();
+	await expect(button(page, 'Clear: Saved tool settings')).toBeDisabled();
 	expect(await page.evaluate((k) => localStorage.getItem(k), preference)).toBeNull();
 	await page.goto(redact);
 	await expect(input).toHaveValue('');

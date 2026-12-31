@@ -197,8 +197,8 @@
 			/>
 			{#if mode === 'brush'}
 				<label class="brush">
-					<span>{tr('Brush')}</span>
-					<input type="range" min="1" max="20" bind:value={brush} aria-label={tr('Brush size')} />
+					<span>{tr('Brush size')}</span>
+					<input type="range" min="1" max="20" bind:value={brush} />
 				</label>
 			{/if}
 			<Button size="sm" variant="ghost" icon="plus" onclick={addBox}>{tr('Add box')}</Button>

@@ -432,7 +432,7 @@
 								{#if file.message}
 									<Button
 										size="sm"
-										aria-label={tr('Open {name}', { name: file.name })}
+										aria-label="{tr('Open')}: {file.name}"
 										onclick={() => inside(file)}
 									>
 										{tr('Open')}
@@ -441,7 +441,7 @@
 								<Button
 									size="sm"
 									icon="download"
-									aria-label={tr('Save {name}', { name: file.name })}
+									aria-label="{tr('Save')}: {file.name}"
 									onclick={() => saveOne(file)}
 								>
 									{tr('Save')}

@@ -25,11 +25,11 @@
 		onInvoices,
 		savedInvoices
 	} from '#lib/storage/invoices.js';
-	import Button from '#lib/ui/Button.svelte';
 	import CheckedByOthers from '#lib/ui/CheckedByOthers.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import ConfirmButton from '#lib/ui/ConfirmButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import StoredRow from '#lib/ui/StoredRow.svelte';
 
 	let usage = $state<{ used: number; quota: number } | null>(null);
 	let persisted = $state<boolean | null>(null);
@@ -454,284 +454,170 @@
 			{tr('Anyone who can use this browser can see this data. You can erase it at any time.')}
 		</p>
 		<ul class="stored">
-			<li>
-				<span>
-					<strong>{tr('Shelf')}</strong>
-					<span class="muted">
-						{tr('— files you opened or made ({count}, {bytes}). {value}', {
-							count: shelf.items.length,
-							bytes: formatBytes(shelf.bytes),
-							value: prefs.keepShelf
-								? tr('Kept between visits.')
-								: tr('Forgotten when you close the tab.')
-						})}
-					</span>
-				</span>
-				<Button
-					size="sm"
-					variant="ghost"
-					onclick={() => clear('shelf')}
-					disabled={!shelf.items.length}
-				>
-					{tr('Clear')}
-				</Button>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Large results')}</strong>
-					<span class="muted">
-						{tr('— {size}. Deleted when you clear them or close the tab.', {
-							size: formatBytes(work)
-						})}
-					</span>
-				</span>
-				<Button
-					size="sm"
-					variant="ghost"
-					aria-label={tr('Clear large results')}
-					onclick={() => clear('work')}
-					disabled={!work}
-				>
-					{tr('Clear')}
-				</Button>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Private notepad')}</strong>
-					<span class="muted">
-						{tr('— {value}. They exist only here, so export any you need first.', {
-							value: notes === null ? tr('Storage unavailable') : tr('{notes} saved', { notes })
-						})}
-						<a href={link('/tools/private-notepad')}>{tr('Open notes')}</a>
-					</span>
-				</span>
-				<ConfirmButton
-					size="sm"
-					label={tr('Clear')}
-					aria-label={tr('Clear saved notes')}
-					confirm={tr('Delete for good')}
-					disabled={notes === 0}
-					onconfirm={() => clear('notes')}
-				/>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Invoice generator')}</strong>
-					<span class="muted">
-						{#if invoices?.details}
-							{tr(
-								'— {value}. Also your business and bank details, logo, signature and last numbers.',
-								{ value: tr('{count} saved', { count: invoices.drafts }) }
-							)}
-						{:else}
-							— {invoices
-								? tr('{count} saved', { count: invoices.drafts })
-								: tr('Storage unavailable')} ·
-						{/if}
-						<a href={link('/tools/invoice-generator')}>{tr('Open invoices')}</a>
-					</span>
-				</span>
-				<ConfirmButton
-					size="sm"
-					label={tr('Clear')}
-					aria-label={tr('Clear saved invoices')}
-					confirm={tr('Delete for good')}
-					disabled={!!invoices && !invoices.drafts && !invoices.details}
-					onconfirm={() => clear('invoices')}
-				/>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Your recipes')}</strong>
-					<span class="muted">
-						{tr('— {count} saved. Passwords are never stored.', { count: recipes.items.length })}
-					</span>
-				</span>
-				<ConfirmButton
-					size="sm"
-					label={tr('Clear')}
-					aria-label={tr('Clear saved recipes')}
-					confirm={tr('Delete for good')}
-					disabled={!recipes.items.length}
-					onconfirm={() => clear('recipes')}
-				/>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Application requirements')}</strong>
-					<span class="muted">
-						{tr('— {value}. Only the rules, never your files or their results.', {
-							value:
-								savedRequirements === null
-									? tr('Storage unavailable')
-									: tr('{savedRequirements} saved', { savedRequirements })
-						})}
-					</span>
-				</span>
-				<ConfirmButton
-					size="sm"
-					label={tr('Clear')}
-					aria-label={tr('Clear saved requirements')}
-					confirm={tr('Delete for good')}
-					disabled={savedRequirements === 0}
-					onconfirm={() => clear('checklists')}
-				/>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Saved tool settings')}</strong>
-					<span class="muted">
-						{tr('— {value}. Only display and export choices you saved, never file contents.', {
-							value:
-								savedSettings === null
-									? tr('Storage unavailable')
-									: tr('{savedSettings} saved', { savedSettings })
-						})}
-					</span>
-				</span>
-				<Button
-					size="sm"
-					variant="ghost"
-					aria-label={tr('Clear saved tool settings')}
-					onclick={() => clear('settings')}
-					disabled={savedSettings === 0}
-				>
-					{tr('Clear')}
-				</Button>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Flashcard decks')}</strong>
-					<span class="muted">
-						{tr('— {value}. Only the decks you chose to save.', {
-							value:
-								decks === null
-									? tr('Storage unavailable')
-									: tr('{count} saved', { count: decks.length })
-						})}
-					</span>
-				</span>
-				<ConfirmButton
-					size="sm"
-					label={tr('Clear')}
-					aria-label={tr('Clear saved decks')}
-					confirm={tr('Delete for good')}
-					disabled={decks?.length === 0}
-					onconfirm={() => clear('decks')}
-				/>
-				{#if decks?.length}
-					<ul class="decks" aria-label={tr('Flashcard decks')} bind:this={deckList}>
-						{#each decks as deck, i (deck.id)}
-							<li>
-								<span>
-									<bdi>{deck.name}</bdi>
-									<span class="muted">
-										{deck.cards.length === 1
-											? tr('1 card')
-											: tr('{count} cards', { count: deck.cards.length })}
-									</span>
-								</span>
-								<ConfirmButton
-									size="sm"
-									icon="trash"
-									aria-label={tr('Delete {name}', { name: deck.name })}
-									confirm={tr('Delete')}
-									onconfirm={() => deleteDeck(deck.id, i)}
-								/>
-							</li>
-						{/each}
-					</ul>
+			<StoredRow title={tr('Shelf')} empty={!shelf.items.length} onerase={() => clear('shelf')}>
+				{tr('— files you opened or made ({count}, {bytes}). {value}', {
+					count: shelf.items.length,
+					bytes: formatBytes(shelf.bytes),
+					value: prefs.keepShelf
+						? tr('Kept between visits.')
+						: tr('Forgotten when you close the tab.')
+				})}
+			</StoredRow>
+			<StoredRow title={tr('Large results')} empty={!work} onerase={() => clear('work')}>
+				{tr('— {size}. Deleted when you clear them or close the tab.', {
+					size: formatBytes(work)
+				})}
+			</StoredRow>
+			<StoredRow
+				title={tr('Private notepad')}
+				ask
+				empty={notes === 0}
+				onerase={() => clear('notes')}
+			>
+				{tr('— {value}. They exist only here, so export any you need first.', {
+					value: notes === null ? tr('Storage unavailable') : tr('{notes} saved', { notes })
+				})}
+				<a href={link('/tools/private-notepad')}>{tr('Open notes')}</a>
+			</StoredRow>
+			<StoredRow
+				title={tr('Invoice generator')}
+				ask
+				empty={!!invoices && !invoices.drafts && !invoices.details}
+				onerase={() => clear('invoices')}
+			>
+				{#if invoices?.details}
+					{tr('— {value}. Also your business and bank details, logo, signature and last numbers.', {
+						value: tr('{count} saved', { count: invoices.drafts })
+					})}
+				{:else}
+					— {invoices ? tr('{count} saved', { count: invoices.drafts }) : tr('Storage unavailable')} ·
 				{/if}
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Resume and biodata drafts')}</strong>
-					<span class="muted">
-						{tr('— {value}. Only the drafts you chose to keep.', {
-							value:
-								drafts === null ? tr('Storage unavailable') : tr('{count} saved', { count: drafts })
-						})}
-					</span>
-				</span>
-				<ConfirmButton
-					size="sm"
-					label={tr('Clear')}
-					aria-label={tr('Clear saved drafts')}
-					confirm={tr('Delete for good')}
-					disabled={drafts === 0}
-					onconfirm={() => clear('drafts')}
-				/>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Impact counters, pins and recent tools')}</strong>
-					<span class="muted">
-						{tr('— {runs} runs. Shortcuts remember tool IDs, not file names.', {
-							runs: stats.data.runs
-						})}
-					</span>
-				</span>
-				<Button
-					size="sm"
-					variant="ghost"
-					onclick={() => clear('stats')}
-					disabled={!stats.data.runs &&
-						!stats.data.pinnedTools.length &&
-						!stats.data.recentTools.length}
-				>
-					{tr('Reset')}
-				</Button>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Offline engines & AI models')}</strong>
-					<span class="muted">
-						{tr('— {packsBytes} downloaded for offline use.', {
-							packsBytes: formatBytes(packsBytes)
-						})}
-					</span>
-				</span>
-				<Button size="sm" variant="ghost" onclick={() => clear('packs')} disabled={!packsBytes}>
-					{tr('Remove')}
-				</Button>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('2FA accounts')}</strong>
-					<span class="muted">
-						{tr('— {otpAccounts} remembered{value}', {
-							otpAccounts: otpAccounts ?? '?',
-							value: otpAccounts
-								? ' ' + tr('(secret keys, unencrypted, because you turned on “Remember”)')
-								: tr('. Keys are only saved if you choose to.')
-						})}
-					</span>
-				</span>
-				<ConfirmButton
-					size="sm"
-					label={tr('Remove')}
-					aria-label={tr('Remove {name}', { name: tr('2FA accounts') })}
-					confirm={tr('Delete for good')}
-					disabled={otpAccounts === 0}
-					onconfirm={() => clear('otp')}
-				/>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Settings')}</strong>
-					<span class="muted">{tr('— theme, calm mode and other preferences.')}</span>
-				</span>
-			</li>
-			<li>
-				<span>
-					<strong>{tr('Pages and tool code')}</strong>
-					<span class="muted">
-						{tr(
-							'— Tiffin itself, so that it opens offline. Nothing from your files. “Erase everything” leaves this; your browser’s settings can delete it.'
-						)}
-					</span>
-				</span>
-			</li>
+				<a href={link('/tools/invoice-generator')}>{tr('Open invoices')}</a>
+			</StoredRow>
+			<StoredRow
+				title={tr('Your recipes')}
+				ask
+				empty={!recipes.items.length}
+				onerase={() => clear('recipes')}
+			>
+				{tr('— {count} saved. Passwords are never stored.', { count: recipes.items.length })}
+			</StoredRow>
+			<StoredRow
+				title={tr('Application requirements')}
+				ask
+				empty={savedRequirements === 0}
+				onerase={() => clear('checklists')}
+			>
+				{tr('— {value}. Only the rules, never your files or their results.', {
+					value:
+						savedRequirements === null
+							? tr('Storage unavailable')
+							: tr('{savedRequirements} saved', { savedRequirements })
+				})}
+			</StoredRow>
+			<StoredRow
+				title={tr('Saved tool settings')}
+				empty={savedSettings === 0}
+				onerase={() => clear('settings')}
+			>
+				{tr('— {value}. Only display and export choices you saved, never file contents.', {
+					value:
+						savedSettings === null
+							? tr('Storage unavailable')
+							: tr('{savedSettings} saved', { savedSettings })
+				})}
+			</StoredRow>
+			<StoredRow
+				title={tr('Flashcard decks')}
+				ask
+				empty={decks?.length === 0}
+				onerase={() => clear('decks')}
+			>
+				{tr('— {value}. Only the decks you chose to save.', {
+					value:
+						decks === null
+							? tr('Storage unavailable')
+							: tr('{count} saved', { count: decks.length })
+				})}
+				{#snippet parts()}
+					{#if decks?.length}
+						<ul class="decks" aria-label={tr('Flashcard decks')} bind:this={deckList}>
+							{#each decks as deck, i (deck.id)}
+								<li>
+									<span>
+										<bdi>{deck.name}</bdi>
+										<span class="muted">
+											{deck.cards.length === 1
+												? tr('1 card')
+												: tr('{count} cards', { count: deck.cards.length })}
+										</span>
+									</span>
+									<ConfirmButton
+										size="sm"
+										icon="trash"
+										aria-label={tr('Delete {name}', { name: deck.name })}
+										confirm={tr('Delete')}
+										onconfirm={() => deleteDeck(deck.id, i)}
+									/>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				{/snippet}
+			</StoredRow>
+			<StoredRow
+				title={tr('Resume and biodata drafts')}
+				ask
+				empty={drafts === 0}
+				onerase={() => clear('drafts')}
+			>
+				{tr('— {value}. Only the drafts you chose to keep.', {
+					value:
+						drafts === null ? tr('Storage unavailable') : tr('{count} saved', { count: drafts })
+				})}
+			</StoredRow>
+			<StoredRow
+				title={tr('Impact counters, pins and recent tools')}
+				action={tr('Reset')}
+				empty={!stats.data.runs && !stats.data.pinnedTools.length && !stats.data.recentTools.length}
+				onerase={() => clear('stats')}
+			>
+				{tr('— {runs} runs. Shortcuts remember tool IDs, not file names.', {
+					runs: stats.data.runs
+				})}
+			</StoredRow>
+			<StoredRow
+				title={tr('Offline engines & AI models')}
+				action={tr('Remove')}
+				empty={!packsBytes}
+				onerase={() => clear('packs')}
+			>
+				{tr('— {packsBytes} downloaded for offline use.', {
+					packsBytes: formatBytes(packsBytes)
+				})}
+			</StoredRow>
+			<StoredRow
+				title={tr('2FA accounts')}
+				action={tr('Remove')}
+				ask
+				empty={otpAccounts === 0}
+				onerase={() => clear('otp')}
+			>
+				{tr('— {otpAccounts} remembered{value}', {
+					otpAccounts: otpAccounts ?? '?',
+					value: otpAccounts
+						? ' ' + tr('(secret keys, unencrypted, because you turned on “Remember”)')
+						: tr('. Keys are only saved if you choose to.')
+				})}
+			</StoredRow>
+			<StoredRow title={tr('Settings')}>
+				{tr('— theme, calm mode and other preferences.')}
+			</StoredRow>
+			<StoredRow title={tr('Pages and tool code')}>
+				{tr(
+					'— Tiffin itself, so that it opens offline. Nothing from your files. “Erase everything” leaves this; your browser’s settings can delete it.'
+				)}
+			</StoredRow>
 		</ul>
 		<ConfirmButton
 			variant="danger"
@@ -881,15 +767,6 @@
 		text-decoration: underline;
 		text-underline-offset: 3px;
 	}
-	.stored li {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--s-3);
-		padding: var(--s-3) 0;
-		border-bottom: 1px solid var(--line);
-	}
 	.decks {
 		flex-basis: 100%;
 		margin: 0;
@@ -898,8 +775,12 @@
 		list-style: none;
 	}
 	.decks li {
-		flex-wrap: nowrap;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-3);
 		padding: var(--s-1) 0;
+		border-bottom: 1px solid var(--line);
 		overflow-wrap: anywhere;
 	}
 	.decks li:last-child {

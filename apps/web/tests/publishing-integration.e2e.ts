@@ -124,7 +124,7 @@ test(
 		await expect(page.getByText('Protanopia preview ready')).toBeVisible();
 		await page.goto('tools/images-to-gif');
 		await pick.setInputFiles([privatePhoto, blue]);
-		await page.getByLabel('Frame 1 delay (ms)').fill('730');
+		await page.getByLabel('Delay (ms): 1.').fill('730');
 		await page.getByLabel('Loop forever').uncheck();
 		await page.getByRole('button', { name: 'Make GIF' }).click();
 		await expect(page.getByText(/GIF ready/)).toBeVisible();
@@ -176,7 +176,7 @@ test(
 		const shelf = page.getByRole('listitem').filter({ hasText: 'Shelf' });
 		await expect(shelf).toContainText('Kept between visits');
 		await expect(shelf).toContainText('(0,');
-		await page.getByRole('button', { name: 'Clear saved tool settings' }).click();
+		await page.getByRole('button', { name: 'Clear: Saved tool settings' }).click();
 		expect(await saved(page)).toEqual({});
 		expect(requests).toEqual([]);
 	}

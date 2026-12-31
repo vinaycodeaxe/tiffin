@@ -197,7 +197,7 @@ test.describe('private notepad', () => {
 		await page.goto('privacy');
 		const row = page.getByRole('listitem').filter({ hasText: 'Private notepad' });
 		await expect(row).toContainText('1 saved');
-		await row.getByRole('button', { name: 'Clear saved notes' }).click();
+		await row.getByRole('button', { name: 'Clear: Private notepad' }).click();
 		await expect(row).toContainText('1 saved');
 		await row.getByRole('button', { name: 'Delete for good' }).click();
 		await expect(row).toContainText('0 saved');
@@ -243,9 +243,9 @@ test(
 
 		await context.setOffline(true);
 		await text.fill('This are a compleet sentence. Tiffinbox arrived.');
-		await expect(list.getByRole('button', { name: 'Ignore “compleet”' })).toBeVisible();
-		await list.getByRole('button', { name: 'Ignore “Tiffinbox”' }).click();
-		await expect(list.getByRole('button', { name: 'Ignore “Tiffinbox”' })).toHaveCount(0);
+		await expect(list.getByRole('button', { name: 'Ignore: compleet' })).toBeVisible();
+		await list.getByRole('button', { name: 'Ignore: Tiffinbox' }).click();
+		await expect(list.getByRole('button', { name: 'Ignore: Tiffinbox' })).toHaveCount(0);
 		await context.setOffline(false);
 		expect(engine).toHaveLength(1);
 		expect(

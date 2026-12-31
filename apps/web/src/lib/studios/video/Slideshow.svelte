@@ -338,7 +338,7 @@
 												max={SLIDE_SECONDS.max}
 												step="0.5"
 												disabled={job.busy}
-												aria-label={tr('Seconds to show photo {index}', { index: i + 1 })}
+												aria-label="{tr('Seconds')}: {i + 1}. {photo.file.name}"
 												value={Number.isNaN(photo.seconds) ? '' : photo.seconds}
 												oninput={(e) => change(i, { seconds: e.currentTarget.valueAsNumber })}
 											/>
