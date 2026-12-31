@@ -419,9 +419,12 @@ export function firstDownload(ids: string[] = []): number {
 	);
 }
 
-/** The same, where that's certain. How much transcribing downloads depends on the language it hears, and its choices name their sizes. */
-export const sureDownload = (ids: string[] = []) =>
-	ids.includes('speech-finder') ? 0 : firstDownload(ids);
+/** The same for several tools, or 0 where that depends on what somebody chooses there. */
+export function sureDownload(tools: ToolMeta[], but?: string): number {
+	if (tools.some((tool) => tool.morePacks)) return 0;
+	const packs = new Set(tools.flatMap((tool) => tool.packs ?? []));
+	return firstDownload([...packs].filter((id) => id !== but));
+}
 
 /** A download worth planning for, on a phone plan say. Smaller ones aren't mentioned on cards. */
 const LARGE_DOWNLOAD = 5_000_000;
@@ -436,6 +439,8 @@ export interface ToolCard {
 	category: ToolMeta['category'];
 	/** Only for exceptions: bytes the first run downloads once, when that's a lot. */
 	download?: number;
+	/** Some choices need more than that. */
+	downloadsMore?: true;
 	/** Only for exceptions: uses a model that just Google Chrome includes. */
 	chrome?: true;
 }
@@ -454,6 +459,7 @@ export function toolCard(t: ToolMeta): ToolCard {
 		href: toolHref(t),
 		category: t.category,
 		...(download >= LARGE_DOWNLOAD ? { download } : {}),
+		...(download >= LARGE_DOWNLOAD && t.morePacks ? { downloadsMore: true } : {}),
 		...(t.needs?.includes('chrome-ai') ? { chrome: true } : {})
 	};
 }
@@ -525,9 +531,10 @@ function chosen(tool: ToolMeta | undefined, params: Params, id: string): ParamSp
 }
 
 function recipePacks(recipe: Recipe) {
-	const packs = [...new Set(recipe.steps.flatMap((s) => registry.get(s.tool)?.packs ?? []))];
+	const tools = recipe.steps.flatMap((s) => registry.get(s.tool) ?? []);
+	const packs = [...new Set(tools.flatMap((tool) => tool.packs ?? []))];
 	// The runner names the Office engine and its size separately.
-	return { packs, download: sureDownload(packs.filter((id) => id !== 'office')) };
+	return { packs, download: sureDownload(tools, 'office') };
 }
 export type RecipeInfo = ReturnType<typeof recipeInfo>;
 

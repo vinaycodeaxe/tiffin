@@ -10,7 +10,9 @@
 		if (tool.note) return tool.note;
 		if (!label) return '';
 		if (tool.chrome) return tr('Chrome only');
-		return tool.download ? tr('{size} once', { size: formatBytes(tool.download, 0) }) : '';
+		if (!tool.download) return '';
+		const size = formatBytes(tool.download, 0).replace(' ', '\u00a0');
+		return tool.downloadsMore ? tr('from {size} once', { size }) : tr('{size} once', { size });
 	});
 </script>
 
@@ -61,15 +63,13 @@
 		line-height: var(--lines, 1.4);
 	}
 	.tile :global(.tag) {
-		flex: none;
 		padding: 1px 7px;
 		border-radius: 6px;
 		background: var(--tile);
 		color: var(--muted);
 		font-size: var(--fs-12);
 		font-weight: 550;
-		line-height: 1.5;
-		white-space: nowrap;
+		line-height: var(--lines, 1.5);
 	}
 	@media (width < 640px) {
 		/* The list clips its rounded corners, so keep the focus ring inside the row. */

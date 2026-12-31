@@ -35,7 +35,7 @@ export const zip = defineTool({
 	minFiles: 1,
 	env: 'worker',
 	offlineReady: true,
-	memoryFactor: 2,
+	memory: 400,
 	params: [
 		{ id: 'name', label: 'Archive name', type: 'text', default: 'files.zip' },
 		{
@@ -104,7 +104,7 @@ export const zipEncrypt = defineTool({
 	minFiles: 1,
 	env: 'worker',
 	offlineReady: true,
-	memoryFactor: 3,
+	memory: 400,
 	params: [
 		{ id: 'password', label: 'Password', type: 'password', default: '', secret: true, required: true, help: 'At least 8 characters. Share it separately from the ZIP.' },
 		{ id: 'name', label: 'Archive name', type: 'text', default: 'protected.zip' },
@@ -164,6 +164,7 @@ export const extract = defineTool({
 	env: 'main',
 	ui: 'archive-tree',
 	heavy: true,
+	heavyFrom: 100,
 	memoryFactor: 4,
 	params: [
 		{ id: 'password', label: 'Password (only if the archive has one)', type: 'password', default: '', secret: true, help: 'For password-protected ZIP files (AES or ZipCrypto). Encrypted RAR and 7z archives can’t be opened yet.' },

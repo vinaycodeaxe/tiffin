@@ -18,6 +18,7 @@ import {
 } from '@tiffin/core';
 
 import { meetsSizeTarget } from '@tiffin/tools/lib/byte-limits';
+import type { Task } from './queue';
 import type { Sample, Shown } from './time-left';
 import { catalogue } from '#lib/catalogue.js';
 import { timeLeftText } from '#lib/run/texts.js';
@@ -135,6 +136,8 @@ export class RunState {
 	milestone = $state<string>();
 
 	private controller: AbortController | null = null;
+	/** Its place in the queue. */
+	private task: Task | undefined;
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private soon: ReturnType<typeof setTimeout> | undefined;
 	private started = 0;
@@ -250,18 +253,20 @@ export class RunState {
 		// Going on takes as long as it did before, so there is nothing to wait for.
 		this.soon = setTimeout(() => this.show(), from ? 0 : BRIEF);
 		try {
-			const [{ runPipeline, executor }, { registry }] = await Promise.all([
+			const [{ runPipeline, executor, newTask }, { registry }] = await Promise.all([
 				loadEngine(),
 				opts.registry ? { registry: opts.registry } : catalogue()
 			]);
 			signal.throwIfAborted();
-			this.steps = steps.map(({ tool }, i) =>
-				from && i < from.finished
-					? this.steps[i]!
-					: { tool, title: registry.require(tool).title, phase: 'waiting', share: 0 }
+			const tools = steps.map(({ tool }) => registry.require(tool));
+			this.steps = tools.map(({ id, title }, i) =>
+				from && i < from.finished ? this.steps[i]! : { tool: id, title, phase: 'waiting', share: 0 }
 			);
+			const left = () => tools.filter((_, i) => /waiting|running/.test(this.steps[i]!.phase));
+			const task = newTask(from?.files ?? files, left());
+			this.task = task;
 			let metSizeTargets = true;
-			const turns = this.turns(signal);
+			const turns = this.turns(signal, task);
 			const result = await runPipeline(steps, files, {
 				registry,
 				executor: {
@@ -280,7 +285,7 @@ export class RunState {
 				},
 				signal,
 				concurrency: 2,
-				events: this.events(signal, steps.length),
+				events: this.events(signal, steps.length, () => task.left(left())),
 				from
 			});
 			signal.throwIfAborted();
@@ -325,7 +330,7 @@ export class RunState {
 	}
 
 	/** Follows the jobs of a run, to know when it waits for its turn. */
-	private turns(signal: AbortSignal) {
+	private turns(signal: AbortSignal, task: Task) {
 		const jobs = { waiting: 0, working: 0 };
 		const waits = () => jobs.waiting > 0 && !jobs.working;
 		return (hooks: JobHooks) => {
@@ -342,6 +347,7 @@ export class RunState {
 			return {
 				hooks: {
 					...hooks,
+					task,
 					onWait: () => {
 						hooks.onWait?.();
 						tell('waiting');
@@ -379,7 +385,7 @@ export class RunState {
 		this.paused = null;
 	}
 
-	private events(signal: AbortSignal, count: number): PipelineEvents {
+	private events(signal: AbortSignal, count: number, onDone: () => void): PipelineEvents {
 		/** Several files take turns in several steps, so no step has a name or a time to itself. */
 		let overlap = false;
 		/** A job that is being stopped can still report. */
@@ -420,6 +426,7 @@ export class RunState {
 				if (phase !== 'start') {
 					const began = this.began[i];
 					step.phase = phase;
+					onDone();
 					if (phase === 'failed') return;
 					step.share = 1;
 					step.ms = overlap || began === undefined ? undefined : this.elapsed - began;
@@ -537,10 +544,11 @@ export class RunState {
 		);
 	}
 
-	/** While the person checks something, the clock stands still. */
+	/** While the person checks something, the clock stands still, and other tasks can have its place. */
 	async hold<T>(until: Promise<T>): Promise<T> {
 		this.waiting = true;
 		this.pause();
+		this.task?.rest();
 		try {
 			return await until;
 		} finally {
@@ -556,6 +564,7 @@ export class RunState {
 	) {
 		clearInterval(this.timer);
 		clearTimeout(this.soon);
+		this.task?.rest();
 		this.controller = null;
 		this.durationMs = this.elapsed;
 		this.status = status;
@@ -596,6 +605,7 @@ export class RunState {
 
 	reset(): void {
 		this.controller?.abort();
+		this.task?.rest();
 		this.controller = null;
 		clearInterval(this.timer);
 		clearTimeout(this.soon);

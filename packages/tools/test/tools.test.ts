@@ -75,7 +75,7 @@ describe('catalog integrity', () => {
 	it('every tool pack exists in the manifest', () => {
 		// The grammar engine is served from the site, not the pack host (apps/web/src/lib/packs.ts).
 		const ids = new Set([...packs.map((p) => p.id), 'engine-grammar']);
-		for (const t of tools) for (const p of t.packs ?? []) expect(ids.has(p), `${t.id} → ${p}`).toBe(true);
+		for (const t of tools) for (const p of [...(t.packs ?? []), ...(t.morePacks ?? [])]) expect(ids.has(p), `${t.id} → ${p}`).toBe(true);
 	});
 
 	it('ships 21 valid starter recipes', () => {

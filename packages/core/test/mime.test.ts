@@ -122,4 +122,11 @@ describe('device', () => {
 		expect(d.poolSize).toBe(2);
 		expect(d.threads).toBe(false);
 	});
+
+	it('lets a good computer do two big tasks at once, and nothing else', () => {
+		const tasks = (hardwareConcurrency?: number, deviceMemory?: number, userAgent = 'Macintosh') =>
+			detectDevice({ userAgent, hardwareConcurrency, deviceMemory }, {}).bigTasks;
+		expect([tasks(8, 8), tasks(16, 32), tasks(8)]).toEqual([2, 2, 2]);
+		expect([tasks(8, 4), tasks(4, 8), tasks(), tasks(8, 8, 'Android'), tasks(8, undefined, 'iPhone')]).toEqual([1, 1, 1, 1, 1]);
+	});
 });

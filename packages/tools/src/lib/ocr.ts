@@ -1,12 +1,26 @@
+import { CancelledError, type RunContext } from '@tiffin/core';
 import type { Worker as TessWorker } from 'tesseract.js';
 import { easierToRead, type Pixels } from './ocr-borders';
 import type { Read } from './ocr-text';
 import { throwIfAborted } from './util';
 
-let workerPromise: Promise<TessWorker> | null = null;
-let currentLang = '';
-/** Who is waiting now: the worker outlives the run that started it. */
-let listener: ((p: number, status: string) => void) | undefined;
+type Report = (p: number, status: string) => void;
+
+interface Engine {
+	lang: string;
+	worker: TessWorker;
+	/** Whoever has it now. */
+	report?: Report;
+}
+/** An engine that nobody uses. It stays for a minute, so that the next run needn't start one. */
+let spare: Engine | undefined;
+let end: ReturnType<typeof setTimeout> | undefined;
+function keep(engine?: Engine) {
+	clearTimeout(end);
+	void spare?.worker.terminate();
+	spare = engine;
+	if (engine) end = setTimeout(keep, 60_000);
+}
 
 function localOptions(assetUrl: (p: string) => string) {
 	return {
@@ -20,31 +34,41 @@ function localOptions(assetUrl: (p: string) => string) {
 	};
 }
 
-/** One shared, self-hosted Tesseract worker (no CDN downloads). */
-export async function getOcrWorker(
-	lang: string,
-	assetUrl: (p: string) => string,
-	onProgress?: (p: number, status: string) => void
-): Promise<TessWorker> {
-	listener = onProgress;
-	if (workerPromise && currentLang === lang) return workerPromise;
-	if (workerPromise) {
-		const old = await workerPromise;
-		await old.terminate();
-	}
-	currentLang = lang;
-	workerPromise = (async () => {
-		const { createWorker, OEM } = await import('tesseract.js');
-		return createWorker(lang, OEM.LSTM_ONLY, {
-			...localOptions(assetUrl),
-			logger: (m: { progress: number; status: string }) => listener?.(m.progress, m.status)
-		});
-	})();
+async function start(lang: string, assetUrl: (p: string) => string, report: Report): Promise<Engine> {
+	const { createWorker, OEM } = await import('tesseract.js');
+	const engine: Partial<Engine> = { lang, report };
+	engine.worker = await createWorker(lang, OEM.LSTM_ONLY, {
+		...localOptions(assetUrl),
+		logger: (m: { progress: number; status: string }) => engine.report?.(m.progress, m.status)
+	});
+	return engine as Engine;
+}
+
+/**
+ * Lends `use` a self-hosted Tesseract (no CDN downloads). It has it for itself, as an engine reads one picture at a time,
+ * and Stop ends it in the middle of one.
+ */
+export async function withOcr<T>(lang: string, { assetUrl, signal }: Pick<RunContext, 'assetUrl' | 'signal'>, report: Report, use: (engine: Pick<TessWorker, 'recognize'>) => Promise<T>): Promise<T> {
+	const idle = spare?.lang === lang ? spare : undefined;
+	if (idle) spare = undefined;
+	const engine = idle ?? (await start(lang, assetUrl, report));
+	engine.report = report;
+	let stop!: () => void;
+	// Ending the worker alone leaves whoever waits for it waiting.
+	const stopped = new Promise<never>((_, reject) => (stop = () => reject(new CancelledError())));
+	stopped.catch(() => {});
+	signal.addEventListener('abort', stop);
+	let good = false;
 	try {
-		return await workerPromise;
-	} catch (e) {
-		workerPromise = null;
-		throw e;
+		throwIfAborted(signal);
+		const result = await use({ recognize: (...picture) => Promise.race([engine.worker.recognize(...picture), stopped]) });
+		good = true;
+		return result;
+	} finally {
+		signal.removeEventListener('abort', stop);
+		engine.report = undefined;
+		if (good) keep(engine);
+		else void engine.worker.terminate();
 	}
 }
 
@@ -66,7 +90,7 @@ export async function pictureOf(drawn: CanvasRenderingContext2D | OffscreenCanva
 
 /** Reads a picture for `readPage`. `onRead` is told how much of it each reading takes in, before and after. */
 export function readerOf(
-	worker: TessWorker,
+	worker: Pick<TessWorker, 'recognize'>,
 	{ png, easier, width, height }: Omit<Picture, 'data'>,
 	{ dpi, straighten }: { dpi: number; straighten: boolean },
 	onRead?: (share: number, isDone: boolean) => void
@@ -85,7 +109,7 @@ export function readerOf(
 	};
 }
 
-/** A private screenshot must never enter the shared worker, its filesystem or a run's log. */
+/** A private screenshot must never enter a worker that others use later, its filesystem or a run's log. */
 export async function privateOcr(png: Blob, assetUrl: (p: string) => string, corePath: string, signal: AbortSignal) {
 	const { createWorker, OEM, PSM } = await import('tesseract.js');
 	throwIfAborted(signal);
@@ -116,11 +140,4 @@ export async function privateOcr(png: Blob, assetUrl: (p: string) => string, cor
 		signal.removeEventListener('abort', stop);
 		await worker?.terminate();
 	}
-}
-
-export async function terminateOcr(): Promise<void> {
-	if (!workerPromise) return;
-	const w = await workerPromise.catch(() => null);
-	workerPromise = null;
-	await w?.terminate();
 }

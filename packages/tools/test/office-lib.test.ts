@@ -302,6 +302,27 @@ describe('Office engine pack', () => {
 		expect(second.at(-1)).toBe(10);
 	});
 
+	it('goes on with a shared download when only one of them stops', async () => {
+		const files = await fakePack(['alpha', 'bravo']);
+		const store = memoryStore();
+		const { fetch, calls } = server({ 'soffice.wasm.00': 'alpha', 'soffice.wasm.01': 'bravo' });
+		const [one, two] = [new AbortController(), new AbortController()];
+		const a = downloadOffice(ctx, store, { fetch, signal: one.signal }, files);
+		const b = downloadOffice(ctx, store, { fetch, signal: two.signal }, files);
+		one.abort();
+		await expect(a).rejects.toMatchObject({ name: 'AbortError' });
+		await b;
+		expect(await store.keys()).toHaveLength(2);
+
+		const c = downloadOffice(ctx, memoryStore(), { fetch, signal: two.signal }, files);
+		two.abort();
+		await expect(c).rejects.toMatchObject({ name: 'AbortError' });
+		expect(officeDownloading()).toBe(false);
+		calls.length = 0;
+		await downloadOffice(ctx, memoryStore(), { fetch }, files);
+		expect(calls).toHaveLength(2);
+	});
+
 	it('checks chunks that others cached before trusting them', async () => {
 		const entries = new Map<string, Response>();
 		const cache = {

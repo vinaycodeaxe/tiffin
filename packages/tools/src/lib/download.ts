@@ -1,4 +1,5 @@
 /** Downloads over bad connections: one that breaks off or hangs is tried again, from where it stopped. */
+import { isRunning, share } from './shared';
 import { throwIfAborted } from './util';
 
 /** Longer without a byte means that the connection hangs. */
@@ -72,7 +73,22 @@ const NO_MORE = 416;
 /** What has arrived of files that failed in the end. The next time goes on from there. */
 const unfinished = new Map<string, Uint8Array[]>();
 
-export async function download(url: string, { signal, cache, onBytes, resume = true, wait = pause }: DownloadOptions = {}): Promise<{ bytes: Uint8Array<ArrayBuffer>; headers: Headers }> {
+interface Downloaded {
+	bytes: Uint8Array<ArrayBuffer>;
+	headers: Headers;
+}
+
+/** The whole file. Two who want it at the same time get it from one download. */
+export async function download(url: string, options: DownloadOptions = {}): Promise<Downloaded> {
+	const { signal, onBytes, cache } = options;
+	const key = `${cache === 'reload' ? 'again ' : ''}${url}`;
+	const joins = isRunning(key);
+	const { bytes, headers } = await share<Downloaded, number>(key, (signal, onBytes) => getAll(url, { ...options, signal, onBytes }), { signal, onNews: onBytes });
+	// Whoever gets it hands it on to a worker, and then it's gone here.
+	return { bytes: joins ? bytes.slice() : bytes, headers };
+}
+
+async function getAll(url: string, { signal, cache, onBytes, resume = true, wait = pause }: DownloadOptions): Promise<Downloaded> {
 	let chunks = unfinished.get(url) ?? [];
 	let received = chunks.reduce((n, chunk) => n + chunk.length, 0);
 	let headers = new Headers();

@@ -77,6 +77,10 @@ it('labels a card only when its tool is an exception, with the real download siz
 		if (download) expect(download, tool.id).toBeGreaterThan(5_000_000);
 		expect(!!chrome, tool.id).toBe(!!tool.needs?.includes('chrome-ai'));
 	}
+	// The small speech model is enough for some languages, but not for others.
+	const card = toolCard(registry.require('media.transcribe'));
+	expect([card.downloadsMore, card.download! / 2 ** 20]).toEqual([true, expect.closeTo(47, 0)]);
+	expect(toolCard(registry.require('image.remove-bg')).downloadsMore).toBeUndefined();
 	// The Office converters share one engine, so their pages can say it once.
 	const shared = CATEGORIES.filter(({ id }) => sharedDownload(categoryTools(id).map(toolCard)));
 	expect(shared.map(({ id }) => id)).toEqual(['office']);

@@ -37,6 +37,8 @@ export const encrypt = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 300,
+	memory: 400,
 	offlineReady: true,
 	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true, help: 'Share it separately from the file. Use 4+ random words.' }],
 	seo: {
@@ -62,6 +64,8 @@ export const decrypt = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 300,
+	memory: 400,
 	offlineReady: true,
 	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true }],
 	seo: {
@@ -127,6 +131,7 @@ export const checksum = defineTool({
 	produces: ['text/plain'],
 	batch: 'map',
 	env: 'worker',
+	memory: 50,
 	offlineReady: true,
 	params: [
 		{

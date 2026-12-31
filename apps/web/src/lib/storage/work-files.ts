@@ -34,16 +34,21 @@ async function namesIn(folder: FileSystemDirectoryHandle | null): Promise<string
 	return names;
 }
 
-async function removeFile(of: string, name: string): Promise<void> {
-	const folder = await folderOf(of);
-	// A worker that was stopped lets go of its file a moment later.
-	for (let wait = 100; folder && wait < 10_000; wait *= 2)
+/** A worker that was stopped lets go of its file a moment later. So this tries for so many milliseconds. */
+async function remove(folder: FileSystemDirectoryHandle, name: string, patience: number) {
+	for (let wait = 100, waited = 0; ; waited += wait, wait *= 2)
 		try {
-			return await folder.removeEntry(name);
+			return await folder.removeEntry(name, { recursive: true });
 		} catch (error) {
 			if ((error as Error).name === 'NotFoundError') return;
+			if (waited >= patience) throw error;
 			await new Promise((done) => setTimeout(done, wait));
 		}
+}
+
+async function removeFile(of: string, name: string): Promise<void> {
+	const folder = await folderOf(of);
+	if (folder) await remove(folder, name, 10_000).catch(() => {});
 }
 
 let lock: Promise<void> | undefined;
@@ -97,9 +102,6 @@ export function workBegun(): void {
 		if (!persisted) void work?.removeEntry(tab, { recursive: true }).catch(() => {});
 	});
 }
-
-/** For tools that run on the page. */
-export const pageDisk = jobDisk(tab, 0, workBegun);
 
 /** Deletes what a job has left: everything when it failed or was stopped, otherwise all but its results. */
 export async function endJob(job: number, results: (string | undefined)[] = []): Promise<void> {
@@ -160,7 +162,5 @@ export async function workBytes(): Promise<number> {
 export async function eraseWork(): Promise<void> {
 	// Without private storage, as in some private windows, there's nothing in it.
 	const root = await navigator.storage?.getDirectory?.().catch(() => null);
-	await root?.removeEntry(FOLDER, { recursive: true }).catch((error: Error) => {
-		if (error.name !== 'NotFoundError') throw error;
-	});
+	if (root) await remove(root, FOLDER, 1500);
 }

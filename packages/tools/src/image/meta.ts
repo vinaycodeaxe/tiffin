@@ -311,6 +311,9 @@ export const ocr = defineTool({
 	combine: { when: 'format', equals: 'docx' },
 	env: 'main',
 	heavy: true,
+	heavyFrom: 4,
+	memory: 200,
+	memoryFactor: 160,
 	packs: ['ocr-eng'],
 	params: [
 		{
@@ -349,8 +352,10 @@ export const removeBg = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 30,
+	memory: 300,
+	memoryFactor: 60,
 	packs: ['bg-fast'],
-	memoryFactor: 12,
 	params: [
 		{
 			id: 'output',
@@ -388,8 +393,10 @@ export const blurFaces = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 12,
+	memory: 250,
+	memoryFactor: 120,
 	packs: ['face-detect'],
-	memoryFactor: 8,
 	params: [
 		{
 			id: 'style',
@@ -429,8 +436,10 @@ export const upscale = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 0.1,
+	memory: 700,
+	memoryFactor: 150,
 	packs: ['upscale-x4'],
-	memoryFactor: 48,
 	params: [
 		{
 			id: 'scale',
@@ -505,8 +514,10 @@ export const passport = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 30,
+	memory: 350,
+	memoryFactor: 40,
 	packs: ['face-detect', 'bg-fast'],
-	memoryFactor: 12,
 	camera: 'user',
 	next: ['image.name-date'],
 	params: [
@@ -823,8 +834,10 @@ export const toSvg = defineTool({
 	ui: 'image-trace',
 	sample: true,
 	heavy: true,
+	heavyFrom: 4,
+	memory: 150,
+	memoryFactor: 50,
 	offlineReady: true,
-	memoryFactor: 12,
 	next: ['image.svg-optimiser'],
 	params: [
 		{
