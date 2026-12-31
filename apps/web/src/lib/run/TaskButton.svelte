@@ -3,7 +3,7 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Icon from '#lib/ui/Icon.svelte';
 	import TaskList from './TaskList.svelte';
-	import { calls, outcome, shareOf, stateOf, tasks } from './tasks.svelte.js';
+	import { calls, minutesLeft, outcome, shareOf, stateOf, tasks } from './tasks.svelte.js';
 	import { span } from './texts.js';
 
 	/** In the header of every page while there are tasks that aren't on it: how they are, and the way to them. */
@@ -14,11 +14,9 @@
 	const busy = $derived(tasks.away.filter((task) => task.running));
 	const ready = $derived(tasks.away.filter((task) => stateOf(task) === 'ready'));
 	const share = $derived(busy.reduce((sum, task) => sum + shareOf(task), 0) / busy.length);
-	/** The longest time left. Nobody knows it while one of them can't tell, or waits. */
+	/** The longest time left, if it's known for each of them. */
 	const minutes = $derived.by(() => {
-		const all = busy.map((task) =>
-			stateOf(task) === 'working' ? (task.run?.minutes ?? null) : null
-		);
+		const all = busy.map(minutesLeft);
 		return all.includes(null) ? null : Math.max(1, ...all.map(Number));
 	});
 	const words = $derived.by(() => {

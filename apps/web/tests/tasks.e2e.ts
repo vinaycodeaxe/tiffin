@@ -230,12 +230,23 @@ test('keeps the finished steps of a recipe that is stopped in the list', async (
 	await page.goto('recipes/podcast-ready-audio');
 	await files(page).setInputFiles(sound('episode.mp3'));
 	await press(page, 'Run recipe');
+	await tools.work(0, 0, 0.5, 60);
+	await expect(card(page)).toContainText(/About \d min left/);
+	await go(page, isMobile, 'Tools');
+	// That's the first step's time. Nobody knows the other's yet.
+	await expect(button(page)).toHaveAccessibleName('Tasks. 1 task');
+	await button(page).click();
+	await expect(row(page, 'episode.mp3')).toContainText(/Step 1 of 2.· About \d min left/);
+	await page.goBack();
+	await expect(card(page)).toBeVisible();
 	await tools.say(0, done('episode-clean.mp3', 'audio/mpeg'));
 	await tools.jobs(2);
-	await tools.pass(40);
 	await go(page, isMobile, 'Tools');
+	await tools.work(1, 0, 0.5, 40);
+	await expect(button(page)).toHaveAccessibleName(/^Tasks\. 1 task · \d min$/);
 	await button(page).click();
 	const episode = row(page, 'episode.mp3');
+	await expect(episode).toContainText(/Step 2 of 2.· (About|Less than)/);
 	await episode.getByRole('button', { name: 'Stop' }).click();
 	await expect(episode).toContainText('Stop now? Step 2 isn’t finished. What’s done is kept.');
 	await tools.pass(1);

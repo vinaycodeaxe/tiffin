@@ -22,6 +22,13 @@ export function shareOf({ run }: Task): number {
 	return steps.reduce((sum, { share }) => sum + share, 0) / (steps.length || 1);
 }
 
+/** In how many minutes all of it is done. Nobody knows while it waits, or while a recipe has more steps to come. */
+export function minutesLeft(task: Task): number | null {
+	const { run } = task;
+	if (!run || stateOf(task) !== 'working' || run.at.at(-1) !== run.steps.length - 1) return null;
+	return run.minutes;
+}
+
 /** The name of its file, or how many there are. */
 export const nameOf = ({ inputs }: Task): string =>
 	inputs.length === 1 ? inputs[0]!.name : tr('{count} files', { count: inputs.length });

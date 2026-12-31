@@ -21,6 +21,13 @@
 		if (at === 'stopped') return uiLabel('Stopped');
 		return task.run ? headline(task.run) : uiLabel('Working…');
 	});
+	/** The time left is that of a recipe's step, so it says which one. */
+	const step = $derived.by(() => {
+		const { at: steps = [], steps: all = [] } = task.run ?? {};
+		return at === 'working' && all.length > 1 && steps.length === 1
+			? tr('Step {step} of {count}', { step: steps[0]! + 1, count: all.length })
+			: '';
+	});
 	/** What comes before the work, such as a download, has a colour of its own. */
 	const first = $derived(task.run?.preparing ?? null);
 	const result = $derived(
@@ -66,7 +73,11 @@
 		<div class="line">
 			<p>
 				<strong dir="auto" title={name} id="{id}-name">{name}</strong>
-				<span>{task.title}&nbsp;· <span>{tr(says)}</span></span>
+				<span>
+					{task.title}&nbsp;·
+					{#if step}{step}&nbsp;·{/if}
+					<span>{tr(says)}</span>
+				</span>
 			</p>
 			{#if !asking}
 				<div class="do">
