@@ -11,5 +11,8 @@ allowBuilds:
   tesseract.js: false
 overrides:
   onnxruntime-web: 1.31.1
+  # Fixed versions that the newest wrangler and pptxgenjs don't ask for yet. Neither package is in the site.
+  miniflare>ws: ^8.23.4
+  pptxgenjs>image-size: ^2.0.3
 patchedDependencies:
   archive-wasm@2.1.0: patches/archive-wasm@2.1.0.patch
