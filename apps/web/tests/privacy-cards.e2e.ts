@@ -1,6 +1,6 @@
 import { crc32 } from 'node:zlib';
 import type { Page } from '@playwright/test';
-import { activeDownloads, expect, pngFile, test } from './fixtures';
+import { activeDownloads, expect, overflow, pngFile, test } from './fixtures';
 import { expectAccessible, imagePixels, pixelPng, pngSize } from './formats';
 import {
 	accessibleStudio,
@@ -63,7 +63,7 @@ async function checkLayout(page: Page) {
 		await new Promise(requestAnimationFrame);
 		window.scrollTo({ top: 0, behavior: 'instant' });
 	});
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	expect(await overflow(page)).toBe(0);
 	if (await page.locator('.publishing').count()) await accessibleStudio(page);
 	else await expectAccessible(page);
 }

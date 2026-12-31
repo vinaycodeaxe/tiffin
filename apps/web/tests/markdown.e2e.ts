@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { downloaded, expect, readZip, test } from './fixtures';
+import { downloaded, expect, overflow, readZip, test } from './fixtures';
 import { expectAccessible } from './formats';
 import { narrow } from './publishing';
 
@@ -76,9 +76,7 @@ test.describe('Markdown editor', () => {
 			const region = page.getByRole('region', { name: 'Preview' });
 			await expect(region.getByRole('heading', { name: 'Map' }).last()).toBeFocused();
 			expect(new URL(page.url()).hash).toBe('');
-			expect(
-				await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-			).toBeLessThanOrEqual(1);
+			expect(await overflow(page)).toBeLessThanOrEqual(1);
 			await expectAccessible(page);
 			expect((await save(page, 'Markdown')).data.toString()).toBe(source);
 			if (!(await editor.isVisible())) await page.getByRole('radio', { name: 'Write' }).click();

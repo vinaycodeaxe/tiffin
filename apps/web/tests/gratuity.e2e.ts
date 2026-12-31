@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, overflow, test } from './fixtures';
 import { expectAccessible } from './formats';
 import { keepShelf, narrow } from './publishing';
 
@@ -62,7 +62,7 @@ test('gratuity: shows the amount, what counts, and where the rules are open @smo
 	await fill(page, { 'Start date': '2015-02-01' });
 	await expect(page.getByRole('alert')).toContainText('on or after 21 November 2025');
 	await expectAccessible(page);
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	expect(await overflow(page)).toBe(0);
 	expect(page.url()).not.toMatch(/[?#]/);
 	const kept = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
 	expect(kept).not.toMatch(/test:shelf-write|15000|42000/);

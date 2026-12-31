@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { activeDownloads, downloaded, expect, openMore, test } from './fixtures';
+import { activeDownloads, downloaded, expect, openMore, overflow, test } from './fixtures';
 import { expectAccessible, imagePixels, pdfText } from './formats';
 
 const table =
@@ -33,7 +33,7 @@ async function checkPage(page: Page) {
 		scrollTo({ top: 0, behavior: 'instant' });
 	});
 	await expectAccessible(page);
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	expect(await overflow(page)).toBe(0);
 	expect(page.url()).not.toMatch(/[?#]/);
 	const storage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
 	expect(storage).not.toMatch(

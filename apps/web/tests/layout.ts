@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect } from './fixtures';
+import { expect, overflow } from './fixtures';
 import { expectAccessible } from './formats';
 
 /** The page fits its width, controls are large enough to hit, and axe finds nothing (WCAG 2.2 AA). */
@@ -9,9 +9,7 @@ export async function layout(page: Page) {
 		await new Promise(requestAnimationFrame);
 		window.scrollTo({ top: 0, behavior: 'instant' });
 	});
-	await expect
-		.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
-		.toBeLessThanOrEqual(0);
+	await expect.poll(() => overflow(page)).toBe(0);
 	const small = await page
 		.locator('main')
 		.locator('button, select, input:not([type=file]), textarea, summary')

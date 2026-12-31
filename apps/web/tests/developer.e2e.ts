@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { activeDownloads, captureClipboard, downloaded, expect, test } from './fixtures';
+import { activeDownloads, captureClipboard, downloaded, expect, overflow, test } from './fixtures';
 import { expectAccessible } from './formats';
 import { accessibleStudio, choose, keepShelf, narrow } from './publishing';
 
@@ -54,7 +54,7 @@ async function layout(page: Page) {
 		await new Promise(requestAnimationFrame);
 		window.scrollTo({ top: 0, behavior: 'instant' });
 	});
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	expect(await overflow(page)).toBe(0);
 	if (await page.locator('.publishing').count()) await accessibleStudio(page);
 	else await expectAccessible(page);
 }

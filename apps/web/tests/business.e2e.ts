@@ -5,6 +5,7 @@ import {
 	downloaded,
 	expect,
 	openToolMenu,
+	overflow,
 	test
 } from './fixtures';
 import { expectAccessible, pdfjsText, pdfText } from './formats';
@@ -40,7 +41,7 @@ async function checkUI(page: Page) {
 		scrollTo({ top: 0, behavior: 'instant' });
 	});
 	await expectAccessible(page);
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	expect(await overflow(page)).toBe(0);
 	expect(page.url()).not.toMatch(/[?#]/);
 	await expect(output(page)).not.toContainText(/NaN|Infinity/);
 }

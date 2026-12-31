@@ -6,6 +6,7 @@ import {
 	makePdf,
 	makeZip,
 	openMore,
+	overflow,
 	pageCount,
 	pdfFile,
 	readZip,
@@ -31,9 +32,7 @@ const shelved = (page: Page) => page.evaluate(() => sessionStorage.getItem('test
 
 /** The page fits its width, and axe finds nothing. For `placed`, see expectAccessible(). */
 async function tidy(page: Page, placed?: string) {
-	await expect
-		.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
-		.toBeLessThanOrEqual(0);
+	await expect.poll(() => overflow(page)).toBe(0);
 	await expectAccessible(page, placed);
 }
 

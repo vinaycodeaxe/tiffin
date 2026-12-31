@@ -5,6 +5,7 @@ import {
 	expect,
 	jpegSize,
 	makePng,
+	overflow,
 	pageCount,
 	pngFile,
 	readZip,
@@ -37,7 +38,7 @@ async function save(page: Page, name: string, filename: string) {
 /** Fits the screen, passes axe and keeps what was typed out of the address and the browser's storage. */
 async function check(page: Page, secret: string) {
 	await expectAccessible(page);
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	expect(await overflow(page)).toBe(0);
 	expect(page.url()).not.toMatch(/[?#]/);
 	const kept = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
 	expect(kept).not.toContain('test:shelf-write');

@@ -130,6 +130,13 @@ export async function holdBack(page: Page, files: string): Promise<() => void> {
 	return arrive;
 }
 
+/** By how many pixels the page is wider than its window. `innerWidth` can't tell: on phones it grows with the page. */
+export const overflow = (page: Page) =>
+	page.evaluate(() => {
+		const { scrollWidth, clientWidth } = document.documentElement;
+		return scrollWidth - clientWidth;
+	});
+
 /** Unlike intersection with the viewport, this excludes the sticky header and phone tabs. */
 export async function inReach(control: Locator) {
 	await expect(control).toBeVisible();
@@ -141,7 +148,8 @@ export async function inReach(control: Locator) {
 				const bottom =
 					document.querySelector('nav[aria-label="Quick links"]')!.getBoundingClientRect().top ||
 					innerHeight;
-				return r.top >= top && r.bottom <= bottom && r.left >= 0 && r.right <= innerWidth;
+				const { clientWidth } = document.documentElement;
+				return r.top >= top && r.bottom <= bottom && r.left >= 0 && r.right <= clientWidth;
 			})
 		)
 		.toBe(true);

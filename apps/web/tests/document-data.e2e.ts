@@ -10,6 +10,7 @@ import {
 	makePng,
 	makeZip,
 	openMore,
+	overflow,
 	pdfFile,
 	showToolShortcuts,
 	test
@@ -51,9 +52,7 @@ test.beforeEach(async ({ page, isMobile }) => {
 
 async function fits(page: Page) {
 	await page.evaluate(() => document.fonts.ready);
-	expect(
-		await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-	).toBeLessThanOrEqual(0);
+	expect(await overflow(page)).toBe(0);
 }
 
 test.afterEach(async ({ page }, info) => {

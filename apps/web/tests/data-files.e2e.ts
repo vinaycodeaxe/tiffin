@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { msg, workbook } from '../../../packages/tools/test/make-files';
-import { downloaded, expect, readZip, showToolShortcuts, test } from './fixtures';
+import { downloaded, expect, overflow, readZip, showToolShortcuts, test } from './fixtures';
 import { expectAccessible, pdfjsText } from './formats';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -45,7 +45,7 @@ function cells(xlsx: Buffer, sheet = 1): Record<string, string> {
 async function settled(page: Page) {
 	await showToolShortcuts(page);
 	await expectAccessible(page);
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	expect(await overflow(page)).toBe(0);
 	expect(page.url()).not.toMatch(/[?#]/);
 	const { origins } = await page.context().storageState({ indexedDB: true });
 	expect(JSON.stringify(origins)).not.toMatch(

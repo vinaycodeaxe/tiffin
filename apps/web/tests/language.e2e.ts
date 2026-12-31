@@ -10,6 +10,7 @@ import {
 	makePng,
 	openMore,
 	openToolMenu,
+	overflow,
 	pdfFile,
 	pngFile,
 	test
@@ -344,7 +345,7 @@ test.describe('display preferences', () => {
 				});
 				return {
 					wrapped: wrapped.map((el) => el.textContent),
-					overflow: document.documentElement.scrollWidth > innerWidth
+					overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
 				};
 			});
 			expect(layout, locale).toEqual({ wrapped: [], overflow: false });
@@ -820,6 +821,16 @@ test.describe('display preferences', () => {
 			await expect(page.locator('h1')).toHaveText(starterGuide(next).title);
 		}
 	);
+
+	test('the table for an exact size fits a small phone, also with very long words', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 320, height: 740 });
+		await page.addInitScript(() => localStorage.setItem('tiffin:prefs', '{"language":"ru"}'));
+		await page.goto('tools/compress-pdf-to-100kb');
+		await expect(page.getByRole('table').first()).toContainText(messages('ru')['Hard to read']!);
+		expect(await overflow(page)).toBe(0);
+	});
 
 	test('the tab names a tool in the chosen language, without words that are only for searching', async ({
 		page

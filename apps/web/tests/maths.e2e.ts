@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { activeDownloads, captureClipboard, downloaded, expect, test } from './fixtures';
+import { activeDownloads, captureClipboard, downloaded, expect, overflow, test } from './fixtures';
 import { expectAccessible } from './formats';
 import { keepShelf, narrow } from './publishing';
 
@@ -56,7 +56,7 @@ async function check(page: Page, existing = false) {
 		await new Promise(requestAnimationFrame);
 		window.scrollTo({ top: 0, behavior: 'instant' });
 	});
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	expect(await overflow(page)).toBe(0);
 	if (!existing) {
 		expect(page.url()).not.toMatch(/[?#]/);
 		expect(await page.evaluate(() => localStorage.getItem('tiffin:stats'))).toBeNull();

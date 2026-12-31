@@ -6,6 +6,7 @@ import {
 	dragAcross,
 	expect,
 	makePdf,
+	overflow,
 	pdfFile,
 	pngFile,
 	readZip,
@@ -43,9 +44,7 @@ async function printed(data: Buffer) {
 }
 
 async function fits(page: Page) {
-	expect(
-		await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-	).toBeLessThanOrEqual(0);
+	expect(await overflow(page)).toBe(0);
 	await expectAccessible(page);
 }
 
