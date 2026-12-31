@@ -480,7 +480,7 @@ export function spansToMarkdown(spans: Span[]): string {
 		.map((s, i) => {
 			if (!s.text.trim()) return s.text;
 			let lead = /^\s*/.exec(s.text)![0];
-			let trail = /\s*$/.exec(s.text)![0];
+			let trail = s.text.slice(s.text.trimEnd().length);
 			let core = s.text.trim();
 			if ((s.bold || s.italic) && !s.code && !s.link) {
 				// Between a letter and punctuation, Markdown takes a marker for a plain asterisk: “1**: Results**”.
@@ -488,7 +488,7 @@ export function spansToMarkdown(spans: Span[]): string {
 				const before = !lead && /[^\s\p{P}\p{S}]$/u.test(spans[i - 1]?.text ?? '') ? /^[\s\p{P}\p{S}]*/u.exec(core)![0] : '';
 				lead += escapeMd(before);
 				core = core.slice(before.length);
-				const after = !trail && /^[^\s\p{P}\p{S}]/u.test(spans[i + 1]?.text ?? '') ? /[\s\p{P}\p{S}]*$/u.exec(core)![0] : '';
+				const after = !trail && /^[^\s\p{P}\p{S}]/u.test(spans[i + 1]?.text ?? '') ? (/[^\s\p{P}\p{S}]([\s\p{P}\p{S}]*)$/u.exec(core)?.[1] ?? core) : '';
 				trail = escapeMd(after) + trail;
 				core = core.slice(0, core.length - after.length);
 				if (!core) return lead + trail;

@@ -6,7 +6,11 @@ type Style = Omit<Span, 'text'>;
 
 const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 const decode = (s: string) => s.replace(/&(amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m);
-const stripTags = (html: string) => decode(html.replace(/<[^>]*>/g, ''));
+const stripTags = (html: string) => {
+	// No tag ends after the last >, so there's no need to look for one from every < there.
+	const end = html.lastIndexOf('>') + 1;
+	return decode(html.slice(0, end).replace(/<[^>]*>/g, '') + html.slice(end));
+};
 
 /**
  * Markdown → HTML (GitHub-flavoured). The result still needs sanitising before it goes into a page.

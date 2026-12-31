@@ -491,7 +491,7 @@ class WordReader {
 		this.listed = { inside: false, outside: false };
 		this.inline(node.children, inlines, after, style, this.around);
 		// A list of contents that was turned into plain text still has its page numbers.
-		const contents = this.contents > 0 || (this.listed.inside && !this.listed.outside) || (style.listed && /\t\s*(?:\d+|[ivxlc]+)\s*$/i.test(plainText(inlines)));
+		const contents = this.contents > 0 || (this.listed.inside && !this.listed.outside) || (style.listed && /\t[^\S\t]*(?:\d+|[ivxlc]+)\s*$/i.test(plainText(inlines)));
 		this.listed = outer;
 		const places = this.places.splice(0);
 		const list = place && { depth: place.depth, label: place.label, ...(place.number === undefined ? {} : { number: place.number }) };

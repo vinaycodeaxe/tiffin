@@ -138,9 +138,9 @@ export const designs: Design[] = [
 const most = (cells: string[], look: RegExp) => cells.filter((cell) => look.test(cell)).length > cells.filter(Boolean).length / 2;
 /** 7, ₹501, 1 May, 5A, E12, MH12AB1234 or an address, but not “Quiz 2026”. */
 const NUMBERS = /^[^\p{L}]*\p{Nd}|^\p{L}{1,4}[-/ ]?\p{Nd}|@/u;
-const WORDS = /^[^\p{Nd}@]*\p{L}[^\p{Nd}@]*$/u;
+const WORDS = /^(?=\P{L}*\p{L})[^\p{Nd}@]*$/u;
 /** “Class 5” and “Team 2” aren't names either, but “Asha 5A” is. */
-const isLabel = (cell: string) => /\p{Nd}/u.test(cell) && readHeading(cell.replace(/\p{Nd}.*$/u, '')).known;
+const isLabel = (cell: string) => /\p{Nd}/u.test(cell) && readHeading(cell.split(/\p{Nd}/u, 1)[0]!).known;
 
 /** Does the first row name the columns? Only when that's certain. A person taken for headings would get no certificate. */
 export function looksHeaded(rows: string[][]): boolean {
@@ -240,7 +240,7 @@ export function fillField(field: Pick<Field, 'text'>, headers: string[], row: st
 	let filled = 0;
 	const text = field.text.replace(column, (_, name: string) => {
 		columns++;
-		const value = (row[findColumn(name, headers)] ?? '').replace(/\s*\n\s*/g, ' ');
+		const value = (row[findColumn(name, headers)] ?? '').replace(/(?<!\s)\s*\n\s*/g, ' ');
 		if (value) filled++;
 		return value;
 	});

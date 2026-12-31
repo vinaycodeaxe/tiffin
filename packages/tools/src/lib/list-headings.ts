@@ -95,7 +95,7 @@ export function readHeading(cell: string): Heading {
 	const text = fold(cell.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')).replace(/_|॰|(?<=[\p{L}\p{M}])०/gu, ' ').replace(/(\p{L}{3})(names?)(?!\p{L})/gu, '$1 $2')
 		.replace(/['’‘`´]s?(?!\p{L})|\(s\)/gu, '').replace(/\be[ -]mail/g, 'email').replace(/\s+/g, ' ');
 	// What stands in brackets only explains the rest: “Name (in capital letters)”. A visarga at the end is typed for a colon.
-	const bare = text.replace(/\([^()]*\)?|\[[^\]]*\]?/g, ' ').replace(/\s+/g, ' ').replace(/[\s:;*.?।\u0903\u0983\u0a83\u0b03–-]+$/, '').trim() || text;
+	const bare = text.replace(/\([^()]*\)?|\[[^\]]*\]?/g, ' ').replace(/\s+/g, ' ').replace(/(?<![\s:;*.?।\u0903\u0983\u0a83\u0b03–-])[\s:;*.?।\u0903\u0983\u0a83\u0b03–-]+$/, '').trim() || text;
 	const split = (part: string): string[] => part.match(/[\p{L}\p{M}]+|\p{Nd}+|[#№]/gu) ?? [];
 	const words = split(bare);
 	const [joined, last] = [words.join(''), words.at(-1) ?? ''];

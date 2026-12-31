@@ -76,7 +76,7 @@ type Xlsx = typeof import('xlsx');
 export const loadXlsx = (): Promise<Xlsx> => import('xlsx');
 type Format = (value: number, format: string, date1904: boolean) => string;
 
-const bare = (format: string) => format.split(';')[0]!.replace(/"[^"]*"|\\.|_.|\*.|\[(?!h+\]|m+\]|s+\])[^\]]*\]/gi, '');
+const bare = (format: string) => format.split(';')[0]!.replace(/"[^"]*"|\\.|_.|\*.|\[(?!h+\]|m+\]|s+\])[^[\]]*\]/gi, '');
 
 /** Excel shows 11 digits of a number and keeps 15. Whole numbers are exact, so print every digit of those. */
 export const numberText = (value: number): string => String(Number.isInteger(value) ? value : Number(value.toPrecision(15)));
@@ -378,7 +378,7 @@ const put = (row: Cell[], at: number, value: Cell) => {
 	row[at] = value;
 };
 
-const AMOUNT = /^(?!0\d)[(+-]?\s*(?:\p{Sc}|rs\.?|inr|usd|eur|gbp)?\s*-?\d+(?:,\d+)*(?:\.\d+)?\s*(?:[)%\p{Sc}]|\/-)*$/iu;
+const AMOUNT = /^(?!0\d)[(+-]?\s*(?:(?:\p{Sc}|rs\.?|inr|usd|eur|gbp)\s*)?-?\d+(?:,\d+)*(?:\.\d+)?\s*(?:[)%\p{Sc}]|\/-)*$/iu;
 /** A number, or one written out: "₹ 1,250.00", "Rs. 900/-". Not a date, or a code such as INV-1 or 0042. */
 const isAmount = (cell: Cell) => (typeof cell === 'string' ? AMOUNT.test(cell.trim()) : typeof cell.v === 'number' && !/^\d{4}-\d\d-/.test(cell.t));
 
@@ -542,7 +542,7 @@ export function wholeSheet(sheet: Sheet, { visible, types }: { visible?: boolean
 export function sheetNames(wanted: readonly string[]): string[] {
 	const taken = new Set<string>();
 	return wanted.map((raw) => {
-		const clean = raw.replace(/[[\]:*?/\\\p{Cc}]/gu, ' ').replace(/\s+/g, ' ').replace(/^['\s]+|['\s]+$/g, '') || 'Sheet';
+		const clean = raw.replace(/[[\]:*?/\\\p{Cc}]/gu, ' ').replace(/\s+/g, ' ').replace(/^['\s]+|(?<!['\s])['\s]+$/g, '') || 'Sheet';
 		const cut = (text: string, max: number) => {
 			let out = '';
 			for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) {

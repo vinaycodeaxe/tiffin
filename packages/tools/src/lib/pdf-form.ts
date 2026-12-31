@@ -333,7 +333,7 @@ const tidy = (text: string) =>
 	text
 		.replace(/[_.…]{3,}/g, ' ')
 		.replace(/\s+/g, ' ')
-		.replace(/[\s:*]+$/, '')
+		.replace(/(^|[^\s:*])[\s:*]+$/, '$1')
 		.trim();
 
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0);

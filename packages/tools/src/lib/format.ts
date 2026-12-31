@@ -166,7 +166,7 @@ export async function minifyCode(lang: Lang, code: string): Promise<string> {
 	}
 }
 
-export async function minifyJs(code: string, module = /^\s*(import|export)\b/m.test(code)): Promise<string> {
+export async function minifyJs(code: string, module = /^[^\S\n]*(import|export)\b/m.test(code)): Promise<string> {
 	const { minify } = await import('terser');
 	try {
 		const out = await minify(code, { module, compress: { passes: 2 }, mangle: true, format: { comments: /^!|@license|@preserve/i } });

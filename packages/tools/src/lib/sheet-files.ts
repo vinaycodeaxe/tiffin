@@ -317,7 +317,7 @@ export function checkXml(xml: string, room: Room): void {
 }
 
 /** Comments, scripts and styles, then tags, then text. A tag with a stray quotation mark is still a tag. */
-const TOKENS = /<!--[\s\S]*?(?:-->|$)|<[!?][^<>]*>|<(?:script|style)\b[\s\S]*?(?:<\/(?:script|style)\s*>|$)|<(\/?)([a-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'"<>])*|[^<>]*)>|[^<]+|</gi;
+const TOKENS = /<!--[\s\S]*?(?:-->|$)|<[!?][^<>]*>|<(?:script|style)\b[\s\S]*?(?:<\/(?:script|style)\s*>|$)|<(\/?)([a-z][\w:-]*)(?![\w:-])((?:"[^"]*"|'[^']*'|[^'"<>])*|[^<>]*)>|[^<]+|</gi;
 /** Tags that start a new line. */
 const BLOCKS = /^(?:p|div|li|ul|ol|dl|dt|dd|h[1-6]|pre|address|blockquote|center|hr)$/;
 
@@ -330,8 +330,8 @@ export interface WebTable {
 
 const hides = (attributes: string) => /\bdisplay\s*:\s*none\b/i.test(attributes);
 /** How far a cell or a <col> reaches, up to the most that browsers go by. */
-const across = (attributes: string) => Math.min(1000, Number(/\b(?:col)?span\s*=\s*["']?\s*(\d+)/i.exec(attributes)?.[1]) || 1);
-const down = (attributes: string) => Math.min(65_534, Number(/\browspan\s*=\s*["']?\s*(\d+)/i.exec(attributes)?.[1]) || 1);
+const across = (attributes: string) => Math.min(1000, Number(/\b(?:col)?span\s*=\s*(?:["']\s*)?(\d+)/i.exec(attributes)?.[1]) || 1);
+const down = (attributes: string) => Math.min(65_534, Number(/\browspan\s*=\s*(?:["']\s*)?(\d+)/i.exec(attributes)?.[1]) || 1);
 
 /** The tables of a web page as rows of text, laid out as a browser does. A table inside another adds its rows to it. */
 export function webTables(html: string, room: Room): WebTable[] {

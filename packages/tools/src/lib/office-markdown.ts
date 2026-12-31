@@ -95,7 +95,7 @@ const inside = (text: string) => text.replace(/\uFDD0/g, '\\[').replace(/\uFDD1/
 
 /** A line can't start with something that begins a heading, list, quote or rule, or look like the line under a table's headings. */
 function escapeLine(line: string): string {
-	if (/^(?:[-|:\s]*-[-|:\s]*|\*(?:\s.*)?|(?:\*\s*){3,}|(?:_\s*){3,})$/s.test(line)) return `\\${line}`;
+	if (/^(?:(?=[|:\s]*-)[-|:\s]+|\*(?:\s.*)?|(?:\*\s*){3,}|(?:_\s*){3,})$/s.test(line)) return `\\${line}`;
 	return line.replace(/^(\s*)(?:([#>+-]|=+(?=\s*$))|(\d{1,9})([.)])(?=\s|$))/, (all, space: string, mark?: string, digits?: string, dot?: string) => {
 		if (digits) return `${space}${digits}\\${dot}`;
 		const rest = line.slice(all.length);
@@ -328,7 +328,7 @@ export class MarkdownWriter {
 				const lines: string[] = [];
 				for (let next = list[i]; next?.kind === 'paragraph' && next.role === 'code'; next = list[++i]) lines.push(plainText(next.inlines));
 				i--;
-				const body = lines.join('\n').replace(/\r\n?|[\u2028\u2029]/g, '\n').replace(/[^\P{Cc}\n\t]|[\uFDD0-\uFDD4]/gu, '').replace(/^\n+|\s+$/g, '');
+				const body = lines.join('\n').replace(/\r\n?|[\u2028\u2029]/g, '\n').replace(/[^\P{Cc}\n\t]|[\uFDD0-\uFDD4]/gu, '').replace(/^\n+/, '').trimEnd();
 				if (!body) continue;
 				const fence = '`'.repeat([...body.matchAll(/`{3,}/g)].reduce((most, [run]) => Math.max(most, run.length + 1), 3));
 				add(`${fence}\n${body}\n${fence}`);
@@ -501,7 +501,7 @@ const tooLarge = () => new ToolError(phrase('This workbook’s tables have more 
 /** Cells whose formula has no saved result, as programs other than Excel write them. They are read as 0, which would be made up. */
 function unanswered(xml: string): Set<string> {
 	const out = new Set<string>();
-	for (const [, attrs, content] of xml.matchAll(/<(?:\w+:)?c\s([^>]*[^/>])>(.*?)<\/(?:\w+:)?c>/gs)) if (/<(?:\w+:)?f[\s/>]/.test(content!) && !/<(?:\w+:)?v>[^<]/.test(content!)) out.add(/(?:^|\s)r="([^"]+)"/.exec(attrs!)?.[1] ?? '');
+	for (const [, attrs, content] of xml.matchAll(/<(?:\w+:)?c\s([^<>]*[^<>/])>((?:(?!<(?:\w+:)?c\s).)*?)<\/(?:\w+:)?c>/gs)) if (/<(?:\w+:)?f[\s/>]/.test(content!) && !/<(?:\w+:)?v>[^<]/.test(content!)) out.add(/(?:^|\s)r="([^"]+)"/.exec(attrs!)?.[1] ?? '');
 	return out;
 }
 
@@ -652,8 +652,8 @@ function cellText(cell: import('xlsx').CellObject, XLSX: typeof import('xlsx'), 
 		if (format === 'm/d/yy h:mm') return XLSX.SSF.format('yyyy-mm-dd hh:mm', cell.v, { date1904 });
 		let own: string | undefined;
 		try {
-			// The library drops the words beside a number in the general format.
-			if (!/general.*["\\]|["\\].*general/i.test(format)) {
+			// The library drops the words beside a number in the general format. Excel allows 255 letters in any other.
+			if (format.length < 256 && !/general.*["\\]|["\\].*general/i.test(format)) {
 				const value = XLSX.SSF.is_date(format) ? cell.v : rounded(cell.v, format);
 				own = formatNumber(value, format, XLSX.SSF, date1904) ?? (value === cell.v ? cell.w : (XLSX.SSF.format(format, value, { date1904 }) as string));
 			}

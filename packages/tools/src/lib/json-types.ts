@@ -16,7 +16,7 @@ function formatOf(s: string): StrFormat | null {
 	if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/i.test(s)) return 'date-time';
 	if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return 'date';
 	if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)) return 'uuid';
-	if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return 'email';
+	if (/^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/.test(s)) return 'email';
 	if (/^https?:\/\/\S+$/i.test(s)) return 'uri';
 	return null;
 }
@@ -105,7 +105,7 @@ export interface Model {
 export function words(s: string): string[] {
 	return s
 		.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-		.replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+		.replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
 		.split(/[^A-Za-z0-9]+/)
 		.filter(Boolean);
 }

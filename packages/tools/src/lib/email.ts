@@ -218,7 +218,7 @@ class Properties {
 			const wide = this.entry(id, 0x001f)?.read?.();
 			const narrow = wide ? undefined : this.entry(id, 0x001e)?.read?.();
 			const value = wide ? new TextDecoder('utf-16le').decode(wide) : narrow ? new TextDecoder(this.charset).decode(narrow) : '';
-			const text = value.replace(/\0+$/, '');
+			const text = value.replace(/(^|[^\0])\0+$/, '$1');
 			if (text) return text;
 		}
 		return '';
@@ -246,7 +246,7 @@ function msgBody(message: Properties): { text: string; html: string } {
 		} catch {
 			charset = 'windows-1252';
 		}
-		return { text, html: new TextDecoder(charset).decode(stored).replace(/\0+$/, '') };
+		return { text, html: new TextDecoder(charset).decode(stored).replace(/(^|[^\0])\0+$/, '$1') };
 	}
 	const html = message.text(0x1013);
 	if (html) return { text, html };

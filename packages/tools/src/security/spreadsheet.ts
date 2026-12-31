@@ -162,7 +162,7 @@ export async function reviewSpreadsheet(blob: Blob): Promise<SpreadsheetReview> 
 			visited.add(link.path);
 			const sheet = await read(link.path, 'worksheet');
 			countSheet(sheet, result);
-			const rels = link.path.replace(/([^/]+)$/, '_rels/$1.rels');
+			const rels = link.path.replace(/(^|\/)([^/]+)$/, '$1_rels/$2.rels');
 			const parts = directory.has(rels) ? relationships(await read(rels, 'Relationships'), link.path) : new Map<string, { type: string; path: string }>();
 			for (const group of elements(sheet, 'tableParts')) {
 				for (const table of elements(group, 'tablePart'))

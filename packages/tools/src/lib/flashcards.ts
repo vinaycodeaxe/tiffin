@@ -23,7 +23,7 @@ export const cardKey = (card: Pick<Card, 'front' | 'back'>) => `${card.front}\0$
 
 /** What may stand between the two sides, most telling first: a comma can also be part of an answer. */
 const MARKS: [Mark, RegExp][] = [
-	['\t', /\t/], ['|', /\|/], ['=', /\s*=\s*/], ['-', /\s[-–—]\s/], [';', /;/], [',', /,/], [':', /:\s/]
+	['\t', /\t/], ['|', /\|/], ['=', /=/], ['-', /\s[-–—]\s/], [';', /;/], [',', /,/], [':', /:\s/]
 ];
 
 export function guessSeparator(text: string): Mark {

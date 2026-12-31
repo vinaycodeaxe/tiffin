@@ -40,12 +40,11 @@ export interface WordReport {
 
 /** What a font name means: a layout that was checked, another one of the family, or neither. */
 export function fontLayout(name: string | undefined): 'kruti-dev' | 'unchecked' | undefined {
-	const plain = (name ?? '').toLowerCase().replace(/[\s_-]+|(?:regular|normal|bold|italic)$/g, '').replace(/(?:regular|normal|bold|italic)+$/, '');
-	const [, family, number = ''] = /^(krutidev|devlys)(\d*)/.exec(plain) ?? [];
+	const plain = (name ?? '').toLowerCase().replace(/[\s_-]+/g, '');
+	const [, family, number = '', rest = ''] = /^(krutidev|devlys)(\d*)([^]*)$/.exec(plain) ?? [];
 	if (!family) return undefined;
-	const rest = plain.slice(family.length + number.length);
 	const known = family === 'krutidev' ? ['10', '11'] : ['10', '40'];
-	return !rest && known.includes(number.replace(/^0+/, '')) ? 'kruti-dev' : 'unchecked';
+	return /^(?:regular|normal|bold|italic)*$/.test(rest) && known.includes(number.replace(/^0+/, '')) ? 'kruti-dev' : 'unchecked';
 }
 
 // ── Reading the XML without changing it ────────────────────────────────────
@@ -458,7 +457,7 @@ class WordConverter {
 		if (!only) toggle('i', look.i, from.i);
 		toggle('iCs', look.iCs, from.i);
 		const lang = old.find((part) => part.name === `${w}:lang`)?.xml ?? `<${w}:lang/>`;
-		set.lang = lang.replace(new RegExp(`\\s${w}:bidi\\s*=\\s*(?:"[^"]*"|'[^']*')`), '').replace(/\s*\/?>(?:[\s\S]*)$/, ` ${w}:bidi="hi-IN"/>`);
+		set.lang = lang.replace(new RegExp(`\\s${w}:bidi\\s*=\\s*(?:"[^"]*"|'[^']*')`), '').replace(/(?<!\s)\s*\/?>(?:[\s\S]*)$/, ` ${w}:bidi="hi-IN"/>`);
 		// Rejecting a tracked change of format must not bring the old font back.
 		const change = old.find((part) => part.name === `${w}:rPrChange`);
 		if (change) set.rPrChange = this.renameFonts(change.xml);
@@ -895,8 +894,8 @@ const ADVICE: OfficeAdvice = {
 
 /** XML can be in UTF-16, though hardly any is. It's written back as UTF-8. */
 function readText(data: Uint8Array): string {
-	if (data[0] === 0xff && data[1] === 0xfe) return new TextDecoder('utf-16le').decode(data).replace(/(<\?xml[^>]*encoding\s*=\s*["'])[^"']*/i, '$1UTF-8');
-	if (data[0] === 0xfe && data[1] === 0xff) return new TextDecoder('utf-16be').decode(data).replace(/(<\?xml[^>]*encoding\s*=\s*["'])[^"']*/i, '$1UTF-8');
+	if (data[0] === 0xff && data[1] === 0xfe) return new TextDecoder('utf-16le').decode(data).replace(/(<\?xml[^<>]*encoding\s*=\s*["'])[^"']*/i, '$1UTF-8');
+	if (data[0] === 0xfe && data[1] === 0xff) return new TextDecoder('utf-16be').decode(data).replace(/(<\?xml[^<>]*encoding\s*=\s*["'])[^"']*/i, '$1UTF-8');
 	return strFromU8(data);
 }
 

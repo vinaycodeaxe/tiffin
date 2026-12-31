@@ -88,7 +88,7 @@
 		if (/^#{1,6}\s/m.test(t) && !/[{};]\s*$/m.test(t)) return 'markdown';
 		if (/^(---\s*$|[\w-]+:(\s|$))/m.test(t) && !/[{};<]/.test(t)) return 'yaml';
 		if (
-			/^[@.#:\w-][^{;]*\{[^}]*:[^}]*\}/.test(t) &&
+			/^[@.#:\w-][^{;]*\{[^}:]*:[^}]*\}/.test(t) &&
 			!/\b(function|const|let|var|import|=>)\b/.test(t)
 		)
 			return 'css';

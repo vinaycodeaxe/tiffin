@@ -108,7 +108,7 @@ export function packOffice({ parts, packed }: OfficePackage): Uint8Array {
 
 // ── Pictures ───────────────────────────────────────────────────────────────
 
-const RELATIONSHIP = /<(?:\w+:)?Relationship\b[^>]*>/g;
+const RELATIONSHIP = /<(?:\w+:)?Relationship\b[^<>]*>/g;
 const attribute = (tag: string, name: string) => new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag)?.slice(1).find((v) => v !== undefined);
 const plain = (xml: string) => xml.replace(/&(amp|lt|gt|quot|apos);/g, (_, e: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[e]!);
 
@@ -156,18 +156,18 @@ export function findPictures({ parts }: OfficePackage): Map<string, PictureUse> 
 		if (!targets.size) continue;
 		const xml = text(parts, rels.replace(/_rels\/([^/]+)\.rels$/, '$1'));
 		const seen = new Set<string>();
-		for (const [fill] of xml.matchAll(/<((?:\w+:)?blipFill)\b[^>]*>[\s\S]*?<\/\1>/g)) {
-			const id = /<(?:\w+:)?blip\b[^>]*\s\w+:embed\s*=\s*["']([^"']+)["']/.exec(fill)?.[1];
+		for (const [fill] of xml.matchAll(/<((?:\w+:)?blipFill)\b[^<>]*>(?:(?!<(?:\w+:)?blipFill\b)[\s\S])*?<\/\1>/g)) {
+			const id = /<(?:\w+:)?blip\b[^<>]*\s\w+:embed\s*=\s*["']([^"']+)["']/.exec(fill)?.[1];
 			const part = id && targets.get(id);
 			if (!part) continue;
 			seen.add(id);
-			const crop = /<(?:\w+:)?srcRect\b[^>]*>/.exec(fill)?.[0] ?? '';
+			const crop = /<(?:\w+:)?srcRect\b[^<>]*>/.exec(fill)?.[0] ?? '';
 			// In thousandths of a percent; negative values add space around the picture.
 			const cut = (a: string, b: string) => [a, b].reduce((n, side) => n + Math.max(0, Number(attribute(crop, side) ?? 0) / 100_000), 0);
 			// Tiles repeat at the picture's own size, and "set transparent colour" looks for one exact colour.
 			add(part, /<(?:\w+:)?(tile|clrChange)\b/.test(fill), Math.max(0.1, 1 - Math.max(cut('l', 'r'), cut('t', 'b'))));
 		}
-		for (const [tag] of xml.matchAll(/<v:imagedata\b[^>]*>/g)) {
+		for (const [tag] of xml.matchAll(/<v:imagedata\b[^<>]*>/g)) {
 			const part = targets.get(attribute(tag, '\\w+:(?:id|relid)') ?? '');
 			if (!part) continue;
 			seen.add(attribute(tag, '\\w+:(?:id|relid)')!);
@@ -179,6 +179,7 @@ export function findPictures({ parts }: OfficePackage): Map<string, PictureUse> 
 	return uses;
 }
 
+const folderOf = (part: string) => part.slice(0, part.lastIndexOf('/') + 1);
 const extensionOf = (part: string) => /\.([^./]+)$/.exec(part)?.[1]?.toLowerCase() ?? '';
 
 /** Points every link to `from` at `to` instead, and removes `from`. Both must be in the package. */
@@ -189,15 +190,15 @@ export function replacePart({ parts, packed }: OfficePackage, from: string, to: 
 			const target = attribute(tag, 'Target');
 			if (!target || attribute(tag, 'TargetMode') === 'External' || resolve(rels, target) !== from) return tag;
 			// Same folder: only the name changes. Otherwise a path from the top of the file.
-			const near = from.replace(/[^/]+$/, '') === to.replace(/[^/]+$/, '');
-			const path = near ? target.replace(/[^/]+$/, '').replace(/"/g, '&quot;') + encodeURIComponent(to.split('/').at(-1)!) : `/${to.split('/').map(encodeURIComponent).join('/')}`;
+			const near = folderOf(from) === folderOf(to);
+			const path = near ? folderOf(target).replace(/"/g, '&quot;') + encodeURIComponent(to.split('/').at(-1)!) : `/${to.split('/').map(encodeURIComponent).join('/')}`;
 			return tag.replace(/(\sTarget\s*=\s*)(?:"[^"]*"|'[^']*')/, (_, name: string) => `${name}"${path}"`);
 		});
 		if (next !== xml) parts.set(rels, strToU8(next));
 	}
 	const types = '[Content_Types].xml';
 	const xml = text(parts, types);
-	const own = new RegExp(`<(?:\\w+:)?Override\\b[^>]*\\sPartName\\s*=\\s*["']/${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'][^>]*/>`, 'i');
+	const own = new RegExp(`<(?:\\w+:)?Override\\b[^<>]*\\sPartName\\s*=\\s*["']/${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'][^<>]*/>`, 'i');
 	if (own.test(xml)) parts.set(types, strToU8(xml.replace(own, '')));
 	parts.delete(from);
 	packed.delete(from);
@@ -222,9 +223,9 @@ export function setPicture(office: OfficePackage, part: string, data: Uint8Array
 	}
 	const types = '[Content_Types].xml';
 	const xml = text(parts, types);
-	if (!new RegExp(`<(?:\\w+:)?Default\\b[^>]*\\sExtension\\s*=\\s*["']${format}["']`, 'i').test(xml)) {
+	if (!new RegExp(`<(?:\\w+:)?Default\\b[^<>]*\\sExtension\\s*=\\s*["']${format}["']`, 'i').test(xml)) {
 		const [, prefix = ''] = /<(\w+:)?Types\b/.exec(xml) ?? [];
-		parts.set(types, strToU8(xml.replace(/<(?:\w+:)?Types\b[^>]*>/, (tag) => `${tag}<${prefix}Default Extension="${format}" ContentType="image/${format}"/>`)));
+		parts.set(types, strToU8(xml.replace(/<(?:\w+:)?Types\b[^<>]*>/, (tag) => `${tag}<${prefix}Default Extension="${format}" ContentType="image/${format}"/>`)));
 	}
 	replacePart(office, part, name);
 	return name;

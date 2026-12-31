@@ -227,7 +227,8 @@ export function parseBookmarks(text: string, pageCount: number, first = 1): Past
 	const out: PastedLine[] = [];
 	for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
 		if (!raw.trim() || out.length >= BOOKMARK_LIMIT) continue;
-		const [, space = '', rest = ''] = /^([\s]*)(?:[-*•–]\s+)?(.*)$/.exec(raw)!;
+		// Longer lines aren't bookmarks, and a title has at most 500 letters.
+		const [, space = '', rest = ''] = /^([\s]*)(?:[-*•–]\s+)?(.*)$/.exec(raw.slice(0, 2000))!;
 		const width = [...space].reduce((sum, c) => sum + (c === '\t' ? 4 : 1), 0);
 		while (indents.length && indents.at(-1)! >= width) indents.pop();
 		const depth = Math.min(indents.length, DEEPEST - 1);

@@ -88,7 +88,7 @@ export function pictureName(node: Xml | undefined): string {
 // ── Charts and diagrams ────────────────────────────────────────────────────
 
 /** Whether a number format shows a date. Text in quotes, such as "USD", and colours in brackets aren't part of it. */
-const showsDate = (format: string) => /[dy]|m{3}/i.test(format.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
+const showsDate = (format: string) => /[dy]|m{3}/i.test(format.replace(/"[^"]*"|\[[^[\]]*\]|\\./g, ''));
 
 /** The values behind a chart, as the file last saw them. */
 export function chartBlocks(root: Xml | undefined): Block[] {

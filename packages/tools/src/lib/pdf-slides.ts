@@ -604,7 +604,8 @@ const KNOWN: [RegExp, string][] = [
 	[/^comicsans/, 'Comic Sans MS'],
 	[/^segoeui/, 'Segoe UI']
 ];
-const STYLE_WORDS = /[-_, ]*(?:bold|semibold|demibold|demi|extrabold|ultrabold|black|heavy|medium|regular|roman|book|light|extralight|thin|italic|oblique|ital|obli|condensed|cond|psmt|mt|ps|(?:lt|mt|itc)?(?:std|pro|com)(?=$|-)|lt(?=$|-)|[-](?:bd|bdit|it|blk|blkit|hv|lt|ltit|md|mdit|rg|cn|bdcn)|w\d)+$/i;
+/** With only one way to read each: "psmt" is here as "ps" and "mt". A second one would double the time with every word. */
+const STYLE_WORDS = /[-_, ]*(?:bold|semibold|demi|extrabold|ultrabold|black|heavy|medium|regular|roman|book|light|extralight|thin|italic|oblique|ital|obli|condensed|cond|mt|ps|(?:lt|itc)?(?:std|pro|com)(?=$|-)|lt(?=$|-)|[-](?:bd|bdit|it|blk|blkit|hv|lt|ltit|md|mdit|rg|cn|bdcn)|w\d)+$/i;
 /** Names that aren't words run together. */
 const WHOLE = /\b(Deja Vu|Jet Brains|Sim Sun|Sim Hei|Ya Hei|Fang Song|Ping Fang)\b/g;
 
@@ -613,7 +614,8 @@ export function officeFont(font: PageFont): string {
 	const name = bareName(font);
 	const key = name.toLowerCase().replace(/[^a-z]/g, '');
 	for (const [pattern, family] of KNOWN) if (pattern.test(key)) return family;
-	const family = name
+	// No real name has more than the 127 letters that PDFs allow.
+	const family = (name.length > 127 ? '' : name)
 		.replace(STYLE_WORDS, '')
 		.replace(/[-_,]+/g, ' ')
 		.replace(/([a-z])([A-Z])|([A-Z]{2,})(?=[A-Z][a-z])/g, (_, low, high, caps) => (caps ? `${caps} ` : `${low} ${high}`))

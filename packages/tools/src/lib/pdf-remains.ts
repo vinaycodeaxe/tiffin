@@ -24,7 +24,7 @@ function pathIn(value: PDFObject | undefined): string | undefined {
 	// Quick to rule out, as for nearly all texts.
 	if (!(value instanceof PDFHexString || (value instanceof PDFString && /[:\\]/.test(value.asString())))) return undefined;
 	// Some programs end a text with a zero.
-	const text = textOf(value).replace(/\0+$/, '');
+	const text = textOf(value).replace(/(^|[^\0])\0+$/, '$1');
 	return isData(text) ? undefined : PATH.exec(text)?.[0];
 }
 

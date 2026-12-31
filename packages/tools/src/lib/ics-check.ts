@@ -292,7 +292,7 @@ export function checkCalendar(bytes: Uint8Array): IcsReport {
 		const names = new Map<string, string | undefined>();
 		/** The IANA name in a TZID, also after a prefix as in /example.org/Europe/Berlin. */
 		const known = (name: string) => {
-			if (!names.has(name)) names.set(name, [name, name.replace(/^\/[^/]+\/(?:[^/]*\d[^/]*\/)?/, '')].find(isNamedZone));
+			if (!names.has(name)) names.set(name, [name, name.replace(/^\/[^/]+\/(?:(?=[^/]*\d)[^/]*\/)?/, '')].find(isNamedZone));
 			return names.get(name);
 		};
 

@@ -78,7 +78,7 @@ function readDate(text: string, order: DateOrder): string | null {
 }
 
 export function readTime(text: string): string | null {
-	const m = /^(\d{1,2})(?:[:.](\d\d))?(?:[:.]\d\d(?:\.\d+)?)?\s*([ap])?\.?\s*m?\.?$/i.exec(text.trim());
+	const m = /^(\d{1,2})(?:[:.](\d\d))?(?:[:.]\d\d(?:\.\d+)?)?\s*(?:([ap])\.?\s*|\.\s*)?m?\.?$/i.exec(text.trim());
 	if (!m || (m[2] === undefined && !m[3])) return null;
 	let hour = Number(m[1]);
 	if (m[3]) {
@@ -104,7 +104,7 @@ function readRepeat(text: string, start: string): Repeat | null {
 }
 
 function readReminder(text: string): number | null {
-	const m = /^(\d{1,5})\s*(m|min|mins|minutes?|h|hrs?|hours?|d|days?|w|weeks?)?(?:\s+before)?$/i.exec(text.trim());
+	const m = /^(\d{1,5})(?:\s*(m|min|mins|minutes?|h|hrs?|hours?|d|days?|w|weeks?))?(?:\s+before)?$/i.exec(text.trim());
 	if (!m) return null;
 	return Number(m[1]) * ({ h: 60, d: 1440, w: 10_080 }[(m[2] ?? 'm')[0]!.toLowerCase()] ?? 1);
 }

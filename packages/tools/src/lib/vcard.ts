@@ -297,7 +297,7 @@ function toContact(card: Property[], old: boolean): Contact {
 			case 'TEL': {
 				// Version 4 can write numbers as links: tel:+91-20-1234;ext=5. In any other number, ;123 is what to dial after a wait.
 				const number = text(p).replace(/;ext=(\d+).*/i, ' ext. $1');
-				const value = (/^tel:/i.test(number) ? number.slice(4).replace(/;.*$/, '') : number).trim();
+				const value = (/^tel:/i.test(number) ? number.slice(4).split(';', 1)[0]! : number).trim();
 				if (value) contact.phones.push(labelled(p, value, true));
 				break;
 			}

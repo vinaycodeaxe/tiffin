@@ -143,7 +143,7 @@ export function dropArchiveClaim({ catalog, context }: PDFDocument): boolean {
 	if (!(ref instanceof PDFRef && packet instanceof PDFRawStream)) return false;
 	try {
 		const xml = new TextDecoder().decode(decodePDFRawStream(packet).decode());
-		const plain = xml.replace(/<(pdfaid:\w+)[^>]*>[^<]*<\/\1\s*>|\spdfaid:\w+\s*=\s*(?:"[^"]*"|'[^']*')/g, '');
+		const plain = xml.replace(/<(pdfaid:\w+)[^<>]*>[^<]*<\/\1\s*>|\spdfaid:\w+\s*=\s*(?:"[^"]*"|'[^']*')/g, '');
 		if (plain === xml) return false;
 		context.assign(ref, context.stream(new TextEncoder().encode(plain), { Type: 'Metadata', Subtype: 'XML' }));
 		return true;

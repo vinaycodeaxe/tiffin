@@ -259,7 +259,7 @@ export async function summarizeLong(
 export function subtitlesToText(text: string): string {
 	return translatablePieces(text)
 		.filter((p) => p.translate)
-		.map((p) => p.text.replace(/<[^>]+>/g, '').trim())
+		.map((p) => p.text.replace(/<[^<>]+>/g, '').trim())
 		.join(' ')
 		.replace(/\s+/g, ' ')
 		.trim();

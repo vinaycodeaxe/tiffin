@@ -86,6 +86,7 @@ describe('case conversion', () => {
 		expect(convertCase('NASA launches iPhone app', 'title')).toBe('NASA Launches iPhone App');
 		expect(convertCase('HELLO WORLD', 'title')).toBe('Hello World');
 		expect(convertCase('well-known facts', 'title')).toBe('Well-Known Facts');
+		expect(convertCase('one (of) them… and, “in” all', 'title')).toBe('One (of) Them… and, “in” All');
 	});
 
 	it('sentence-cases and keeps “I” capital', () => {

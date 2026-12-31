@@ -119,7 +119,7 @@ export function patchOdf(odf: Uint8Array, setup: PageSetup, kind: 'text' | 'spre
 export function xlsxHasPaperSize(xlsx: Uint8Array): boolean {
 	try {
 		const files = unzipSync(xlsx, { filter: (f) => /^xl\/worksheets\/[^/]+\.xml$/.test(f.name) });
-		return Object.values(files).some((x) => /<(?:\w+:)?pageSetup\b[^>]*\spaperSize="/.test(strFromU8(x)));
+		return Object.values(files).some((x) => /<(?:\w+:)?pageSetup\b[^<>]*\spaperSize="/.test(strFromU8(x)));
 	} catch {
 		return true;
 	}

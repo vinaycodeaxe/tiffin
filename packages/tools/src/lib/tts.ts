@@ -128,7 +128,7 @@ function normalizePunctuation(text: string): string {
 		.replace(/：/g, ': ')
 		.replace(/；/g, '; ')
 		.replace(/？/g, '? ')
-		.replace(/\s*[।॥]+/g, '. ')
+		.replace(/(?:(?<!\s)\s+)?[।॥]+/g, '. ')
 		.replace(/[^\S \n]/g, ' ')
 		.replace(/ {2,}/g, ' ')
 		.replace(/(?<=\n) +(?=\n)/g, '');
@@ -148,15 +148,15 @@ export function normalizeText(text: string): string {
 		.replace(/\betc\.(?! [A-Z])/gi, 'etc')
 		.replace(/\b(y)eah?\b/gi, "$1e'a")
 		.replace(/(?:₹|\bRs\.?|\bINR) ?\d+(?:,\d+)*(?:\.\d+)?/gi, sayRupees)
-		.replace(/\d*\.\d+|\b\d{4}s?\b|(?<!:)\b(?:[1-9]|1[0-2]):[0-5]\d\b(?!:)/g, sayNumber)
+		.replace(/(?:(?<!\d)\d+)?\.\d+|\b\d{4}s?\b|(?<!:)\b(?:[1-9]|1[0-2]):[0-5]\d\b(?!:)/g, sayNumber)
 		.replace(/(?<=\d),(?=\d)/g, '')
 		.replace(/[$£]\d+(?:\.\d+)?(?: hundred| thousand| (?:[bm]|tr)illion)*\b|[$£]\d+\.\d\d?\b/gi, sayMoney)
-		.replace(/\d*\.\d+/g, sayDecimal)
+		.replace(/(?:(?<!\d)\d+)?\.\d+/g, sayDecimal)
 		.replace(/(?<=\d)-(?=\d)/g, ' to ')
 		.replace(/(?<=\d)S/g, ' S')
 		.replace(/(?<=[BCDFGHJ-NP-TV-Z])'?s\b/g, "'S")
 		.replace(/(?<=X')S\b/g, 's')
-		.replace(/(?:[A-Za-z]\.){2,} [a-z]/g, (m) => m.replace(/\./g, '-'))
+		.replace(/(?:[A-Za-z]\.){2,}(?: [a-z])?/g, (m) => (m.endsWith('.') ? m : m.replace(/\./g, '-')))
 		.replace(/(?<=[A-Z])\.(?=[A-Z])/gi, '-')
 		.trim();
 }
@@ -209,7 +209,7 @@ export function normalizeHindi(text: string): string {
 	for (const [abbreviation, word] of HINDI_ABBREVIATIONS) t = t.replace(abbreviation, word);
 	return titles(normalizePunctuation(t))
 		.replace(new RegExp(`(?:₹|${START}(?:रु|Rs|INR)\\.?)\\s*(\\d+(?:,\\d+)*)(?:\\.(\\d{1,2}))?(?!\\d)`, 'giu'), sayRupeesHindi)
-		.replace(/(\d+(?:\.\d+)?)\s*%/g, '$1 प्रतिशत')
+		.replace(/(?<!\d)(\d+(?:\.\d+)?)\s*%/g, '$1 प्रतिशत')
 		.replace(/(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?!\d)/g, (m, d: string, mo: string, y: string) => {
 			const day = Number(d);
 			const month = HINDI_MONTHS[Number(mo) - 1];

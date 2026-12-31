@@ -70,7 +70,7 @@ export type TableColumn = ReturnType<typeof columns>[number];
 /** How a date is shown, without any words in it. Empty for other cells. */
 const dateFormat = (cell: Cell | undefined) =>
 	typeof cell === 'object' && cell.z && /^\d{4}-\d\d-\d\d/.test(cell.t)
-		? cell.z.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '')
+		? cell.z.replace(/"[^"]*"|\\.|\[[^[\]]*\]/g, '')
 		: '';
 /** Excel adds the current year to 15-Mar and hides it. One from last century is real, though: someone typed it. */
 const hidesYear = (cell: Cell | undefined) =>

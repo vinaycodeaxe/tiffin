@@ -39,7 +39,7 @@ export function parseTiff(t: Uint8Array, into: ExifSummary): void {
 	const view = new DataView(t.buffer, t.byteOffset, t.byteLength);
 	const u16 = (o: number) => view.getUint16(o, le);
 	const u32 = (o: number) => view.getUint32(o, le);
-	const ascii = (o: number, n: number) => TEXT.decode(t.subarray(o, o + n)).replace(/\0+$/, '').trim();
+	const ascii = (o: number, n: number) => TEXT.decode(t.subarray(o, o + n)).replace(/(^|[^\0])\0+$/, '$1').trim();
 	const rational = (o: number) => {
 		const d = u32(o + 4);
 		return d ? u32(o) / d : 0;

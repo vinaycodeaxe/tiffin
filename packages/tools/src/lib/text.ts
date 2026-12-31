@@ -281,7 +281,7 @@ function titleWord(word: string, edge: boolean, keepCaps: boolean): string {
 			const lead = m[1]!;
 			const core = m[2]!;
 			if (!core) return part;
-			const bare = core.replace(/[^\p{L}\p{N}'’]+$/u, '').toLowerCase();
+			const bare = /^(\p{L}+)[^\p{L}\p{N}'’]*$/u.exec(core)?.[1]!.toLowerCase() ?? '';
 			// Keep acronyms and brand names typed with inner capitals (NASA, iPhone).
 			if (keepCaps && /\p{Lu}/u.test(core.slice(1))) return part;
 			if (!edge && i === 0 && SMALL_WORDS.has(bare)) return lead + core.toLowerCase();
