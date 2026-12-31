@@ -1,3 +1,4 @@
+import { browser } from '$app/env';
 import type { Executor, TFile, UiMessage } from '@tiffin/core';
 import type { RunState } from '#lib/engine/run.svelte.js';
 import { loadError } from '#lib/offline.js';
@@ -9,6 +10,17 @@ export async function loadRuntime() {
 	runtime ??= await import('./runtime.js');
 	await runtime.loadEngine();
 	return runtime;
+}
+
+/**
+ * Makes a task that outlives the component that asks for it. Svelte ties each $derived to the component in which it was
+ * created: once that is gone, it keeps its last value for good.
+ */
+export function outlive<T extends Task>(make: () => T): T {
+	if (!browser) return make();
+	let task!: T;
+	$effect.root(() => void (task = make()));
+	return task;
 }
 
 /**

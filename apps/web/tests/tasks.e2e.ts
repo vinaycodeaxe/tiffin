@@ -116,6 +116,16 @@ test('goes on when its page goes, and opens from anywhere the way it was', async
 	await row(page, 'one.png').getByRole('button', { name: 'Open' }).click();
 	await expect(card(page)).toContainText('50%');
 	await expect(page.getByText('one.png')).toBeVisible();
+	// It can be used like any other: stopped, cleared and started with something else.
+	await tools.pass(1);
+	await press(page, 'Stop');
+	await tools.pass(1);
+	const really = page.getByRole('group', { name: /Stop now\?/ });
+	await really.getByRole('button', { name: 'Stop' }).click();
+	await press(page, 'Clear');
+	await files(page).setInputFiles(photo('three.png'));
+	await press(page, 'Compress image');
+	expect((await tools.jobs(3))[2]!.files).toEqual(['three.png']);
 	await page.goBack();
 	await expect(page.getByText('two.png')).toBeVisible();
 	await expect(card(page)).toContainText('10%');
@@ -213,6 +223,36 @@ test('stops in the list, but asks when there is work to lose, and says when one 
 	// Nothing of it is kept, and it has been seen.
 	await go(page, isMobile, 'Tools');
 	await expect(button(page)).toHaveCount(0);
+});
+
+test('keeps the finished steps of a recipe that is stopped in the list', async ({
+	page,
+	isMobile
+}) => {
+	const tools = await scriptTools(page);
+	await page.goto('recipes/podcast-ready-audio');
+	await files(page).setInputFiles(sound('episode.mp3'));
+	await press(page, 'Run recipe');
+	await tools.say(0, done('episode-clean.mp3', 'audio/mpeg'));
+	await tools.jobs(2);
+	await tools.pass(40);
+	await go(page, isMobile, 'Tools');
+	await button(page).click();
+	const episode = row(page, 'episode.mp3');
+	await episode.getByRole('button', { name: 'Stop' }).click();
+	await expect(episode).toContainText('Stop now? Step 2 isn’t finished. What’s done is kept.');
+	await tools.pass(1);
+	await episode.getByRole('button', { name: 'Stop' }).click();
+	await expect(episode).toContainText('Podcast-ready audio · Stopped');
+	await episode.getByRole('button', { name: /^Remove/ }).click();
+	await expect(episode).toContainText('What’s done so far would be lost.');
+	await tools.pass(1);
+	await press(page, 'Cancel');
+	await episode.getByRole('button', { name: 'Open' }).click();
+	await press(page, 'Go on with step 2');
+	expect((await tools.jobs(3))[2]!.files).toEqual(['episode-clean.mp3']);
+	await tools.say(2, done('episode.m4a', 'audio/mp4'));
+	await expect(results(page)).toContainText('1 file ready');
 });
 
 test('waits for its turn, and says so', async ({ page, isMobile }) => {
@@ -581,7 +621,8 @@ test('a click on the message that one is ready opens it in the tab that has it',
 		await over;
 		return last;
 	}, data);
-	expect(focused).toMatch(/\/recipes$/);
+	// By then it may have opened the task.
+	expect(focused).toMatch(/\/(recipes|tools\/compress-image)$/);
 	await expect(page).toHaveURL(/\/tools\/compress-image$/);
 	await expect(results(page)).toContainText('one-small.png');
 	await expect(other).toHaveURL(/\/tools$/);

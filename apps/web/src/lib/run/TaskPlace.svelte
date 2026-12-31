@@ -4,7 +4,7 @@
 	import { navigating, page } from '$app/state';
 	import { focusFile } from '#lib/focus.js';
 	import { holdFiles } from '#lib/storage/held-files.js';
-	import type { Task } from './task.svelte.js';
+	import { outlive, type Task } from './task.svelte.js';
 	import { tab } from './tab.svelte.js';
 
 	interface Props {
@@ -21,22 +21,30 @@
 	let { make, fits, children }: Props = $props();
 
 	const here = {};
-	const find = (id: string | undefined) =>
-		id
-			? [...known, ...(tab.tasks?.items ?? [])].find(
-					(task: Task): task is T => task.id === id && fits(task)
-				)
-			: undefined;
-	/** All that this page has shown. History can lead to them again, whether they have begun or are over. */
-	let known = $state.raw<T[]>([]);
+	const is =
+		(id: string | undefined) =>
+		(task: Task): task is T =>
+			task.id === id && fits(task);
+	const begun = () => tab.tasks?.items ?? [];
+
+	const fresh = (like?: T) => outlive(() => make(like));
+
+	let task = $state.raw(untrack(() => begun().find(is(page.state.task)) ?? fresh()));
+	export const current = () => task;
+
+	let shown = $state.raw<T[]>([]);
+	/**
+	 * All that history can lead to on this page, whether it has begun or is over. Only what has been saved needn't wait
+	 * for somebody to come back to it.
+	 */
+	const known = $derived(shown.filter((one) => one === task || one.running || !one.saved));
+	$effect(() => holdFiles(known.flatMap((one) => one.holds)));
 	/** What the entry without a task showed: files that somebody has chosen, and nothing has begun with them yet. */
 	let plain: T | undefined;
-	let task = $state.raw(untrack(() => find(page.state.task) ?? make()));
-	export const current = () => task;
 
 	function show(next: T) {
 		const before = task;
-		if (!known.includes(next)) known = [...known, next];
+		if (!shown.includes(next)) shown = [...known, next];
 		next.place = here;
 		task = next;
 		if (next !== before) leave(before);
@@ -54,7 +62,6 @@
 		show(task);
 		return () => leave(task);
 	});
-	$effect(() => holdFiles(known.flatMap((task) => task.holds)));
 
 	let entry = page.state.task;
 	let back = false;
@@ -66,7 +73,9 @@
 			if (!entry && id !== task.id) plain = task;
 			entry = id;
 			// A link to this page in another language, or for another size, takes along what is on it.
-			if (id || back || !fits(task)) show(find(id ?? (back ? plain?.id : id)) ?? make());
+			if (!id && !back && fits(task)) return;
+			const next = is(id ?? (back ? plain?.id : undefined));
+			show(known.find(next) ?? begun().find(next) ?? fresh());
 		});
 	});
 
@@ -81,8 +90,8 @@
 
 	/** This one goes on, and the page is free for the next. */
 	async function another() {
-		const next = make(task);
-		known = [...known, next];
+		const next = fresh(task);
+		shown = [...known, next];
 		await goto(page.url.href, { state: { task: next.id }, shallow: true });
 		void focusFile();
 	}
