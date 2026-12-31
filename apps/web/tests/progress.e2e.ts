@@ -405,20 +405,11 @@ test('keeps a finished step that is on the disk until it’s cleared', async ({
 }) => {
 	test.skip(browserName !== 'chromium', 'WebKit’s windows without a profile have no such storage');
 	const { jobs, say, pass, flow } = await start(page);
-	/** What a worker does with a result too large for memory (lib/storage/work-files.ts). */
-	await page.evaluate(async () => {
-		const { id, tab, reply } = window.jobs[0]!;
-		reply({ type: 'disk' });
-		const work = await (
-			await navigator.storage.getDirectory()
-		).getDirectoryHandle('work', { create: true });
-		const folder = await work.getDirectoryHandle(tab, { create: true });
-		const handle = await folder.getFileHandle(`${id}-1.wav`, { create: true });
-		const writer = await handle.createWritable();
-		await writer.write('less noise');
-		await writer.close();
-		const file = { name: 'episode-clean.wav', type: 'audio/wav', blob: await handle.getFile() };
-		reply({ type: 'done', files: [file], stored: [handle.name] });
+	await say(0, {
+		type: 'large',
+		name: 'episode-clean.wav',
+		mime: 'audio/wav',
+		text: 'less noise'
 	});
 	const stored = () =>
 		page.evaluate(async () => {

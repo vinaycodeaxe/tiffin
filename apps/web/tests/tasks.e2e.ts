@@ -554,6 +554,26 @@ test('goes with everything else that Tiffin has', async ({ page, isMobile }) => 
 	await expect(button(page)).toHaveCount(0);
 });
 
+test('goes when its large result is cleared', async ({ page, browserName }) => {
+	test.skip(browserName !== 'chromium', 'WebKit’s windows without a profile have no such storage');
+	const tools = await scriptTools(page);
+	await page.goto('tools/compress-image');
+	await compress(page, tools, 'one.png');
+	await press(page, 'Start another task');
+	await compress(page, tools, 'two.png');
+	await press(page, 'Start another task');
+	await tools.say(0, { type: 'large', name: 'one.txt', mime: 'text/plain', text: 'large' });
+	await tools.say(1, done('two-small.png'));
+	await expect(button(page)).toHaveAccessibleName('Tasks. 2 ready');
+	await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy center' }).click();
+	const large = page.getByRole('listitem').filter({ hasText: 'Large results' });
+	await large.getByRole('button', { name: 'Clear large results' }).click();
+	await expect(large).toContainText('— 0 B.');
+	await button(page).click();
+	await expect(list(page).getByRole('listitem')).toHaveCount(1);
+	await expect(row(page, 'two.png')).toBeVisible();
+});
+
 test('files dropped beside a drop zone never take the place of the page with its tasks', async ({
 	page,
 	isMobile

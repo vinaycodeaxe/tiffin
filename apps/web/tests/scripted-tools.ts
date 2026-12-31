@@ -13,7 +13,9 @@ export type Reply =
 	/** Pictures are real ones. */
 	| { type: 'done'; files: { name: string; type: string; text?: string }[] }
 	/** Done, with the files that it got. */
-	| { type: 'same' };
+	| { type: 'same' }
+	/** Done, with a result too large for memory: a file in private storage (lib/storage/work-files.ts). */
+	| { type: 'large'; name: string; mime: string; text: string };
 
 interface Job {
 	id: number;
@@ -93,6 +95,18 @@ export async function scriptTools(page: Page) {
 						return { name, type, blob };
 					});
 					send({ type: 'done', files: await Promise.all(files) });
+				} else if (reply.type === 'large') {
+					const { id, tab } = window.jobs[job]!;
+					send({ type: 'disk' });
+					const root = await navigator.storage.getDirectory();
+					const work = await root.getDirectoryHandle('work', { create: true });
+					const folder = await work.getDirectoryHandle(tab, { create: true });
+					const handle = await folder.getFileHandle(`${id}-1.large`, { create: true });
+					const writer = await handle.createWritable();
+					await writer.write(reply.text);
+					await writer.close();
+					const file = { name: reply.name, type: reply.mime, blob: await handle.getFile() };
+					send({ type: 'done', files: [file], stored: [handle.name] });
 				} else if (reply.type === 'same') {
 					send({ type: 'done', files: window.jobs[job]!.files.map((file) => ({ ...file })) });
 				} else if (reply.type === 'error') {
