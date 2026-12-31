@@ -990,13 +990,7 @@ test.describe('fail closed', () => {
 			await expect(button(page, 'Download video')).toHaveCount(0);
 		});
 	}
-	test('a stuck tool that was left can be stopped, so it doesn’t hold up the next one', async ({
-		page
-	}) => {
-		// Room for one of the two.
-		await page.addInitScript(() =>
-			Object.defineProperty(navigator, 'hardwareConcurrency', { value: 4 })
-		);
+	test('a tool that was left doesn’t hold up the next one', async ({ page }) => {
 		await stubWorkers(
 			page,
 			`if (self.VideoEncoder) VideoEncoder.isConfigSupported = () => new Promise(() => {});`
@@ -1007,6 +1001,7 @@ test.describe('fail closed', () => {
 		await page.getByLabel('Make it fit').selectOption('quality');
 		await button(page, 'Compress video').click();
 		await expect(button(page, 'Stop')).toBeVisible();
+		page.once('dialog', (dialog) => void dialog.accept());
 		await page.evaluate(() => {
 			const link = document.body.appendChild(document.createElement('a'));
 			link.href = location.pathname.replace('compress-video', 'screen-recording-redactor');
@@ -1014,12 +1009,6 @@ test.describe('fail closed', () => {
 		});
 		await expect(button(page, 'Choose video')).toBeVisible();
 		await pick(page).setInputFiles(file(clip()));
-		await expect(page.getByText('Waiting for another task to finish…')).toBeVisible();
-		await page.getByRole('button', { name: /^Tasks\./ }).click();
-		await page
-			.getByRole('region', { name: 'Tasks', exact: true })
-			.getByRole('button', { name: 'Stop' })
-			.click();
 		await ready(page);
 	});
 
