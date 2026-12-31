@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isLoadFailure, renderMessage, type Look, type RunContext, type TFile } from '@tiffin/core';
 import { Listener } from '../src/media/listener';
+import type { ModelFacts } from '../src/lib/whisper';
 import type { Piece } from '../src/media/speech.worker';
 
 const sound = (name: string) => ({ name }) as unknown as Blob;
@@ -20,8 +21,11 @@ function pretend(o: { chances?: Record<string, Record<string, number>>; write: (
 		const { heard, sound: heardFrom, from = 0 } = (what ?? {}) as { heard: { data: string }; sound: { name: string }; from: number };
 		const [name, at] = (heard?.data ?? '').split('+');
 		switch (ask) {
-			case 'open':
+			case 'open': {
+				const { threads } = what as { threads?: number };
+				if (threads) asked.push(`open with ${threads}`);
 				return true;
+			}
 			case 'next':
 				return left.shift() ?? null;
 			case 'hear':
@@ -92,6 +96,17 @@ describe('listening', () => {
 		expect(progress.map(([fraction]) => fraction)).toEqual(progress.map(([fraction]) => fraction).toSorted((a, b) => a - b));
 		expect([...new Set(progress.map(([, message]) => message))]).toEqual(['0:00', '0:20', '1:30'].map((at) => `Listening · ${at} of 1:40`));
 		expect(shown.at(-1)).toEqual({ kind: 'words', lines: [{ at: 61, text: 'b2' }, { at: 90, text: 'c1' }, { at: 96, text: 'c2' }] });
+	});
+
+	it('gives each half of the model one thread in Safari, where more of them damage the text', async () => {
+		const threads = async (userAgent: string) => {
+			const asked = pretend({ write });
+			vi.stubGlobal('navigator', { userAgent, hardwareConcurrency: 8 });
+			await start().listener.load('tiny', new Uint8Array(), new Uint8Array(), new Uint8Array(), {} as ModelFacts);
+			return asked;
+		};
+		expect(await threads('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15')).toEqual(['open with 1', 'open with 1']);
+		expect(await threads('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36')).toEqual(['open with 4', 'open with 2']);
 	});
 
 	it('takes in the next window while it writes one down', async () => {

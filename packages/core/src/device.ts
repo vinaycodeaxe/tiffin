@@ -21,6 +21,12 @@ export function detectPlatform(nav: NavigatorLike): DeviceInfo['platform'] {
 	return 'desktop';
 }
 
+/** Whose engine the browser has, for what only one of them gets wrong. On iPhones and iPads it's Safari's in every browser. */
+export function engineOf({ userAgent = '' }: NavigatorLike = navigator): 'chromium' | 'webkit' | 'gecko' {
+	if (/ Firefox\//.test(userAgent)) return 'gecko';
+	return / AppleWebKit\//.test(userAgent) && !/ Chrome\//.test(userAgent) ? 'webkit' : 'chromium';
+}
+
 /**
  * Conservative working-set budgets. iOS kills tabs near ~2 GB (WebGPU buffers count), so we stay far below.
  * These are engineering heuristics, tuned with device testing.

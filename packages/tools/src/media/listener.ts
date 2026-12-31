@@ -2,7 +2,7 @@
  * Listens to a recording, for a tool on the page. Three workers do it, each ahead of the next: one reads the sound and finds
  * where somebody speaks, one takes that in (the model's encoder), and one writes it down (its decoder).
  */
-import { phrase, ToolError, type RunContext, type TFile } from '@tiffin/core';
+import { engineOf, phrase, ToolError, type RunContext, type TFile } from '@tiffin/core';
 import type { newVideoSize } from '../lib/media';
 import { whereIn } from '../lib/media-time';
 import { checkRoom } from '../lib/result-file';
@@ -92,7 +92,9 @@ export class Listener {
 
 	/** Gets a speech model ready, instead of the one before. */
 	async load(level: Level, engine: Uint8Array, encoder: Uint8Array, decoder: Uint8Array, facts: ModelFacts): Promise<void> {
-		const cores = this.ctx.device.threads ? navigator.hardwareConcurrency || 2 : 1;
+		// In Safari's engine (27.2), several threads damage this model's numbers: every third text or so came out wrong, and none with one.
+		const threads = this.ctx.device.threads && engineOf() !== 'webkit';
+		const cores = threads ? navigator.hardwareConcurrency || 2 : 1;
 		this.#level = level;
 		const open = { engine, glue: this.ctx.assetUrl('/vendor/ort/') };
 		await Promise.all([
