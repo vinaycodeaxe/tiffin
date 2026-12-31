@@ -166,10 +166,10 @@ test('says when they are ready, wherever somebody is, and saves from the list', 
 	await expect(button(page)).toHaveAccessibleName('Tasks. 2 tasks');
 	await go(page, isMobile, 'Recipes');
 	await tools.say(1, done('two-small.png'));
-	await expect(button(page)).toHaveAccessibleName('Tasks. 1 task. 1 file ready');
+	await expect(button(page)).toHaveAccessibleName('Tasks. 1 task. 1 ready');
 	await expect(said(page)).toHaveText('Compress image, two.png: 1 file ready');
 	await tools.say(0, done('one-small.png'));
-	await expect(button(page)).toHaveAccessibleName('Tasks. 2 ready. 1 file ready');
+	await expect(button(page)).toHaveAccessibleName('Tasks. 2 ready');
 
 	await button(page).click();
 	await expect(row(page, 'one.png')).toContainText('Compress image · 1 file ready');
@@ -467,6 +467,28 @@ test('asks before the tab closes while there is something to lose, on every page
 	expect(asked).toHaveLength(2);
 });
 
+test('asks, too, when a release has replaced the code of the next page', async ({
+	page,
+	guard
+}) => {
+	guard.allow(/Failed to load resource|dynamically imported module|Importing a module script/);
+	const asked: string[] = [];
+	page.on('dialog', async (dialog) => {
+		asked.push(dialog.type());
+		await dialog.dismiss();
+	});
+	const tools = await scriptTools(page);
+	await page.goto('tools/compress-image');
+	await compress(page, tools, 'one.png');
+	// Then the next page can only be loaded anew, which would end everything here.
+	await page.route('**/_app/version.json', (route) => route.fulfill({ json: { version: 'next' } }));
+	await page.route(/\/_app\/immutable\/nodes\//, (route) => route.fulfill({ status: 404 }));
+	await page.getByRole('contentinfo').getByRole('link', { name: 'About & licences' }).click();
+	await expect.poll(() => asked).toEqual(['beforeunload']);
+	await tools.say(0, done('one-small.png'));
+	await expect(results(page)).toContainText('one-small.png');
+});
+
 test('keeps what a private tool makes to itself, and asks before it goes', async ({
 	page,
 	isMobile
@@ -483,7 +505,7 @@ test('keeps what a private tool makes to itself, and asks before it goes', async
 	await tools.jobs(1);
 	await go(page, isMobile, 'Recipes');
 	await tools.say(0, { type: 'same' });
-	await expect(button(page)).toHaveAccessibleName('Tasks. 1 ready. 1 file ready');
+	await expect(button(page)).toHaveAccessibleName('Tasks. 1 ready');
 	await nothingStored(page, /secret/);
 	await page.evaluate(() => location.reload());
 	await expect.poll(() => asked).toEqual(['beforeunload']);

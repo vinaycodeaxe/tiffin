@@ -27,8 +27,16 @@
 		return tr(count === 1 ? '{count} task' : '{count} tasks', { count });
 	});
 	const time = $derived(busy.length && minutes !== null ? tr(span(minutes)) : '');
+	const calling = $derived(tasks.away.filter(calls));
 	/** The dot stands for these words, which are for people who don't see it. */
-	const news = $derived([...new Set(tasks.away.filter(calls).map((task) => tr(outcome(task))))]);
+	const news = $derived.by(() => {
+		const { length: count } = calling.filter((task) => stateOf(task) === 'ready');
+		const rest = calling.filter((task) => stateOf(task) !== 'ready');
+		return [
+			...(busy.length && count ? [tr('{count} ready', { count })] : []),
+			...new Set(rest.map((task) => tr(outcome(task))))
+		];
+	});
 
 	function close(refocus = false) {
 		if (!open) return;
@@ -68,7 +76,7 @@
 			{:else}
 				<Icon name={ready.length ? 'check' : 'info'} size={20} stroke={2.25} />
 			{/if}
-			{#if news.length}<span class="dot"></span>{/if}
+			{#if calling.length}<span class="dot"></span>{/if}
 		</span>
 		<span class="words">
 			<span>{words}</span>
