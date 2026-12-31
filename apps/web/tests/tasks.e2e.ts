@@ -264,27 +264,41 @@ test('keeps the finished steps of a recipe that is stopped in the list', async (
 	await expect(results(page)).toContainText('1 file ready');
 });
 
-test('waits for its turn, and says so', async ({ page, isMobile }) => {
+test('waits when enough big tasks are at work, and then starts by itself', async ({
+	page,
+	isMobile
+}) => {
+	await page.addInitScript(() => {
+		for (const name of ['hardwareConcurrency', 'deviceMemory'])
+			Object.defineProperty(navigator, name, { value: 8 });
+	});
+	const atOnce = isMobile ? 1 : 2;
 	const tools = await scriptTools(page);
-	await page.goto('tools/remove-background-noise');
-	const names = ['one.mp3', 'two.mp3', 'three.mp3'];
-	for (const name of names) {
-		await files(page).setInputFiles(sound(name));
-		await press(page, 'Remove background noise');
+	await page.goto('tools/upscale-image');
+	for (let i = 0; i <= atOnce; i++) {
+		// With a smaller one, this tool takes only a moment.
+		const buffer = Buffer.concat([makePng(4, 4), Buffer.alloc(120_000)]);
+		await files(page).setInputFiles(pngFile(`${i}.png`, buffer));
+		await press(page, 'Upscale image');
 		await tools.pass(1);
 		await expect(card(page)).toBeVisible();
-		if (name !== 'three.mp3') await press(page, 'Start another task');
+		if (i < atOnce) await press(page, 'Start another task');
 	}
+	expect(await tools.jobs(atOnce)).toHaveLength(atOnce);
 	await expect(card(page)).toContainText('Waiting for another task');
 	await expect(card(page)).toContainText('It starts by itself when another task is done.');
 	await expect(card(page)).not.toContainText('%');
 	await expect(page).toHaveTitle(/^Waiting for another task · /);
+
 	await go(page, isMobile, 'Recipes');
 	await button(page).click();
-	await expect(row(page, 'three.mp3')).toContainText('Waiting for another task');
-	await expect(row(page, 'one.mp3')).toContainText('Working…');
-	await tools.say(0, done('one.wav', 'audio/wav'));
-	await expect(row(page, 'one.mp3')).toContainText('1 file ready');
+	const last = row(page, `${atOnce}.png`);
+	await expect(last).toContainText('Waiting for another task');
+	await expect(row(page, '0.png')).toContainText('Working…');
+	await tools.say(0, done('0-large.png'));
+	await expect(row(page, '0.png')).toContainText('1 file ready');
+	expect((await tools.jobs(atOnce + 1)).at(-1)!.files).toEqual([`${atOnce}.png`]);
+	await expect(last).toContainText('Working…');
 });
 
 test('ends a sample with its page, and leaves nothing behind', async ({ page, isMobile }) => {
