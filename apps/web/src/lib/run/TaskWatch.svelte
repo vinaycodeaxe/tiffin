@@ -37,11 +37,17 @@
 			clearTimeout(timer);
 			if (!document.hidden) timer = setTimeout(() => (task.seen = true), GLANCE);
 		};
+		/** Whoever goes on with it, such as with a next step or a download, has seen it. */
+		const use = ({ target }: Event) => {
+			if ((target as Element).closest('main [data-task]')) task.seen = true;
+		};
 		look();
 		document.addEventListener('visibilitychange', look);
+		document.addEventListener('click', use, true);
 		return () => {
 			clearTimeout(timer);
 			document.removeEventListener('visibilitychange', look);
+			document.removeEventListener('click', use, true);
 		};
 	});
 </script>

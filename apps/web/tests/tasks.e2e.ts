@@ -135,9 +135,9 @@ test('goes on when its page goes, and opens from anywhere the way it was', async
 test('keeps a result that arrives just as somebody leaves', async ({ page }) => {
 	const tools = await scriptTools(page);
 	await page.goto('tools/compress-image');
-	await compress(page, tools, 'one.png');
-	// Time stands still, so this is the same moment.
+	// Time stands still, so it's a short task, and all this is the same moment.
 	await tools.still();
+	await compress(page, tools, 'one.png');
 	await tools.say(0, done('one-small.png'));
 	await expect(results(page)).toContainText('one-small.png');
 	await page.evaluate((name) => {
@@ -147,6 +147,20 @@ test('keeps a result that arrives just as somebody leaves', async ({ page }) => 
 	await tools.flow();
 	await expect(page).toHaveURL(/\/recipes$/);
 	await expect(button(page)).toHaveAccessibleName('Tasks. 1 ready');
+});
+
+test('lets a result go once somebody has gone on with it', async ({ page }) => {
+	const tools = await scriptTools(page);
+	await page.goto('tools/compress-image');
+	await tools.still();
+	await compress(page, tools, 'one.png');
+	await tools.say(0, done('one-small.png'));
+	// However quick they are: they have it now, so it's no news.
+	await results(page).locator('.next-chip').first().dispatchEvent('click');
+	await tools.flow();
+	await expect(page).not.toHaveURL(/compress-image/);
+	await expect(page.getByText('one-small.png').first()).toBeVisible();
+	await expect(button(page)).toHaveCount(0);
 });
 
 test('keeps chosen files while somebody looks after another task', async ({ page, isMobile }) => {
