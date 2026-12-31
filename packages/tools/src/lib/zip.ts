@@ -3,7 +3,7 @@ import { phrase, ToolError, type TFile } from '@tiffin/core';
 import type { FileEntry, ZipReader } from '@zip.js/zip.js';
 import { sameBytes } from './file-set';
 import type { ResultFile } from './result-file';
-import { throwIfAborted } from './util';
+import { streamOf, throwIfAborted } from './util';
 
 export interface ZipEntryInfo {
 	name: string;
@@ -128,7 +128,7 @@ export function writeProtectedZip(files: TFile[], o: ZipWriteOptions & { passwor
 }
 
 export async function writeZip(files: TFile[], o: ZipWriteOptions): Promise<Blob> {
-	const { BlobReader, BlobWriter, ZipWriter } = await zipjs();
+	const { BlobWriter, ZipWriter } = await zipjs();
 	const { file } = o;
 	const target = file ? new WritableStream<Uint8Array>({ write: (chunk) => file.write(chunk) }) : new BlobWriter('application/zip');
 	const writer = new ZipWriter<unknown>(target as WritableStream, {
@@ -142,7 +142,8 @@ export async function writeZip(files: TFile[], o: ZipWriteOptions): Promise<Blob
 		const f = files[i]!;
 		o.onProgress?.(i / files.length, f.name);
 		const store = o.level === 'store' || (o.level === 'auto' && STORED.test(f.type));
-		await writer.add(f.name, new BlobReader(f.blob), { level: store ? 0 : o.level === 'max' ? 9 : 6, lastModDate: new Date() });
+		const source = { readable: streamOf(f.blob), size: f.blob.size };
+		await writer.add(f.name, source, { level: store ? 0 : o.level === 'max' ? 9 : 6, lastModDate: new Date() });
 	}
 	const blob = await writer.close();
 	return file ? file.finish('application/zip') : (blob as Blob);

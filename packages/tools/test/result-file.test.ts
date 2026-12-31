@@ -148,7 +148,7 @@ describe('large results', () => {
 
 	it('come out right in pieces, with later changes anywhere', async () => {
 		const [size, step] = [40_000_000, 3_333_333];
-		const wanted = Uint8Array.from({ length: size }, (_, i) => (i * 31) >> 7);
+		const wanted = new Uint8Array(size).map((_, i) => (i * 31) >> 7);
 		const file = (await fileFor(size, 'mkv', small(), 'blobs'))!;
 		for (let at = 0; at < size; at += step) file.write(wanted.subarray(at, at + step));
 		for (const [at, length] of [[4, 8], [2 ** 24 - 3, 7], [2 ** 25 - 1, 2], [size - 5, 5], [4, 2]] as const) {
