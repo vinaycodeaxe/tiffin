@@ -6,6 +6,9 @@
 	import type { Task } from './task.svelte.js';
 	import { nameOf, outcome, stateOf, tasks } from './tasks.svelte.js';
 
+	/** Somebody needs this long to see how it ended. With less, they were just leaving, so it stays in the list. */
+	const GLANCE = 1000;
+
 	/** Looks after one task, whichever page somebody is on. */
 	let { task }: { task: Task } = $props();
 	const at = $derived(stateOf(task));
@@ -28,12 +31,17 @@
 	});
 
 	$effect(() => {
-		if (task.running || !task.place) return;
+		if (task.running || !task.place || task.seen) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		const look = () => {
-			if (!document.hidden) task.seen = true;
+			clearTimeout(timer);
+			if (!document.hidden) timer = setTimeout(() => (task.seen = true), GLANCE);
 		};
 		look();
 		document.addEventListener('visibilitychange', look);
-		return () => document.removeEventListener('visibilitychange', look);
+		return () => {
+			clearTimeout(timer);
+			document.removeEventListener('visibilitychange', look);
+		};
 	});
 </script>
