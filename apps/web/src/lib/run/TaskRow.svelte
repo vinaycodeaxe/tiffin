@@ -75,7 +75,7 @@
 				<strong dir="auto" title={name} id="{id}-name">{name}</strong>
 				<span>
 					{task.title}&nbsp;·
-					{#if step}{step}&nbsp;·{/if}
+					{#if step}<span>{step}&nbsp;·</span>{/if}
 					<span>{tr(says)}</span>
 				</span>
 			</p>
@@ -164,7 +164,7 @@
 	}
 	p {
 		display: grid;
-		flex: 1 1 130px;
+		flex: 1 1 150px;
 		min-inline-size: 0;
 		font-size: var(--fs-14);
 		line-height: var(--lines, 1.35);
@@ -181,7 +181,7 @@
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
 	}
-	/* It moves to the next line in one piece. */
+	/* The step and what it's at move to the next line in one piece each. */
 	p span span {
 		display: inline-block;
 	}

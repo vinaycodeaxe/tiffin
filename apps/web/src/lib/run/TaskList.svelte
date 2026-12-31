@@ -51,7 +51,7 @@
 		section {
 			position: absolute;
 			inset: calc(100% + 8px) 0 auto auto;
-			inline-size: 440px;
+			inline-size: 480px;
 			max-block-size: min(560px, 100dvh - var(--header-h) - 24px);
 		}
 		:global([dir='rtl']) section {
