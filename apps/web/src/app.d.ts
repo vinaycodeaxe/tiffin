@@ -5,6 +5,7 @@ declare global {
 	const __SITE_URL__: string;
 	const __SOURCE_URL__: string;
 	const __BUY_ME_A_COFFEE_URL__: string;
+	const __CHECKED__: boolean;
 	/** PACKS_URL: '' (this site's /models/), a path on this site, or https://… on another site. Read it via #lib/paths.js. */
 	const __PACKS_URL__: string;
 	/** Digest of the optional lookup index emitted by scripts/messages.mjs. */

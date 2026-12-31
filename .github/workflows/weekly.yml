@@ -2,7 +2,7 @@ name: Weekly checks
 
 # The end-to-end runs that every push skips to keep it quick (ci.yml runs the base-path tests tagged @base and
 # the whole suite in desktop Chromium and WebKit): the whole suite under a base path (desktop Chromium +
-# WebKit), and the production build on phone-sized screens.
+# WebKit), and the production build on phone-sized screens. Also what independent services find on the live site.
 on:
   schedule:
     # Mondays, 03:17 UTC
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     # More than the steps' limits together, so a slow suite still gets to its report below.
     timeout-minutes: 240
-    container:
+    container: &playwright
       # The same image as ci.yml.
       image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --ipc=host
@@ -156,3 +156,30 @@ jobs:
               intro: 'The weekly checks (base path, phones, hosted models) failed at',
               outro: 'Only main CI can deploy (it runs the base-path tests tagged @base on every push). The next weekly run that passes closes this issue; run it now from Actions → Weekly checks → Run workflow.'
             });
+
+  # The results that the site shows (apps/web/checks.config.js), looked up again. A service that can't be asked is only a
+  # note in the log. By itself, so that neither job can stop the other.
+  independent-checks:
+    if: github.repository == 'vinaycodeaxe/tiffin'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: *playwright
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+        with:
+          models: 'false'
+
+      - name: Ask the services, and open or close the "independent check got worse" issue
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const ws = process.env.GITHUB_WORKSPACE;
+            const { keepIssue, lookUp, report, tools } = await import(`${ws}/.github/scripts/checks.mjs`);
+            const results = await lookUp(tools);
+            console.log(report(results));
+            await keepIssue({ github, context, results });

@@ -60,6 +60,7 @@ const literals = new Set([
 	'ZipCrypto',
 	'Corner Club',
 	'LinkedIn',
+	'Blacklight',
 	'example.com',
 	'www.example.com',
 	'Wi-Fi',

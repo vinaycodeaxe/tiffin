@@ -62,7 +62,7 @@ jobs:
         run: pnpm test
 
       - id: ci-tests
-        run: node --test .github/scripts/ci-results.test.mjs .github/scripts/live-pages.test.mjs
+        run: node --test .github/scripts/checks.test.mjs .github/scripts/ci-results.test.mjs .github/scripts/live-pages.test.mjs
 
       # Base-path guard: the site under /tiffin on a host that sends no headers, where the page-level CSP
       # and the service worker have to provide them. Every push runs the tests tagged @base.

@@ -145,8 +145,10 @@ test.describe('results on a small phone', () => {
 			bottom: document.querySelector('nav.tabbar')!.getBoundingClientRect().top
 		}));
 		// The notice covers neither the header's buttons nor the tabs.
+		await expect
+			.poll(async () => (await notice.boundingBox())!.y, { message: 'once it has slid in' })
+			.toBeGreaterThanOrEqual(top);
 		const box = (await notice.boundingBox())!;
-		expect(box.y).toBeGreaterThanOrEqual(top);
 		expect(box.y + box.height).toBeLessThanOrEqual(bottom);
 		// From when there is room for the button under the result’s heading until that reaches the header.
 		for (let place = bottom - 120; place >= top; place -= 60) {

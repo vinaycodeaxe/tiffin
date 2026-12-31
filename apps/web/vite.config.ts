@@ -6,6 +6,7 @@ import { defaultClientConditions, normalizePath } from 'vite';
 import { defineConfig, type Plugin } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { checksOf } from './checks.config.js';
 import { shippedPackages } from './licenses.config.js';
 import { pageCsp, securityHeaders } from './security.config.js';
 import {
@@ -184,6 +185,7 @@ export default defineConfig(({ command }) => ({
 		__SITE_URL__: JSON.stringify(siteUrl),
 		__SOURCE_URL__: JSON.stringify(sourceUrl),
 		__BUY_ME_A_COFFEE_URL__: JSON.stringify(buyMeACoffeeUrl),
+		__CHECKED__: JSON.stringify(checksOf(siteUrl).length > 0),
 		// Where model and Office packs download from (#lib/paths.js packsUrl(); the service worker caches them).
 		__PACKS_URL__: JSON.stringify(packsUrl),
 		__LANGUAGE_INDEX_HASH__: JSON.stringify(indexHash),

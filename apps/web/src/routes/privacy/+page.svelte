@@ -25,6 +25,7 @@
 		savedInvoices
 	} from '#lib/storage/invoices.js';
 	import Button from '#lib/ui/Button.svelte';
+	import CheckedByOthers from '#lib/ui/CheckedByOthers.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import ConfirmButton from '#lib/ui/ConfirmButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -331,6 +332,7 @@
 	</section>
 
 	<div class="grid">
+		{#if SITE.checked}<CheckedByOthers />{/if}
 		<section class="card block" aria-labelledby="enf-h">
 			<h2 id="enf-h"><Icon name="lock" size={20} /> {tr("How it's enforced")}</h2>
 			<ul class="list">
@@ -385,7 +387,8 @@
 			</ul>
 		</section>
 
-		<section class="card block" aria-labelledby="check-h">
+		<!-- Next to the card for the checks, this one would be alone in its row. -->
+		<section class="card block" class:wide={SITE.checked} aria-labelledby="check-h">
 			<h2 id="check-h"><Icon name="search" size={20} /> {tr('Verify it yourself')}</h2>
 			<ol class="list">
 				<li>

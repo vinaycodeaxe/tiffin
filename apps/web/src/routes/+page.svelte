@@ -10,6 +10,7 @@
 	import { checklistKey, removeCode, savedCodes } from '#lib/stores/checklists.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
+	import Checks from '#lib/home/Checks.svelte';
 	import Example from '#lib/home/Example.svelte';
 	import Goals from '#lib/home/Goals.svelte';
 	import MagicDrop from '#lib/home/MagicDrop.svelte';
@@ -154,6 +155,7 @@
 		</div>
 		<MagicDrop bind:dropped sampleHref={data.sampleHref} />
 	</div>
+	{#if !dropped.length}<Checks />{/if}
 </section>
 
 {#if !dropped.length}

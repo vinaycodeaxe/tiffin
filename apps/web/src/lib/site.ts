@@ -8,7 +8,9 @@ export const SITE = {
 	/** Public source repository, or '' while the source isn't published (build setting SOURCE_URL). */
 	source: __SOURCE_URL__,
 	/** Optional Buy Me a Coffee creator profile. */
-	coffee: __BUY_ME_A_COFFEE_URL__
+	coffee: __BUY_ME_A_COFFEE_URL__,
+	/** Whether the Privacy center has results of independent tests (checks.config.js). */
+	checked: __CHECKED__
 } as const;
 
 /** Supplied by the prerendered tool or starter page, never by a saved recipe or the address bar. */
