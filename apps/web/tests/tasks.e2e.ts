@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { deflateRawSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import { languages, type Locale } from '../src/lib/i18n/languages';
 import { downloaded, expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
@@ -381,6 +382,30 @@ test('opens a recipe the way it was started, whatever has become of the saved on
 	await tools.say(0, done('one-small.png'));
 	await tools.say(1, done('one-smaller.png'));
 	await expect(results(page)).toContainText('one-smaller.png');
+});
+
+test('leads back to a shared recipe, which stays when somebody skips to its content', async ({
+	page,
+	isMobile
+}) => {
+	const recipe = { n: 'Photos for Asha', s: [['image.compress', 1, {}]] };
+	const code = deflateRawSync(JSON.stringify(recipe)).toString('base64url');
+	const tools = await scriptTools(page);
+	await page.goto(`recipes/run#r1.${code}`);
+	await files(page).setInputFiles(photo('one.png'));
+	await press(page, 'Run recipe');
+	await tools.say(0, share(0.3));
+	await tools.pass(1);
+	await page.getByRole('link', { name: 'Skip to content' }).press('Enter');
+	await expect(page).toHaveURL(/#main$/);
+	await expect(card(page)).toContainText('30%');
+	await go(page, isMobile, 'Tools');
+	await button(page).click();
+	await expect(row(page, 'one.png')).toContainText('Photos for Asha');
+	await row(page, 'one.png').getByRole('button', { name: 'Open' }).click();
+	await expect(page).toHaveURL(new RegExp(`/recipes/run#r1\\.${code}$`));
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Photos for Asha');
+	await expect(card(page)).toContainText('30%');
 });
 
 test('speaks the language that somebody uses now', async ({ page, isMobile }) => {
