@@ -74,6 +74,24 @@ test.describe('where the results are', () => {
 		await inReach(card(page).getByRole('heading'));
 	});
 
+	test.describe('on a touch screen', () => {
+		test.use({ hasTouch: true });
+
+		test('every link to them is 44 px tall', async ({ page }) => {
+			for (const [path, part, count] of [
+				['./', line(page), 1],
+				['privacy', card(page), shown.length],
+				['tools/compress-pdf', page.locator('header.head'), 1]
+			] as const) {
+				await page.goto(path);
+				const links = part.locator('a[href$="#checks"], a[target=_blank]');
+				await expect(links).toHaveCount(count);
+				for (const link of await links.all())
+					expect((await link.boundingBox())!.height, path).toBeGreaterThanOrEqual(44);
+			}
+		});
+	});
+
 	test('they fit a small phone in every language, and grades stay as they are', async ({
 		page
 	}) => {

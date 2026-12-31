@@ -10,7 +10,10 @@
 	<Icon name="shield-check" size={16} />
 	<p>
 		{tr('Runs on your device')} · {tr('No upload')}
-		{#if SITE.checked}· <a href={link('/privacy#checks')}>{tr('Independent checks')}</a>{/if}
+		{#if SITE.checked}
+			<span>·</span><br />
+			<a href={link('/privacy#checks')}>{tr('Independent checks')}</a>
+		{/if}
 	</p>
 </div>
 
@@ -26,10 +29,27 @@
 		flex: none;
 		translate: 0 3px;
 	}
+	/* Otherwise Safari makes this only as wide as what follows the break. */
+	p {
+		flex: 1;
+	}
+	br {
+		display: none;
+	}
+	/* The link has a line of its own where all of it wouldn't fit into one in every language. If that depended on the
+	   words, everything below would move when the site's font arrives. */
+	@media (width < 600px) {
+		span {
+			display: none;
+		}
+		br {
+			display: inline;
+		}
+	}
 	/* 44 px tall for fingers, without moving anything. */
 	@media (pointer: coarse) {
 		a {
-			padding-block: 12px;
+			padding-block: 14px;
 		}
 	}
 </style>

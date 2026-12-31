@@ -41,7 +41,7 @@
 	/* 44 px tall for fingers, without moving anything. */
 	@media (pointer: coarse) {
 		a {
-			padding-block: 13px;
+			padding-block: 15px;
 		}
 	}
 	@media (width >= 720px) {
