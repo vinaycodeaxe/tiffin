@@ -113,6 +113,10 @@ export class Queue {
 	async enter(task: Task, work: Work, { signal, onStart, onWait }: JobHooks): Promise<() => void> {
 		if (signal.aborted) throw new CancelledError();
 		const { tool, bytes } = work;
+		if (!tool.heavy && tool.memory === 0) {
+			onStart?.();
+			return () => {};
+		}
 		const big = this.isBig(tool, bytes, Math.max(bytes, task.bytes));
 		return new Promise((resolve, reject) => {
 			const job: Job = {

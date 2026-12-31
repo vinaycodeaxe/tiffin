@@ -86,6 +86,13 @@ describe('big and small tasks', () => {
 		expect(more.now).toBe('works');
 	});
 
+	it('never keeps something waiting that takes just a moment', () => {
+		const { job } = start(phone);
+		const all = [job(video), job(video), job(photo, 9), job(photo, 9), job(photo, 9)];
+		expect(states(...all)).toEqual(['works', 'waits', 'works', 'works', 'waits']);
+		expect(job(tool('look', { memory: 0 }), 500).now).toBe('works');
+	});
+
 	it('goes by everything that a run has to do', () => {
 		const { job, run } = start();
 		job(video);

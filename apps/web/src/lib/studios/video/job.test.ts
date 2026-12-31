@@ -26,8 +26,8 @@ const page = { hidden: false };
 vi.stubGlobal('Worker', FakeWorker);
 vi.stubGlobal('document', page);
 vi.stubGlobal('location', { href: 'https://tiffin.test/' });
-// Here only one big task works at a time.
-vi.stubGlobal('navigator', { hardwareConcurrency: 4 });
+// An Android phone, where even two short videos don't fit side by side.
+vi.stubGlobal('navigator', { userAgent: 'Android', hardwareConcurrency: 8, deviceMemory: 4 });
 
 const { executor } = await import('#lib/engine/executor.js');
 // The first job loads this, and the pretended time wouldn't wait for it.
@@ -36,6 +36,8 @@ const { MediaJob } = await import('./job.svelte.js');
 const tool = {
 	id: 'media.add-music',
 	heavy: true,
+	heavyFrom: 20,
+	memory: 250,
 	env: 'worker',
 	params: []
 } as unknown as ToolMeta;
@@ -58,6 +60,7 @@ it('looks at a file at once, but waits for its turn to work on it, then gives up
 			onLog: () => {}
 		}
 	);
+	await wait(1);
 	const job = new MediaJob(tool);
 	const look = job.run([], { action: 'inspect' }, 'Checking the file…');
 	await wait(1);
