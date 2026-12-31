@@ -37,11 +37,12 @@ class Gate {
 		return this.used === 0 || this.used + amount <= this.capacity;
 	}
 
-	async acquire(amount: number, signal: AbortSignal): Promise<() => void> {
+	async acquire(amount: number, { signal, onWait }: JobHooks): Promise<() => void> {
 		if (signal.aborted) throw new CancelledError();
 		if (!this.waiters.length && this.fits(amount)) {
 			this.used += amount;
 		} else {
+			onWait?.();
 			// drain() adds `amount` to `used` when it admits this waiter.
 			await new Promise<void>((resolve, reject) => {
 				const w = { amount, resolve };
@@ -152,7 +153,7 @@ class WorkerPool {
 		return slot;
 	}
 
-	private acquire(): Promise<Slot> {
+	private acquire({ onWait }: JobHooks): Promise<Slot> {
 		const free = this.slots.find((s) => !s.busy);
 		if (free) {
 			free.busy = true;
@@ -163,6 +164,7 @@ class WorkerPool {
 			s.busy = true;
 			return Promise.resolve(s);
 		}
+		onWait?.();
 		return new Promise((resolve) => this.waiting.push(resolve));
 	}
 
@@ -225,7 +227,7 @@ class WorkerPool {
 	}
 
 	async run(tool: ToolMeta, files: TFile[], params: Params, hooks: JobHooks): Promise<TFile[]> {
-		const slot = await this.acquire();
+		const slot = await this.acquire(hooks);
 		if (hooks.signal.aborted) {
 			this.release(slot);
 			throw new CancelledError();
@@ -319,11 +321,11 @@ export const executor: Executor = {
 		}
 		work ??= await import('#lib/storage/work-files.js').catch(() => undefined);
 		if (work) holdWith(work.hold);
-		const releaseMemory = await memory.acquire(need, hooks.signal);
+		const releaseMemory = await memory.acquire(need, hooks);
 		const releaseFiles = holdFiles(files);
 		let releaseHeavy = () => {};
 		try {
-			if (tool.heavy) releaseHeavy = await heavyGate.acquire(1, hooks.signal);
+			if (tool.heavy) releaseHeavy = await heavyGate.acquire(1, hooks);
 			return runsOnPage(tool, params)
 				? await runMain(tool, files, params, hooks)
 				: await pool.run(tool, files, params, hooks);

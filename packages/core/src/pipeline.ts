@@ -12,7 +12,9 @@ export interface JobHooks {
 	onLog: (message: UiMessage) => void;
 	/** Something to look at while waiting. Whoever gets a picture closes it. */
 	onShow?: (look: Look) => void;
-	/** The job has begun. It may have waited for memory, a worker or another heavy job first. */
+	/** The job has to wait for its turn, as others are at work. */
+	onWait?: () => void;
+	/** The job has begun. */
 	onStart?: () => void;
 	/** Position in the current map segment, independent of completion order and duplicate names. */
 	item?: { index: number; count: number; step: number; part?: number };
