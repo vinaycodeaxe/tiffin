@@ -79,12 +79,12 @@ test('goes on in the background when somebody starts another, and Back and Forwa
 	await expect(page.getByText('two.png')).toBeVisible();
 	await tools.say(1, done('two.png'));
 	await expect(results(page)).toContainText('1 file ready');
+	await tools.pass(1);
 	await page.goBack();
-	await tools.say(0, done('one.png'));
-	await expect(results(page)).toContainText('1 file ready');
-	await expect(page.getByText('one.png').first()).toBeVisible();
-	// The other one has been seen and took a moment, so there is nothing to come back for.
+	// It has been seen and took a moment, so there is nothing to come back for.
 	await expect(button(page)).toHaveCount(0);
+	await tools.say(0, done('one.png'));
+	await expect(results(page)).toContainText('one.png');
 	await page.goForward();
 	await expect(results(page)).toContainText('two.png');
 });
@@ -98,11 +98,11 @@ test('goes on when its page goes, and opens from anywhere the way it was', async
 	await compress(page, tools, 'one.png');
 	await go(page, isMobile, 'Recipes');
 	await expect(said(page)).toHaveText('Compress image goes on in the background.');
-	await tools.work(0, 0.1, 0.5, 60);
-	await expect(button(page)).toHaveAccessibleName(/^Tasks\. 1 task · [12] min$/);
+	await tools.work(0, 0.1, 0.5, 240);
+	await expect(button(page)).toHaveAccessibleName(/^Tasks\. 1 task · [45] min$/);
 	await expect(page).toHaveTitle(/^Recipes/);
 	await button(page).click();
-	await expect(row(page, 'one.png')).toContainText(/About [12] min left/);
+	await expect(row(page, 'one.png')).toContainText(/About [45] min left/);
 	await row(page, 'one.png').getByRole('button', { name: 'Open' }).click();
 	await expect(page).toHaveURL(/\/tools\/compress-image$/);
 	await expect(card(page)).toContainText('50%');
@@ -130,6 +130,23 @@ test('goes on when its page goes, and opens from anywhere the way it was', async
 	await page.goBack();
 	await expect(page.getByText('two.png')).toBeVisible();
 	await expect(card(page)).toContainText('10%');
+});
+
+test('keeps a result that arrives just as somebody leaves', async ({ page }) => {
+	const tools = await scriptTools(page);
+	await page.goto('tools/compress-image');
+	await compress(page, tools, 'one.png');
+	// Time stands still, so this is the same moment.
+	await tools.still();
+	await tools.say(0, done('one-small.png'));
+	await expect(results(page)).toContainText('one-small.png');
+	await page.evaluate((name) => {
+		const links = document.querySelectorAll<HTMLElement>('nav a');
+		[...links].find((link) => link.textContent.trim() === name)!.click();
+	}, 'Recipes');
+	await tools.flow();
+	await expect(page).toHaveURL(/\/recipes$/);
+	await expect(button(page)).toHaveAccessibleName('Tasks. 1 ready');
 });
 
 test('keeps chosen files while somebody looks after another task', async ({ page, isMobile }) => {
@@ -218,6 +235,7 @@ test('stops in the list, but asks when there is work to lose, and says when one 
 	await expect(stopped(page)).toBeFocused();
 	await expect(button(page)).toHaveCount(0);
 	// Nothing of it is kept, and it has been seen.
+	await tools.pass(1);
 	await go(page, isMobile, 'Tools');
 	await expect(button(page)).toHaveCount(0);
 });
@@ -230,7 +248,7 @@ test('keeps the finished steps of a recipe that is stopped in the list', async (
 	await page.goto('recipes/podcast-ready-audio');
 	await files(page).setInputFiles(sound('episode.mp3'));
 	await press(page, 'Run recipe');
-	await tools.work(0, 0, 0.5, 60);
+	await tools.work(0, 0, 0.5, 240);
 	await expect(card(page)).toContainText(/About \d min left/);
 	await go(page, isMobile, 'Tools');
 	// That's the first step's time. Nobody knows the other's yet.
@@ -242,11 +260,11 @@ test('keeps the finished steps of a recipe that is stopped in the list', async (
 	await tools.say(0, done('episode-clean.mp3', 'audio/mpeg'));
 	await tools.jobs(2);
 	await go(page, isMobile, 'Tools');
-	await tools.work(1, 0, 0.5, 40);
+	await tools.work(1, 0, 0.5, 240);
 	await expect(button(page)).toHaveAccessibleName(/^Tasks\. 1 task · \d min$/);
 	await button(page).click();
 	const episode = row(page, 'episode.mp3');
-	await expect(episode).toContainText(/Step 2 of 2.· (About|Less than)/);
+	await expect(episode).toContainText(/Step 2 of 2.· About \d min left/);
 	await episode.getByRole('button', { name: 'Stop' }).click();
 	await expect(episode).toContainText('Stop now? Step 2 isn’t finished. What’s done is kept.');
 	await tools.pass(1);
@@ -740,6 +758,7 @@ test.describe('on a small phone', () => {
 				await tools.jobs(job + 1);
 				await tools.pass(1);
 				await page.locator('.work footer button').click();
+				await expect(page.locator('main .drop')).toBeVisible();
 				if (end) await tools.say(job, end);
 			}
 			await tools.pass(40);
@@ -747,6 +766,7 @@ test.describe('on a small phone', () => {
 			// The home page has one more button up there.
 			const header = page.getByRole('banner');
 			await header.getByRole('link').first().click();
+			await expect(page).not.toHaveURL(/compress-image/);
 			const open = header.locator('button[aria-controls="task-list"]');
 			await expect(open).toBeInViewport({ ratio: 1 });
 			expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
