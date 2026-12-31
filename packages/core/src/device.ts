@@ -34,6 +34,11 @@ export function memoryBudget(platform: DeviceInfo['platform'], deviceMemoryGB?: 
 	return 2048 * MB;
 }
 
+/** Two need the processor and the memory of a good computer. Not every browser says how much memory there is. */
+export function bigTasks(platform: DeviceInfo['platform'], cores?: number, deviceMemoryGB = 8): number {
+	return platform === 'desktop' && (cores ?? 4) >= 8 && deviceMemoryGB >= 8 ? 2 : 1;
+}
+
 export function poolSize(platform: DeviceInfo['platform'], cores?: number): number {
 	const hc = Math.max(1, cores ?? 4);
 	if (platform === 'ios') return 2;
@@ -49,6 +54,7 @@ export function detectDevice(
 	return {
 		platform,
 		memoryBudget: memoryBudget(platform, nav?.deviceMemory),
+		bigTasks: bigTasks(platform, nav?.hardwareConcurrency, nav?.deviceMemory),
 		poolSize: poolSize(platform, nav?.hardwareConcurrency),
 		webgpu: !!nav && 'gpu' in nav && !!nav.gpu,
 		threads: !!g.crossOriginIsolated && typeof g.SharedArrayBuffer === 'function',

@@ -3,7 +3,7 @@ import { renderMessage, type DeviceInfo, type RunContext, type TFile } from '@ti
 import { strFromU8, strToU8, unzipSync, unzlibSync, zipSync } from 'fflate';
 import { assetUrl, serveFonts } from './assets';
 
-export const device: DeviceInfo = { platform: 'desktop', memoryBudget: 2 ** 31, poolSize: 2, webgpu: false, threads: false, opfs: false };
+export const device: DeviceInfo = { platform: 'desktop', memoryBudget: 2 ** 31, bigTasks: 1, poolSize: 2, webgpu: false, threads: false, opfs: false };
 
 /** A run context; its assets are the vendored ones (HarfBuzz, fonts), see assets.ts. */
 export function ctx(logs: string[] = []): RunContext {

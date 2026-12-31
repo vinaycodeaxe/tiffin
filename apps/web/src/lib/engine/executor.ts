@@ -17,6 +17,7 @@ import { isLoadFailure, loadFailure } from '#lib/offline.js';
 import { assetUrl, packsUrl } from '#lib/paths.js';
 import { holdFiles, holdWith } from '#lib/storage/held-files.js';
 import { paced } from './pace.js';
+import { Queue, roomOn, Task } from './queue.js';
 
 let device: DeviceInfo | null = null;
 export function getDevice(): DeviceInfo {
@@ -26,57 +27,6 @@ export function getDevice(): DeviceInfo {
 
 /** Loads with the first job, not with the page: it looks after results too large for memory. */
 let work: typeof import('#lib/storage/work-files.js') | undefined;
-
-/** FIFO gate: waits until `amount` fits under `capacity` (a single oversized job may run alone). */
-class Gate {
-	private used = 0;
-	private waiters: { amount: number; resolve: () => void }[] = [];
-	constructor(private capacity: number) {}
-
-	private fits(amount: number) {
-		return this.used === 0 || this.used + amount <= this.capacity;
-	}
-
-	async acquire(amount: number, { signal, onWait }: JobHooks): Promise<() => void> {
-		if (signal.aborted) throw new CancelledError();
-		if (!this.waiters.length && this.fits(amount)) {
-			this.used += amount;
-		} else {
-			onWait?.();
-			// drain() adds `amount` to `used` when it admits this waiter.
-			await new Promise<void>((resolve, reject) => {
-				const w = { amount, resolve };
-				this.waiters.push(w);
-				signal.addEventListener(
-					'abort',
-					() => {
-						const i = this.waiters.indexOf(w);
-						if (i >= 0) {
-							this.waiters.splice(i, 1);
-							reject(new CancelledError());
-						}
-					},
-					{ once: true }
-				);
-			});
-		}
-		let released = false;
-		return () => {
-			if (released) return;
-			released = true;
-			this.used -= amount;
-			this.drain();
-		};
-	}
-
-	private drain() {
-		while (this.waiters.length && this.fits(this.waiters[0]!.amount)) {
-			const next = this.waiters.shift()!;
-			this.used += next.amount;
-			next.resolve();
-		}
-	}
-}
 
 /** Messages posted back by tool.worker.ts. */
 interface WorkerReply {
@@ -102,6 +52,9 @@ interface ThrownError {
 interface Slot {
 	worker: Worker;
 	busy: boolean;
+	/** What it did last. It may still have the model for that. */
+	tool?: string;
+	end?: ReturnType<typeof setTimeout>;
 }
 
 interface Job {
@@ -132,11 +85,16 @@ export function createToolWorker() {
 	});
 }
 
+/** A tool that is told to stop gets this long. Code compiled to WebAssembly doesn't hear it. */
+const STOPPING = 1000;
+
+/** A worker stays for a while, so that the next file finds the code and the model there. It can hold much memory. */
+const IDLE = 60_000;
+
+/** How many jobs there are at a time is up to the queue. This keeps up to `size` workers for later jobs. */
 class WorkerPool {
 	private slots: Slot[] = [];
 	private jobs = new Map<number, Job>();
-	private waiting: ((s: Slot) => void)[] = [];
-	private nextId = 1;
 
 	constructor(private size: number) {}
 
@@ -153,29 +111,17 @@ class WorkerPool {
 		return slot;
 	}
 
-	private acquire({ onWait }: JobHooks): Promise<Slot> {
-		const free = this.slots.find((s) => !s.busy);
-		if (free) {
-			free.busy = true;
-			return Promise.resolve(free);
-		}
-		if (this.slots.length < this.size) {
-			const s = this.spawn();
-			s.busy = true;
-			return Promise.resolve(s);
-		}
-		onWait?.();
-		return new Promise((resolve) => this.waiting.push(resolve));
+	private take(tool: string): Slot {
+		const free = this.slots.filter((slot) => !slot.busy);
+		const slot = free.find((slot) => slot.tool === tool) ?? free[0] ?? this.spawn();
+		clearTimeout(slot.end);
+		return Object.assign(slot, { busy: true, tool });
 	}
 
 	private release(slot: Slot) {
-		const next = this.waiting.shift();
-		if (next && this.slots.includes(slot)) next(slot);
-		else if (next) {
-			const s = this.spawn();
-			s.busy = true;
-			next(s);
-		} else slot.busy = false;
+		if (this.slots.length > this.size) return this.remove(slot);
+		slot.busy = false;
+		slot.end = setTimeout(() => this.remove(slot), IDLE);
 	}
 
 	private remove(slot: Slot) {
@@ -187,7 +133,6 @@ class WorkerPool {
 		for (const [id, job] of this.jobs) {
 			if (job.slot !== slot) continue;
 			this.jobs.delete(id);
-			void work?.endJob(id);
 			job.reject(
 				didNotLoad
 					? loadFailure()
@@ -199,12 +144,6 @@ class WorkerPool {
 			);
 		}
 		this.remove(slot);
-		const next = this.waiting.shift();
-		if (next) {
-			const s = this.spawn();
-			s.busy = true;
-			next(s);
-		}
 	}
 
 	private onMessage(msg: WorkerReply) {
@@ -217,7 +156,6 @@ class WorkerPool {
 		else if (msg.type === 'done' || msg.type === 'error') {
 			this.jobs.delete(msg.id);
 			this.release(job.slot);
-			void work?.endJob(msg.id, msg.stored);
 			msg.files?.forEach((file, i) => (file.blob.stored = msg.stored?.[i]));
 			if (msg.type === 'done') job.resolve(msg.files ?? []);
 			else if (msg.error?.name === 'AbortError') job.reject(new CancelledError());
@@ -226,32 +164,23 @@ class WorkerPool {
 		}
 	}
 
-	async run(tool: ToolMeta, files: TFile[], params: Params, hooks: JobHooks): Promise<TFile[]> {
-		const slot = await this.acquire(hooks);
-		if (hooks.signal.aborted) {
-			this.release(slot);
-			throw new CancelledError();
-		}
-		hooks.onStart?.();
-		const id = this.nextId++;
+	run(id: number, tool: ToolMeta, files: TFile[], params: Params, hooks: JobHooks) {
+		const slot = this.take(tool.id);
+		const end = () => {
+			const job = this.jobs.get(id);
+			if (!job) return;
+			this.jobs.delete(id);
+			this.remove(slot);
+			job.reject(new CancelledError());
+		};
+		const stop = () => {
+			if (tool.heavy) return end();
+			slot.worker.postMessage({ type: 'cancel', id });
+			setTimeout(end, STOPPING);
+		};
+		hooks.signal.addEventListener('abort', stop, { once: true });
 		return new Promise<TFile[]>((resolve, reject) => {
 			this.jobs.set(id, { resolve, reject, hooks, slot });
-			hooks.signal.addEventListener(
-				'abort',
-				() => {
-					const job = this.jobs.get(id);
-					if (!job) return;
-					if (tool.heavy) {
-						// WASM calls can't be interrupted: stop the worker and start a fresh one later.
-						this.jobs.delete(id);
-						this.remove(slot);
-						this.release(slot);
-						void work?.endJob(id);
-						reject(new CancelledError());
-					} else slot.worker.postMessage({ type: 'cancel', id });
-				},
-				{ once: true }
-			);
 			slot.worker.postMessage({
 				type: 'run',
 				id,
@@ -264,21 +193,28 @@ class WorkerPool {
 				tab: work?.tab,
 				stored: files.map((file) => file.blob.stored)
 			});
-		});
+		}).finally(() => hooks.signal.removeEventListener('abort', stop));
 	}
 }
 
-let pool: WorkerPool | null = null;
-let memory: Gate | null = null;
-const heavyGate = new Gate(1);
+let pool: WorkerPool | undefined;
+let queue: Queue | undefined;
+const theQueue = () => (queue ??= new Queue(roomOn(getDevice())));
+
+/** Jobs with the same task (JobHooks.task) are one run, which keeps its place among the big ones until it's done. */
+export const newTask = (files: TFile[], tools: ToolMeta[]): Task =>
+	theQueue().task(
+		files.map(({ blob }) => blob.size),
+		tools
+	);
 
 async function runMain(
+	id: number,
 	tool: ToolMeta,
 	files: TFile[],
 	params: Params,
 	hooks: JobHooks
 ): Promise<TFile[]> {
-	hooks.onStart?.();
 	try {
 		// The runners of tools that run on the page, loaded with the first such run rather than with the page.
 		const { mainRunners } = await import('@tiffin/tools/runners.main');
@@ -296,7 +232,7 @@ async function runMain(
 			device: getDevice(),
 			assetUrl,
 			packsUrl: packsUrl(),
-			disk: work?.pageDisk
+			disk: work?.tab ? work.jobDisk(work.tab, id, work.workBegun) : undefined
 		});
 	} catch (e) {
 		// Some load more code while they run, such as the PDF reader.
@@ -304,35 +240,50 @@ async function runMain(
 	}
 }
 
+/** Doesn't wait for a tool on the page that needs a moment to notice that it's stopped. */
+function untilStopped<T>(signal: AbortSignal, job: Promise<T>): Promise<T> {
+	return new Promise((resolve, reject) => {
+		const stop = () => reject(new CancelledError());
+		signal.addEventListener('abort', stop, { once: true });
+		void job.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+	});
+}
+
+let jobs = 0;
+
 export const executor: Executor = {
 	async run(tool, files, params, hooks) {
-		const d = getDevice();
-		pool ??= new WorkerPool(d.poolSize);
-		memory ??= new Gate(d.memoryBudget);
-		const inputBytes = files.reduce((n, f) => n + f.blob.size, 0);
-		const need = Math.min(
-			d.memoryBudget,
-			Math.max(8 * 1024 * 1024, inputBytes * (tool.memoryFactor ?? 3))
-		);
-		if (inputBytes * (tool.memoryFactor ?? 3) > d.memoryBudget) {
-			hooks.onLog(
-				'This is a large job for this device — it will run on its own to stay within memory.'
-			);
-		}
+		const { signal } = hooks;
+		pool ??= new WorkerPool(getDevice().poolSize);
 		work ??= await import('#lib/storage/work-files.js').catch(() => undefined);
 		if (work) holdWith(work.hold);
-		const releaseMemory = await memory.acquire(need, hooks);
+		const id = ++jobs;
+		/** Deletes what the job has stored, except its results. */
+		const tidy = (results: TFile[] = []) =>
+			void work?.endJob(
+				id,
+				results.map(({ blob }) => blob.stored)
+			);
 		const releaseFiles = holdFiles(files);
-		let releaseHeavy = () => {};
+		const bytes = files.reduce((n, f) => n + f.blob.size, 0);
+		const onPage = runsOnPage(tool, params);
+		const task = hooks.task instanceof Task ? hooks.task : theQueue().task([bytes]);
+		let leave = () => {};
 		try {
-			if (tool.heavy) releaseHeavy = await heavyGate.acquire(1, hooks);
-			return runsOnPage(tool, params)
-				? await runMain(tool, files, params, hooks)
-				: await pool.run(tool, files, params, hooks);
+			leave = await theQueue().enter(task, { tool, bytes, worker: !onPage }, hooks);
+			signal.throwIfAborted();
+			const job = (onPage ? runMain : pool.run.bind(pool))(id, tool, files, params, hooks);
+			// It can still store something after it was stopped.
+			void job.catch(() => {}).then(() => signal.aborted && tidy());
+			const results = await untilStopped(signal, job);
+			tidy(results);
+			return results;
+		} catch (error) {
+			tidy();
+			throw signal.aborted ? new CancelledError() : error;
 		} finally {
-			releaseHeavy();
+			leave();
 			releaseFiles();
-			releaseMemory();
 		}
 	}
 };

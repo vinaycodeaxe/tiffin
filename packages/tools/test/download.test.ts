@@ -76,6 +76,28 @@ describe('downloads', () => {
 		expect(busy).toHaveLength(2);
 	});
 
+	it('are shared by two who want the same file, until nobody does', async () => {
+		const asked = server();
+		const seen: number[] = [];
+		const [one, two] = [new AbortController(), new AbortController()];
+		const a = download('/x', { ...options, signal: one.signal });
+		const b = download('/x', { ...options, signal: two.signal, onBytes: (n) => seen.push(n) });
+		const files = await Promise.all([a, b]);
+		expect(files.map(({ bytes }) => bytes)).toEqual([FILE, FILE]);
+		// Each can give its own away.
+		expect(files[0].bytes.buffer).not.toBe(files[1].bytes.buffer);
+		expect([asked, seen.at(-1)]).toEqual([[undefined], FILE.length]);
+
+		server({ upTo: 200, hangs: true }, {});
+		const c = download('/y', { ...options, signal: one.signal });
+		const d = download('/y', { ...options, signal: two.signal });
+		vi.useFakeTimers();
+		one.abort();
+		await expect(c).rejects.toMatchObject({ name: 'AbortError' });
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect((await d).bytes).toEqual(FILE);
+	});
+
 	it('stop at once when cancelled', async () => {
 		const stop = new AbortController();
 		const asked = server({ upTo: 200, hangs: true });

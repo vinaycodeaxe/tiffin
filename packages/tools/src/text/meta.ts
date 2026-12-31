@@ -327,6 +327,7 @@ export const clean = defineTool({
 	env: 'worker',
 	// Regular expressions can't be interrupted; heavy tools run alone and are stopped on cancel.
 	heavy: true,
+	heavyFrom: 100,
 	ui: 'text',
 	textInput: { name: 'lines.txt', placeholder: 'Paste a list — one item per line…' },
 	offlineReady: true,

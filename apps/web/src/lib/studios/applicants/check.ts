@@ -137,8 +137,7 @@ export async function fixCopy(
 			throw new ToolError('Keep this original. Check only.');
 		params = rule.maxKB ? { mode: 'target-kb', targetKB: rule.maxKB } : { mode: 'balanced' };
 	}
-	// A target-size encode can make several WASM passes. Terminate its worker on cancellation.
-	const [result] = await executor.run({ ...tool, heavy: true }, [file], params, {
+	const [result] = await executor.run(tool, [file], params, {
 		signal,
 		onProgress: (_, message) => {
 			if (message) progress(message);

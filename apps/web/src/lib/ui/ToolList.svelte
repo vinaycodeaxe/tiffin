@@ -47,7 +47,7 @@
 			gap: var(--s-2);
 		}
 		.pairs :global(.tile) {
-			gap: 10px;
+			gap: var(--s-2);
 			block-size: 100%;
 			min-block-size: 54px;
 			padding: var(--s-2);
@@ -66,6 +66,9 @@
 		}
 		.pairs :global(.sum) {
 			display: none;
+		}
+		.pairs :global(.tag) {
+			padding-inline: 5px;
 		}
 		.brief :global(.sum) {
 			overflow: hidden;

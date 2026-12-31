@@ -621,8 +621,10 @@ export const compress = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 50,
+	memory: 250,
+	memoryFactor: 2,
 	offlineReady: true,
-	memoryFactor: 5,
 	quick: {
 		label: 'Maximum size',
 		choices: [
@@ -1167,6 +1169,9 @@ export const redact = defineTool({
 	batch: 'map',
 	env: 'main',
 	heavy: true,
+	heavyFrom: 10,
+	memory: 200,
+	memoryFactor: 5,
 	ui: 'pdf-redact',
 	offlineReady: true,
 	params: [
@@ -1205,6 +1210,9 @@ export const ocr = defineTool({
 	batch: 'map',
 	env: 'main',
 	heavy: true,
+	heavyFrom: 1,
+	memory: 400,
+	memoryFactor: 1,
 	packs: ['ocr-eng'],
 	params: [
 		{

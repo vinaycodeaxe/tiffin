@@ -12,6 +12,7 @@ const engine = {
 	env: 'main' as const,
 	heavy: true,
 	packs: ['office'],
+	memory: 1000,
 	memoryFactor: 8,
 	batch: 'map' as const,
 	kind: 'transform' as const,
@@ -345,12 +346,14 @@ export const compress = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 50,
+	memory: 200,
+	memoryFactor: 6,
 	ui: 'office-size',
 	sample: true,
 	privateWorkspace: true,
 	next: ['security.scrub'],
 	offlineReady: true,
-	memoryFactor: 6,
 	params: [
 		{
 			id: 'level',

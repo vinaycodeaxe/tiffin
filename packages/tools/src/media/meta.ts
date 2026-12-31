@@ -17,8 +17,9 @@ export const transcribe = defineTool({
 	batch: 'map',
 	env: 'main',
 	heavy: true,
+	memory: 1500,
 	packs: ['speech-finder', 'asr-tiny'],
-	memoryFactor: 6,
+	morePacks: ['asr-base', 'asr-small'],
 	next: ['media.subtitle-editor', 'media.subtitles'],
 	params: [
 		{
@@ -156,6 +157,8 @@ const videoStudio = {
 	maxFiles: 1,
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 20,
+	memory: 400,
 	offlineReady: true,
 	needs: ['webcodecs', 'offscreen-canvas'],
 	ui: 'video-editor',
@@ -230,9 +233,10 @@ export const compressVideo = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 20,
+	memory: 400,
 	offlineReady: true,
 	needs: ['webcodecs'],
-	memoryFactor: 3,
 	params: [
 		{
 			id: 'target',
@@ -293,9 +297,10 @@ export const convertMedia = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 15,
+	memory: 400,
 	offlineReady: true,
 	needs: ['webcodecs'],
-	memoryFactor: 3,
 	params: [
 		{
 			id: 'to',
@@ -341,9 +346,10 @@ export const extractAudio = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 200,
+	memory: 400,
 	offlineReady: true,
 	needs: ['webcodecs'],
-	memoryFactor: 2,
 	params: [
 		{
 			id: 'to',
@@ -381,9 +387,10 @@ export const trimMedia = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 40,
+	memory: 400,
 	offlineReady: true,
 	needs: ['webcodecs'],
-	memoryFactor: 3,
 	ui: 'media-range',
 	next: ['media.redact', 'media.reframe', 'media.speed'],
 	params: [
@@ -517,9 +524,10 @@ export const extractFrames = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 40,
+	memory: 400,
 	offlineReady: true,
 	needs: ['webcodecs'],
-	memoryFactor: 3,
 	ui: 'media-range',
 	params: [
 		{
@@ -576,9 +584,10 @@ export const audioTool = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 200,
+	memory: 400,
 	offlineReady: true,
 	needs: ['webcodecs'],
-	memoryFactor: 2,
 	ui: 'media-range',
 	next: ['media.visualiser', 'media.editor', 'media.silence'],
 	params: [
@@ -764,9 +773,10 @@ export const denoise = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 3,
+	memory: 400,
 	offlineReady: true,
 	needs: ['webcodecs'],
-	memoryFactor: 2,
 	params: [
 		{ id: 'strength', label: 'Strength', type: 'range', default: 100, min: 10, max: 100, step: 5, unit: '%', help: 'Lower it if voices start to sound thin.' }
 	],
@@ -793,9 +803,10 @@ export const burnSubtitles = defineTool({
 	minFiles: 2,
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 20,
+	memory: 400,
 	offlineReady: true,
 	needs: ['webcodecs'],
-	memoryFactor: 3,
 	params: [
 		{
 			id: 'size',
@@ -854,9 +865,10 @@ export const mergeMedia = defineTool({
 	minFiles: 2,
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 15,
+	memory: 400,
 	offlineReady: true,
 	needs: ['webcodecs'],
-	memoryFactor: 3,
 	params: [
 		{
 			id: 'to',
@@ -905,6 +917,8 @@ const mediaStudio = {
 	batch: 'none',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 20,
+	memory: 400,
 	offlineReady: true,
 	params: []
 } satisfies Partial<ToolMeta>;
@@ -989,9 +1003,10 @@ export const splitVideo = defineTool({
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
+	heavyFrom: 20,
+	memory: 400,
 	offlineReady: true,
 	needs: ['webcodecs'],
-	memoryFactor: 3,
 	ui: 'split-plan',
 	// It's shorter than the usual parts.
 	sample: { by: 'parts' },

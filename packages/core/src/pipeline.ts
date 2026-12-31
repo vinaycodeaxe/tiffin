@@ -16,6 +16,8 @@ export interface JobHooks {
 	onWait?: () => void;
 	/** The job has begun. */
 	onStart?: () => void;
+	/** The run that the job belongs to, as the executor knows it. */
+	task?: unknown;
 	/** Position in the current map segment, independent of completion order and duplicate names. */
 	item?: { index: number; count: number; step: number; part?: number };
 }
