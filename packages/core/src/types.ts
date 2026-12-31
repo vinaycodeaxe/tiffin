@@ -148,7 +148,10 @@ export interface ToolMeta {
 	morePacks?: string[];
 	/** How many times the size of its files it needs in memory. Default 3, or 0 with `memory`. */
 	memoryFactor?: number;
-	/** MB that it needs however small or large the files are: for a model, or as it works on them in pieces. Measured. */
+	/**
+	 * MB that it needs however small or large the files are: for a model, or as it works on them in pieces. Measured.
+	 * Something light with 0 never waits for its turn.
+	 */
 	memory?: number;
 	/** Custom UI component key (studios and tools with bespoke editors). */
 	ui?: string;

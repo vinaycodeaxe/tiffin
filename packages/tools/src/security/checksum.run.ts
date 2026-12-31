@@ -1,5 +1,5 @@
 import { phrase, formatBytes, ToolError, type RunFn, type TFile } from '@tiffin/core';
-import { bool, makeFile, str, throwIfAborted, tick } from '../lib/util';
+import { bool, makeFile, str, streamOf, throwIfAborted, tick } from '../lib/util';
 
 const LABEL: Record<string, string> = { sha256: 'SHA-256', sha512: 'SHA-512', sha1: 'SHA-1', md5: 'MD5', blake3: 'BLAKE3' };
 
@@ -25,7 +25,7 @@ export async function hashBlob(blob: Blob, algorithm: string, onProgress?: (f: n
 	const h = await hasher(algorithm);
 	if (signal) throwIfAborted(signal);
 	h.init();
-	const reader = blob.stream().getReader();
+	const reader = streamOf(blob).getReader();
 	// A pending read must not keep the file alive after cancellation.
 	let cancelling: Promise<void> | undefined;
 	const cancel = () => { cancelling = reader.cancel(); };

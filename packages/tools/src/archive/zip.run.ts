@@ -1,7 +1,7 @@
 import { phrase, formatBytes, uniqueNames, type RunFn, type TFile } from '@tiffin/core';
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import { fileFor } from '../lib/result-file';
-import { makeFile, str, throwIfAborted, u8Part } from '../lib/util';
+import { makeFile, str, streamOf, throwIfAborted, u8Part } from '../lib/util';
 
 const STORED = /^(image\/(jpeg|png|webp|avif|gif|heic|heif)|video\/|audio\/(mpeg|mp4|aac|ogg)|application\/(zip|pdf|x-age-encrypted|gzip))/;
 
@@ -27,7 +27,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			const entry = stored(f) ? new ZipPassThrough(f.name) : new ZipDeflate(f.name, { level: level === 'max' ? 9 : 6 });
 			entry.mtime = new Date();
 			zip.add(entry);
-			const reader = f.blob.stream().getReader();
+			const reader = streamOf(f.blob).getReader();
 			for (;;) {
 				const { value, done } = await reader.read();
 				throwIfAborted(ctx.signal);

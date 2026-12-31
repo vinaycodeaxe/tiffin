@@ -4,9 +4,34 @@ export function defineTool<T extends ToolDefinition>(meta: T): T {
 	return meta;
 }
 
+/** Safari can't read more than 100 MB at once of a Blob in memory, as the results of other steps are. A picked file is no problem. */
+const AT_ONCE = 2 ** 26;
+
 export async function bytesOf(file: TFile | Blob): Promise<Uint8Array> {
 	const blob = 'blob' in file ? file.blob : file;
-	return new Uint8Array(await blob.arrayBuffer());
+	if (blob.size <= AT_ONCE) return new Uint8Array(await blob.arrayBuffer());
+	const bytes = new Uint8Array(blob.size);
+	for (let at = 0; at < blob.size; at += AT_ONCE) bytes.set(new Uint8Array(await blob.slice(at, at + AT_ONCE).arrayBuffer()), at);
+	return bytes;
+}
+
+/** The same as blob.stream(), for files of any size in every browser. */
+export function streamOf(blob: Blob): ReadableStream<Uint8Array<ArrayBuffer>> {
+	if (blob.size <= AT_ONCE) return blob.stream();
+	let at = 0;
+	let part: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>> | undefined;
+	return new ReadableStream({
+		async pull(stream) {
+			for (;;) {
+				part ??= blob.slice(at, (at += AT_ONCE)).stream().getReader();
+				const { value, done } = await part.read();
+				if (!done) return stream.enqueue(value);
+				part = undefined;
+				if (at >= blob.size) return stream.close();
+			}
+		},
+		cancel: (reason) => part?.cancel(reason)
+	});
 }
 
 /** The same content under another type. Still known as a stored file, if it is one. */

@@ -6,9 +6,9 @@ const PATIENCE = 60;
 
 /** What studios do before anybody decides anything: they look at a file, or make an example. */
 const LOOKS = ['inspect', 'open', 'sample', 'demo'];
-/** A look takes a moment and little memory, so it needn't wait until a long task has made room. */
+/** A look takes a moment, so it never waits until another task has made room. */
 const costOf = (tool: ToolMeta, { action }: Params): ToolMeta =>
-	LOOKS.includes(String(action)) ? { ...tool, heavy: false, memory: 150 } : tool;
+	LOOKS.includes(String(action)) ? { ...tool, heavy: false, memory: 0 } : tool;
 
 /**
  * Runs a job that can get stuck, as video encoders do, and gives up on it when it stops responding. Only time in which

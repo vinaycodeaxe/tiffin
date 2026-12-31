@@ -287,8 +287,8 @@
 			try {
 				const { registry } = await others();
 				const [out] = await executor.run(
-					// It only copies here, so it needn't wait until a long task has made room.
-					{ ...registry.require('media.convert'), heavy: false },
+					// It only copies here, which takes a moment, so it never waits for another task.
+					{ ...registry.require('media.convert'), heavy: false, memory: 0 },
 					[file],
 					{ to: 'webm', quality: 'high', strip: false },
 					{

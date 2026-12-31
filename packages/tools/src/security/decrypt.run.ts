@@ -1,7 +1,7 @@
 import { phrase, mimeFromName, sniffBlob, ToolError, type RunFn } from '@tiffin/core';
 import { Decrypter } from 'age-encryption';
 import { fromStream } from '../lib/result-file';
-import { makeFile, str } from '../lib/util';
+import { makeFile, str, streamOf } from '../lib/util';
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
@@ -12,7 +12,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	ctx.progress(0.1, 'Deriving key (scrypt)…');
 	let blob: Blob;
 	try {
-		blob = await fromStream(await d.decrypt(f.blob.stream()), f.blob.size, 'application/octet-stream', 'bin', ctx);
+		blob = await fromStream(await d.decrypt(streamOf(f.blob)), f.blob.size, 'application/octet-stream', 'bin', ctx);
 	} catch (e) {
 		if (e instanceof ToolError || (e as Error).name === 'AbortError') throw e;
 		const msg = (e as Error).message ?? '';
