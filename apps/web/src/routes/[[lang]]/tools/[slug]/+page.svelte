@@ -425,6 +425,10 @@
 		vertical-align: top;
 		overflow-wrap: break-word;
 	}
+	th:last-child,
+	td:last-child {
+		padding-inline-end: 0;
+	}
 	tbody th {
 		font-weight: 400;
 	}
