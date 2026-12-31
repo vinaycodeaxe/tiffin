@@ -1,6 +1,6 @@
 import type { ToolMeta } from '@tiffin/core';
 import { tools } from '@tiffin/tools/catalogue';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Queue, roomOn, type Room, type Task } from './queue';
 
 const MB = 2 ** 20;
@@ -239,6 +239,30 @@ describe('what only one can use', () => {
 		await next.end();
 		a.left([]);
 		expect(second.now).toBe('works');
+	});
+});
+
+describe('videos in Firefox', () => {
+	beforeEach(
+		() =>
+			void vi.stubGlobal('navigator', {
+				userAgent: 'Mozilla/5.0 (X11; rv:162.0) Gecko/20100101 Firefox/162.0'
+			})
+	);
+	afterEach(() => void vi.unstubAllGlobals());
+
+	it('go one at a time, however short, and other tasks beside them', async () => {
+		const { job } = start();
+		const real = (id: string) => tools.find((tool) => tool.id === id)!;
+		const a = job(real('media.compress'), 300);
+		const b = job(real('media.subtitles'), 5);
+		const c = job(real('media.transcribe'), 300);
+		const d = job(real('image.remove-bg'), 3);
+		expect(states(a, b, c, d)).toEqual(['works', 'waits', 'works', 'works']);
+		await c.end();
+		expect(b.now).toBe('waits');
+		await a.end();
+		expect(b.now).toBe('works');
 	});
 });
 
