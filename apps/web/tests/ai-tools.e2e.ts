@@ -169,6 +169,8 @@ test.describe('a model that doesn’t arrive', () => {
 		expect(broken).toBeLessThan(0);
 
 		missing = true;
+		// Opening the same address again is like a refresh: it would bring this task back.
+		await page.goto('tools');
 		await upscale(page);
 		const alert = page.getByRole('alert').filter({ hasText: "That didn't work" });
 		await expect(alert).toContainText('This tool couldn’t download what it needs.');
