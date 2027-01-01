@@ -380,11 +380,16 @@ it('erases what is still being copied, too', async () => {
 	const page = await browser.open();
 	browser.copying = 2000;
 	page.describe(['a'], [await kept(page)]);
-	const late = expect(page.keep(video())).rejects.toMatchObject({ name: 'AbortError' });
+	// One that is under way, and one that somebody has asked for in the same moment.
+	const late = [page.keep(video())];
 	await pass(100);
-	await within(page.work.eraseWork(), 5000);
+	late.push(page.keep(video()));
+	const ends = Promise.all(
+		late.map((copy) => expect(copy).rejects.toMatchObject({ name: 'AbortError' }))
+	);
+	await within(page.work.eraseWork(), 8000);
 	await pass(1000);
-	await late;
+	await ends;
 	await pass(2000);
 	expect(browser.files).toEqual([]);
 	expect(browser.session.size).toBe(0);

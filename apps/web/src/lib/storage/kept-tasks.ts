@@ -55,6 +55,7 @@ export const gone = new Set<string>();
  * for it, as in private windows. What is stored already, such as a large result, isn't copied.
  */
 export async function keep(blob: TFile['blob']): Promise<string> {
+	const time = erased;
 	await openTab();
 	if (!tab) throw new DOMException('No private storage', 'NotSupportedError');
 	const before = blob.stored ?? (await copies.get(blob));
@@ -63,7 +64,7 @@ export async function keep(blob: TFile['blob']): Promise<string> {
 		types.set(before, blob.type);
 		return before;
 	}
-	const copy = make(blob);
+	const copy = make(blob, time);
 	copies.set(blob, copy);
 	copy.catch(() => copies.delete(blob));
 	return copy;
@@ -76,13 +77,13 @@ beforeErase.add(() => {
 	looking?.abort();
 });
 
-async function make(blob: Blob): Promise<string> {
+/** `time`: how often everything had been erased when somebody asked for this copy. */
+async function make(blob: Blob, time: number): Promise<string> {
 	const name = copyName(blob);
-	const before = erased;
 	begun(name);
 	const failed = await copied(name, blob);
 	if (failed) throw new Error(failed);
-	if (erased !== before) {
+	if (erased !== time) {
 		void removeFile(tab, name);
 		throw new CancelledError();
 	}
