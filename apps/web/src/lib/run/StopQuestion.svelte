@@ -15,7 +15,7 @@
 		return () => clearTimeout(timer);
 	});
 
-	const step = $derived(run.at.length === 1 ? run.at[0]! + 1 : undefined);
+	const step = $derived(run.steps.length > 1 && run.at.length === 1 ? run.at[0]! + 1 : undefined);
 	const kept = $derived(!!run.kept);
 	const lost = $derived(
 		!kept

@@ -97,7 +97,8 @@ const LASTING = [
 		'at',
 		'files',
 		'percent',
-		'items'
+		'items',
+		'look'
 	] as const),
 	...(['notes', 'warnings', 'results', 'canRecommend', 'errors', 'error', 'technical'] as const),
 	...(['kept', 'saved', 'again', 'inputBytes', 'outputBytes', 'durationMs', 'bell'] as const),
@@ -251,8 +252,8 @@ export class RunState {
 		this.technical = undefined;
 		this.errors = [];
 		this.at = [];
-		// A step that starts again has a time of its own, unless some of its files are done.
-		if (!kept.made.length) this.began.length = kept.finished;
+		// A step that starts again has a time of its own, unless a part of it is done.
+		if (!kept.made.length && !kept.begun) this.began.length = kept.finished;
 		// The steps that start again list their files anew.
 		if (this.listed) this.items = this.items.slice(0, this.failed);
 		return this.run(steps, files, opts, kept);
@@ -260,6 +261,8 @@ export class RunState {
 
 	save(): SavedRun {
 		const saved = Object.fromEntries(LASTING.map((key) => [key, this[key]])) as SavedRun;
+		// The next picture is there soon. The next words can take a while.
+		if (this.look?.kind === 'picture') saved.look = null;
 		return this.controller ? { ...saved, durationMs: this.elapsed } : saved;
 	}
 
@@ -277,12 +280,13 @@ export class RunState {
 			run.end('cancelled', { message: uiLabel('The tool stopped unexpectedly.') });
 			return run;
 		}
-		const { finished = 0, made = [] } = run.kept ?? {};
+		const { finished = 0, made = [], begun } = run.kept ?? {};
 		for (const item of run.items) if (item.status === 'running') item.status = 'queued';
-		if (made.length) return run;
-		// Nothing is finished of the steps at work, so they begin again.
+		if (made.length || begun) return run;
+		// Nothing is kept of the steps at work, so they begin again.
 		run.again ||= run.percent > 0 || !(run.queued || run.waiting);
 		run.percent = 0;
+		run.look = null;
 		run.began.length = Math.min(run.began.length, finished);
 		for (const [i, step] of run.steps.entries())
 			if (i >= finished)

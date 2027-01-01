@@ -17,6 +17,8 @@ const HERE = 'tiffin:here';
 const SEEN = 1500;
 /** A batch can make many files a second. They're stored together, so often. */
 const PAUSE = 500;
+/** What a step has so far can change every few seconds. While there are no new files, it's written down so often. */
+const CALM = 5000;
 /** A task with a description this long, such as a book that was pasted, would leave no room for the others. */
 const LONGEST = 1_000_000;
 
@@ -72,9 +74,12 @@ function describeTask(task: Task) {
 	return { text, files, blobs, complete: files.length === blobs.size };
 }
 
+let written = 0;
+
 /** Writes down all tasks: as they are now, or as they were when all their files were stored. */
 export function write(): void {
 	if (back) return;
+	written = Date.now();
 	const described: Stored[] = [];
 	const needed = new Set<string>();
 	for (const task of tasks.items) {
@@ -132,7 +137,9 @@ export function follow(task: Task): () => void {
 	const { running, shown, secret, waiting, queued, durationMs = 0 } = run ?? {};
 	void [saved, holds, shown, secret, waiting, queued];
 	const soon = place && !running && !seen && durationMs < LONG;
-	const timer = setTimeout(() => void store(task), soon ? SEEN : 0);
+	const known = running && last.has(task) && holds.every(({ blob }) => names.has(blob));
+	const wait = soon ? SEEN : known ? written + CALM - Date.now() : 0;
+	const timer = setTimeout(() => void store(task), wait);
 	return () => clearTimeout(timer);
 }
 

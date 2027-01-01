@@ -66,6 +66,13 @@ const kept = (page: Page, remove = false) =>
 	}, remove);
 const nothing = { files: 0, described: false };
 
+/** A page that crashes never gets to say that it goes. */
+const crashable = (page: Page) =>
+	page.addInitScript(() => {
+		for (const name of ['pagehide', 'visibilitychange'])
+			addEventListener(name, (event) => window.crash && event.stopImmediatePropagation(), true);
+	});
+
 test('two tasks go on by themselves, each where it was, and the page shows its own at once', async ({
 	page
 }) => {
@@ -221,6 +228,46 @@ test('a recipe goes on after its last finished step, and counts once', async ({ 
 	expect([await runs(), await tools.jobs(1)]).toEqual([1, [job]]);
 });
 
+/** Only Transcribe keeps how far it is. It has a worker of its own, so another tool stands in for it. */
+test('what can go on in the middle does, also after Stop and after a crash', async ({ page }) => {
+	const tools = await scriptTools(page);
+	await crashable(page);
+	await page.goto('tools/compress-image');
+	await compress(page, tools, 'one.png');
+	await tools.say(0, { type: 'words', lines: [{ at: 1, text: 'Good morning.' }] });
+	await tools.say(0, share(0.3));
+	await tools.say(0, { type: 'keep', state: { upTo: 30 } });
+	await tools.pass(1);
+	await expect.poll(() => kept(page)).toEqual({ files: 1, described: true });
+
+	await page.reload();
+	await expect(card(page)).toContainText('30%');
+	await expect(card(page)).toContainText('Good morning.');
+	await expect(card(page)).not.toContainText(again);
+	expect((await tools.jobs(1))[0]!.kept).toEqual({ upTo: 30 });
+	await tools.say(0, share(0.6));
+	await tools.say(0, { type: 'keep', state: { upTo: 60 } });
+	await tools.pass(1);
+	await press(page, 'Stop');
+	await expect(stopped(page)).toContainText('What’s done is kept.');
+
+	await page.reload();
+	await expect(stopped(page)).toContainText('What’s done is kept.');
+	expect(await tools.jobs(0)).toEqual([]);
+	await press(page, 'Resume');
+	expect((await tools.jobs(1))[0]!.kept).toEqual({ upTo: 60 });
+	await tools.say(0, { type: 'keep', state: { upTo: 90 } });
+	// Nobody has to leave the page for that: it's written down every few seconds.
+	await tools.pass(6);
+	await page.evaluate(() => (window.crash = true));
+
+	await page.reload();
+	await expect(stopped(page)).toContainText('The tool stopped unexpectedly.');
+	await expect(stopped(page)).toContainText('What’s done is kept.');
+	await press(page, 'Resume');
+	expect((await tools.jobs(1))[0]!.kept).toEqual({ upTo: 90 });
+});
+
 test('a review waits again, and the ZIP is saved once', async ({ page }) => {
 	const tools = await scriptTools(page);
 	await page.goto('recipes/product-photo-pack');
@@ -284,13 +331,6 @@ test('what failed or was stopped after a finished step can still go on', async (
 	await press(page, 'Try step 2 again');
 	expect((await tools.jobs(2))[1]!.files).toEqual(['failed-clean.mp3']);
 });
-
-/** A page that crashes never gets to say that it goes. */
-const crashable = (page: Page) =>
-	page.addInitScript(() => {
-		for (const name of ['pagehide', 'visibilitychange'])
-			addEventListener(name, (event) => window.crash && event.stopImmediatePropagation(), true);
-	});
 
 test('after a crash they are stopped, and only go on when somebody wants that', async ({
 	page,

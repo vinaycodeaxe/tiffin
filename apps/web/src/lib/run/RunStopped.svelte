@@ -37,6 +37,8 @@
 				blob === file.blob ||
 				(!ready && name === file.name && type === file.type && blob.size === file.blob.size)
 		);
+	/** The step can go on in the middle. */
+	const begun = $derived(!!run.kept?.begun);
 	/** What the finished work made. The files it started with needn't be saved. */
 	const made = $derived.by(() => {
 		const { files = [], made = [] } = run.kept ?? {};
@@ -108,7 +110,7 @@
 			{/if}
 		</h2>
 		{#if run.error}<p>{tr(run.error)}</p>{/if}
-		{#if finished || ready || made.length}
+		{#if finished || ready || begun || made.length}
 			<p class="kept">
 				<Icon name="check" size={18} stroke={2.5} />
 				<span>
@@ -132,12 +134,12 @@
 				<Button variant="primary" icon={failed ? 'refresh-cw' : 'play'} onclick={ongoon}>
 					{#if ready}
 						{tr('Go on with the other files')}
-					{:else if !failed}
-						{tr('Go on with step {step}', { step: finished + 1 })}
 					{:else if several}
-						{tr('Try step {step} again', { step: finished + 1 })}
+						{tr(failed ? 'Try step {step} again' : 'Go on with step {step}', {
+							step: finished + 1
+						})}
 					{:else}
-						{tr('Try again')}
+						{failed ? tr('Try again') : tr('Resume')}
 					{/if}
 				</Button>
 			{:else if !run.kept}

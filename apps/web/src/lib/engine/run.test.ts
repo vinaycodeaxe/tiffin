@@ -386,6 +386,40 @@ describe('a run over a refresh', () => {
 		expect(run.results.map(({ name }) => name)).toEqual(['a2', 'b2', 'c2']);
 	});
 
+	it('goes on in the middle of a step that has kept how far it was, also after Stop', async () => {
+		const [step, files] = [[{ tool: 'a.one' }], [file('a')]];
+		const before = new RunState();
+		void before.start(step, files, options);
+		await settle();
+		const words = { kind: 'words' as const, lines: [{ at: 5, text: 'Good morning.' }] };
+		jobs[0]!.hooks.onShow?.(words);
+		jobs[0]!.hooks.onProgress(0.25);
+		jobs[0]!.hooks.onKeep?.({ upTo: 5 });
+		await pass(20);
+
+		const run = refresh(before);
+		expect([run.again, run.percent, run.look]).toEqual([false, 25, words]);
+		void run.carryOn(step, files, options);
+		await settle();
+		expect([jobs[1]!.hooks.kept, run.again, run.percent, run.look]).toEqual([
+			{ upTo: 5 },
+			false,
+			25,
+			words
+		]);
+		jobs[1]!.hooks.onProgress(0.5);
+		jobs[1]!.hooks.onKeep?.({ upTo: 10 });
+		await pass(10);
+		run.cancel();
+
+		void run.resume(step, files, options);
+		await settle();
+		expect(jobs[2]!.hooks.kept).toEqual({ upTo: 10 });
+		jobs[2]!.done('a2');
+		await settle();
+		expect([run.status, seconds(run.steps[0]!.ms)]).toEqual(['done', 30]);
+	});
+
 	it('waits again when it waited, without a word about that', async () => {
 		full = true;
 		const before = new RunState();

@@ -9,6 +9,8 @@ export type Reply =
 	| { type: 'log'; message: Text }
 	| { type: 'words'; lines: { at: number; text: string }[] }
 	| { type: 'picture'; width: number; height: number }
+	/** How far it is, for a job that goes on from there. */
+	| { type: 'keep'; state: unknown }
 	| { type: 'error'; name?: string; message?: string; detail?: Text; hint?: Text }
 	/** Pictures are real ones. */
 	| { type: 'done'; files: { name: string; type: string; text?: string }[] }
@@ -24,6 +26,7 @@ interface Job {
 	tool: string;
 	files: { name: string; blob: Blob }[];
 	params: Record<string, unknown>;
+	kept?: unknown;
 	reply: (message: object) => void;
 }
 declare global {
@@ -63,10 +66,11 @@ export async function scriptTools(page: Page) {
 	async function jobs(count: number) {
 		await page.waitForFunction((count) => window.jobs.length >= count, count, { polling: 50 });
 		return page.evaluate(() =>
-			window.jobs.map(({ tool, files, params }) => ({
+			window.jobs.map(({ tool, files, params, kept }) => ({
 				tool,
 				files: files.map(({ name }) => name),
-				params
+				params,
+				kept
 			}))
 		);
 	}
