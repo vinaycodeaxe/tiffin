@@ -161,14 +161,21 @@ describe('databases with a write-ahead log', () => {
 
 describe('files that cannot be opened', () => {
 	it('tells encrypted databases from other files and damaged ones', async () => {
-		const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+		const random = (n: number, start = [0x91]) => {
+			const bytes = crypto.getRandomValues(new Uint8Array(n));
+			bytes.set(start);
+			return bytes;
+		};
 		const open = (bytes: Uint8Array) => DatabaseFile.open('x.db', pages(bytes));
-		await expect(open(random(4096))).rejects.toThrow(/looks encrypted/);
+		// The second and third begin like JSON, and the last one like an MP3.
+		for (const start of [[0x91], [0x7b], [0x0a, 0x5b], [0xff, 0xfb]])
+			await expect(open(random(4096, start))).rejects.toThrow(/looks encrypted/);
 		const partly = database(PEOPLE).bytes.slice();
 		partly.set(random(16));
 		partly.set(random(4000), 32);
 		await expect(open(partly)).rejects.toThrow(/looks encrypted/);
-		await expect(open(new TextEncoder().encode('id,name\n1,Asha\n'.repeat(400).slice(0, 4096)))).rejects.toThrow(/isn’t a SQLite database/);
+		for (const text of ['id,name\n1,Asha\n', '{"नाम":"आशा","शहर":"पुणे"}\n'])
+			await expect(open(new TextEncoder().encode(text.repeat(400)).slice(0, 4096))).rejects.toThrow(/isn’t a SQLite database/);
 		await expect(open(new Uint8Array([0x50, 0x4b, 3, 4, ...random(508)]))).rejects.toThrow(/isn’t a SQLite database/);
 		await expect(open(new Uint8Array())).rejects.toThrow(/is empty/);
 		const broken = database(PEOPLE).bytes.slice();

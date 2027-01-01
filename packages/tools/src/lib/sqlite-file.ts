@@ -69,11 +69,12 @@ export function readHeader(file: PageSource, name: string): DatabaseHeader {
 	if (!file.size) throw new ToolError(phrase('“{name}” is empty.', { name }));
 	const head = file.read(0, 512);
 	if (String.fromCharCode(...head.subarray(0, 16)) !== MAGIC) {
-		// Encrypted files start with random bytes, though some leave bytes 21–23 of the header readable.
-		const known = !['application/octet-stream', 'text/plain'].includes(sniffMime(head));
-		const text = !head.includes(0) && !/[^\x09\x0a\x0d\x20-\x7e]/.test(String.fromCharCode(...head.subarray(0, 64)));
+		// Encrypted files are random from the start, though some leave bytes 21–23 of the header readable. Text never has so
+		// many different bytes. By chance, one of 120 such files begins like JSON or an MP3, so that proves nothing.
+		const random = new Set(head).size > 150;
+		const known = !['application/octet-stream', 'text/plain', 'application/json', 'audio/mpeg'].includes(sniffMime(head));
 		const visible = head[21] === 64 && head[22] === 32 && head[23] === 32;
-		if (visible || (!known && !text && file.size >= 512 && file.size % 512 === 0 && new Set(head.subarray(0, 16)).size > 10))
+		if (visible || (random && !known && file.size % 512 === 0))
 			throw new ToolError(phrase('“{name}” looks encrypted, for example with SQLCipher. It can’t be opened here.', { name }), 'Use the app that made it to save or export an unencrypted copy.');
 		throw new ToolError(phrase('“{name}” isn’t a SQLite database.', { name }), 'Database files usually end in .db, .sqlite or .sqlite3.');
 	}
