@@ -57,6 +57,8 @@ export interface RunOptions {
 	registry?: ToolRegistry;
 	sample?: boolean;
 	executor?: Executor;
+	/** It's in the queue: its first job works, or waits for its turn. */
+	onEnter?: () => void;
 }
 
 let engine: typeof import('./engine.js') | undefined;
@@ -84,6 +86,26 @@ const LINES = 3;
 /** Screen readers hear how far a step is after each quarter, but not one right after the other. */
 const QUIET = 10_000;
 
+/** What a refresh doesn't change. The rest begins anew, or the next job says it again. */
+const LASTING = [
+	...([
+		'status',
+		'shown',
+		'waiting',
+		'queued',
+		'steps',
+		'at',
+		'files',
+		'percent',
+		'items'
+	] as const),
+	...(['notes', 'warnings', 'results', 'canRecommend', 'errors', 'error', 'technical'] as const),
+	...(['kept', 'saved', 'again', 'inputBytes', 'outputBytes', 'durationMs', 'bell'] as const),
+	...(['milestone', 'told', 'counted', 'listed', 'failed', 'began', 'number', 'secret'] as const)
+];
+/** A run as plain data, with files in it. */
+export type SavedRun = Record<(typeof LASTING)[number], unknown>;
+
 export class RunState {
 	status = $state<RunStatus>('idle');
 	/** It takes long enough to be shown. */
@@ -92,6 +114,8 @@ export class RunState {
 	waiting = $state(false);
 	/** It waits for its turn: other tasks are at work, and nothing of this one is. */
 	queued = $state(false);
+	/** The page was refreshed, and the step at work had to begin again. */
+	again = $state(false);
 	steps = $state<StepState[]>([]);
 	/** The steps at work: several when more than one file goes through them, each file through all of them in turn. */
 	at = $state.raw<number[]>([]);
@@ -134,10 +158,18 @@ export class RunState {
 	bell = $state<'offered' | 'on' | 'blocked'>();
 	/** What it was the first time for (recordSuccess), for the result card. */
 	milestone = $state<string>();
+	/** One of its steps got a password. Nobody knows that before its tools are here. */
+	secret = $state<boolean>();
+	/** What it was at when somebody was last told about it (TaskWatch.svelte), so that they don't hear it twice. */
+	told?: string;
+	/** It was done before a refresh, but that wasn't stored yet. So it runs once more, and doesn't count again. */
+	counted = false;
 
 	private controller: AbortController | null = null;
 	/** Its place in the queue. */
 	private task: Task | undefined;
+	/** Lower than that of every task that was started later. */
+	number = 0;
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private soon: ReturnType<typeof setTimeout> | undefined;
 	private started = 0;
@@ -226,11 +258,57 @@ export class RunState {
 		return this.run(steps, files, opts, kept);
 	}
 
+	save(): SavedRun {
+		const saved = Object.fromEntries(LASTING.map((key) => [key, this[key]])) as SavedRun;
+		return this.controller ? { ...saved, durationMs: this.elapsed } : saved;
+	}
+
+	/**
+	 * A run from before a refresh, as it was. If it was at work, carryOn() does the rest. After a crash, somebody has to
+	 * press a button for that: it may have been the reason.
+	 */
+	static revive(saved: SavedRun, crashed: boolean): RunState {
+		const run = new RunState();
+		for (const key of LASTING) if (key in saved) Object.assign(run, { [key]: saved[key] });
+		if (/^(done|error|cancelled)$/.test(run.status)) return run;
+		if (!run.running) throw new Error(`What is “${run.status}”?`);
+		run.started = performance.now() - run.durationMs;
+		if (crashed) {
+			run.end('cancelled', { message: uiLabel('The tool stopped unexpectedly.') });
+			return run;
+		}
+		const { finished = 0, made = [] } = run.kept ?? {};
+		for (const item of run.items) if (item.status === 'running') item.status = 'queued';
+		if (made.length) return run;
+		// Nothing is finished of the steps at work, so they begin again.
+		run.again ||= run.percent > 0 || !(run.queued || run.waiting);
+		run.percent = 0;
+		run.began.length = Math.min(run.began.length, finished);
+		for (const [i, step] of run.steps.entries())
+			if (i >= finished)
+				Object.assign(step, { phase: i === finished ? 'running' : 'waiting', share: 0 });
+		if (run.steps.length && !run.at.includes(finished)) run.at = [finished];
+		return run;
+	}
+
+	/** Goes on after a refresh: after its finished steps, or from the beginning. */
+	carryOn(steps: PipelineStep[], files: TFile[], opts: RunOptions = {}): Promise<boolean> {
+		const now = performance.now();
+		this.started = now - this.durationMs;
+		if (this.queued || this.waiting) this.paused = now;
+		if (this.again) this.note(uiLabel('The page was refreshed, so this step started again.'));
+		// The steps that begin again list their files anew.
+		if (this.listed) this.items = this.items.slice(0, this.failed);
+		return this.run(steps, files, opts, this.kept, true);
+	}
+
+	/** `back`: it was at work before a refresh, and looks as if it still were. */
 	private async run(
 		steps: PipelineStep[],
 		files: TFile[],
 		opts: RunOptions,
-		from?: Checkpoint
+		from?: Checkpoint,
+		back = false
 	): Promise<boolean> {
 		// Svelte state proxies can't be structured-cloned into workers — hand the engine plain copies.
 		steps = $state.snapshot(steps);
@@ -240,9 +318,11 @@ export class RunState {
 		const { signal } = controller;
 		const held = holdSteps();
 		this.status = 'running';
-		this.shown = false;
 		this.seconds = 0;
-		this.bell = undefined;
+		if (!back) {
+			this.shown = false;
+			this.bell = undefined;
+		}
 		this.heard = performance.now();
 		const since = this.elapsed;
 		this.timer = setInterval(() => {
@@ -251,7 +331,7 @@ export class RunState {
 			this.seconds = Math.floor((this.elapsed - since) / 1000);
 		}, 1000);
 		// Going on takes as long as it did before, so there is nothing to wait for.
-		this.soon = setTimeout(() => this.show(), from ? 0 : BRIEF);
+		this.soon = setTimeout(() => this.show(), from || back ? 0 : BRIEF);
 		try {
 			const [{ runPipeline, executor, newTask }, { registry }] = await Promise.all([
 				loadEngine(),
@@ -259,14 +339,20 @@ export class RunState {
 			]);
 			signal.throwIfAborted();
 			const tools = steps.map(({ tool }) => registry.require(tool));
-			this.steps = tools.map(({ id, title }, i) =>
-				from && i < from.finished ? this.steps[i]! : { tool: id, title, phase: 'waiting', share: 0 }
+			this.secret = tools.some(({ params }, i) =>
+				params.some(({ id, secret }) => secret && steps[i]!.params?.[id])
+			);
+			const known = back ? steps.length : (from?.finished ?? 0);
+			this.steps = tools.map(
+				({ id, title }, i) =>
+					(i < known && this.steps[i]) || { tool: id, title, phase: 'waiting', share: 0 }
 			);
 			const left = () => tools.filter((_, i) => /waiting|running/.test(this.steps[i]!.phase));
 			const task = newTask(from?.files ?? files, left());
 			this.task = task;
+			this.number = task.number;
 			let metSizeTargets = true;
-			const turns = this.turns(signal, task);
+			const turns = this.turns(signal, task, opts.onEnter);
 			const result = await runPipeline(steps, files, {
 				registry,
 				executor: {
@@ -316,8 +402,8 @@ export class RunState {
 				return false;
 			}
 			this.end('done');
-			if (!opts.sample && !opts.registry?.get(steps[0]?.tool ?? '')?.privateWorkspace)
-				this.celebrate(steps, files.length, opts);
+			const unseen = opts.registry?.get(steps[0]?.tool ?? '')?.privateWorkspace;
+			if (!opts.sample && !this.counted && !unseen) this.celebrate(steps, files.length, opts);
 			return true;
 		} catch (e) {
 			// A run that was stopped or replaced has nothing more to say.
@@ -330,7 +416,7 @@ export class RunState {
 	}
 
 	/** Follows the jobs of a run, to know when it waits for its turn. */
-	private turns(signal: AbortSignal, task: Task) {
+	private turns(signal: AbortSignal, task: Task, onEnter?: () => void) {
 		const jobs = { waiting: 0, working: 0 };
 		const waits = () => jobs.waiting > 0 && !jobs.working;
 		return (hooks: JobHooks) => {
@@ -343,6 +429,7 @@ export class RunState {
 			const tell = (to: keyof typeof jobs) => {
 				move(to);
 				if (!signal.aborted) this.queue(waits());
+				onEnter?.();
 			};
 			return {
 				hooks: {
@@ -426,6 +513,7 @@ export class RunState {
 				if (phase !== 'start') {
 					const began = this.began[i];
 					step.phase = phase;
+					this.again = false;
 					onDone();
 					if (phase === 'failed') return;
 					step.share = 1;
@@ -568,7 +656,7 @@ export class RunState {
 		this.controller = null;
 		this.durationMs = this.elapsed;
 		this.status = status;
-		this.waiting = this.queued = false;
+		this.waiting = this.queued = this.again = false;
 		this.paused = this.idle = null;
 		this.see(null);
 		if (status === 'done') this.kept = undefined;
@@ -611,8 +699,8 @@ export class RunState {
 		clearTimeout(this.soon);
 		this.see(null);
 		this.status = 'idle';
-		this.shown = this.waiting = this.queued = false;
-		this.canRecommend = this.saved = this.listed = false;
+		this.shown = this.waiting = this.queued = this.again = false;
+		this.canRecommend = this.saved = this.counted = this.listed = false;
 		this.paused = this.idle = null;
 		this.steps = [];
 		this.at = [];
@@ -624,6 +712,7 @@ export class RunState {
 		this.errors = [];
 		this.began = [];
 		this.message = this.technical = this.kept = this.bell = this.milestone = undefined;
+		this.secret = this.told = undefined;
 		this.preparing = this.minutes = this.error = null;
 		this.files = 1;
 		this.percent = this.failed = this.seconds = 0;

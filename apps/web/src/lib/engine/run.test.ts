@@ -319,6 +319,135 @@ describe('a run that waits for its turn', () => {
 	});
 });
 
+describe('a run over a refresh', () => {
+	const options = { registry, executor, sample: true };
+	const steps = [{ tool: 'a.one' }, { tool: 'a.join' }];
+	const started = 'The page was refreshed, so this step started again.';
+	const seconds = (ms = 0) => Math.round(ms / 1000);
+
+	/** The run as the next page gets it: stored as text, and its files apart from that. */
+	function refresh(run: RunState, crashed = false) {
+		const files: Blob[] = [];
+		const text = JSON.stringify(run.save(), (_, value: unknown) =>
+			value instanceof Blob ? { file: files.push(value) - 1 } : value
+		);
+		run.reset();
+		const saved = JSON.parse(text, (_, value: { file?: number } | null) =>
+			typeof value?.file === 'number' ? files[value.file] : value
+		) as ReturnType<RunState['save']>;
+		return RunState.revive(saved, crashed);
+	}
+
+	it('goes on after the finished steps, and says that the one at work began again', async () => {
+		const before = new RunState();
+		void before.start(steps, [file('a')], options);
+		await pass(20);
+		jobs[0]!.done('a2');
+		await pass(10);
+		jobs[1]!.hooks.onProgress(0.5);
+
+		// A second one before it goes on changes nothing.
+		const run = refresh(refresh(before));
+		const phases = () => run.steps.map(({ phase }) => phase);
+		expect([run.running, run.shown, run.again, run.percent]).toEqual([true, true, true, 0]);
+		expect(phases()).toEqual(['done', 'running']);
+		void run.carryOn(steps, [file('a')], options);
+		await settle();
+		expect([run.running, run.shown, run.again]).toEqual([true, true, true]);
+		expect(phases()).toEqual(['done', 'running']);
+		expect(jobs[2]!.files).toEqual(['a2']);
+		await pass(5);
+		jobs[2]!.done('all');
+		await settle();
+		expect([run.status, run.again]).toEqual(['done', false]);
+		expect(run.results.map(({ name }) => name)).toEqual(['all']);
+		// The step counts from when it began again, and the run from its start.
+		expect(run.steps.map(({ ms }) => seconds(ms))).toEqual([20, 5]);
+		expect(seconds(run.durationMs)).toBe(35);
+		expect(run.notes.filter(({ text }) => text === started)).toHaveLength(1);
+	});
+
+	it('doesn’t do finished files of a step again', async () => {
+		const before = new RunState();
+		const files = ['a', 'b', 'c'].map(file);
+		void before.start([{ tool: 'a.one' }], files, options);
+		await pass(10);
+		jobs[1]!.done('b2');
+		await pass(10);
+
+		const run = refresh(before);
+		expect([run.again, listed(run)]).toEqual([false, ['a queued', 'b done', 'c queued']]);
+		void run.carryOn([{ tool: 'a.one' }], files, options);
+		await settle();
+		expect(jobs.slice(3).map(({ files }) => files)).toEqual([['a'], ['c']]);
+		jobs[3]!.done('a2');
+		jobs[4]!.done('c2');
+		await settle();
+		expect(run.results.map(({ name }) => name)).toEqual(['a2', 'b2', 'c2']);
+	});
+
+	it('waits again when it waited, without a word about that', async () => {
+		full = true;
+		const before = new RunState();
+		void before.start(steps, [file('a')], options);
+		await settle();
+		await pass(60);
+		const run = refresh(before);
+		const entered = vi.fn();
+		void run.carryOn(steps, [file('a')], { ...options, onEnter: entered });
+		expect(entered).not.toHaveBeenCalled();
+		await pass(60);
+		expect(entered).toHaveBeenCalled();
+		expect([run.queued, run.shown, run.again, run.seconds]).toEqual([true, true, false, 0]);
+		jobs[1]!.begin();
+		await pass(5);
+		expect([run.queued, run.seconds, seconds(run.save().durationMs as number)]).toEqual([
+			false,
+			5,
+			5
+		]);
+		run.reset();
+	});
+
+	it('is as it was when it was over', async () => {
+		const before = new RunState();
+		void before.start(steps, [file('a')], options);
+		await pass(40);
+		jobs[0]!.done('a2');
+		await pass(1);
+		jobs[1]!.fail();
+		await settle();
+		const failed = before.save();
+		const run = refresh(before);
+		expect(run.save()).toEqual(failed);
+		void run.resume(steps, [file('a')], options);
+		await settle();
+		expect(jobs[2]!.files).toEqual(['a2']);
+		jobs[2]!.done('all');
+		await settle();
+		const done = run.save();
+		expect(refresh(run).save()).toEqual(done);
+	});
+
+	it('doesn’t go on by itself after a crash, but can', async () => {
+		const before = new RunState();
+		void before.start(steps, [file('a')], options);
+		await pass(20);
+		jobs[0]!.done('a2');
+		await pass(10);
+		const run = refresh(before, true);
+		expect([run.status, run.error]).toEqual(['cancelled', 'The tool stopped unexpectedly.']);
+		expect(run.steps.map(({ phase }) => phase)).toEqual(['done', 'stopped']);
+		expect(seconds(run.durationMs)).toBe(30);
+		await pass(60);
+		expect(jobs).toHaveLength(2);
+		void run.resume(steps, [file('a')], options);
+		await settle();
+		expect(jobs[2]!.files).toEqual(['a2']);
+		run.reset();
+	});
+});
+
 it('knows whether everything that is finished has been saved', async () => {
 	const run = new RunState();
 	const files = ['a', 'b', 'c'].map(file);
