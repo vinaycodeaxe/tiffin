@@ -15,7 +15,7 @@ import { vendorPath } from '@tiffin/tools/lib/vendor';
 import type { SoundRequest, SoundResult } from '@tiffin/tools/media/sound';
 import { workerRunners } from '@tiffin/tools/runners.worker';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
-import { jobDisk } from '#lib/storage/work-files.js';
+import { jobDisk } from '#lib/storage/work-folder.js';
 import { jobs } from './jobs/index.js';
 import { paced } from './pace.js';
 import { work, type WorkMessage } from './work.js';
@@ -85,7 +85,7 @@ self.onmessage = async (
 			device: msg.device,
 			assetUrl: (p) => new URL(vendorPath(p).replace(/^\/+/, ''), msg.assets).href,
 			packsUrl: msg.packs,
-			disk: msg.tab ? jobDisk(msg.tab, id, () => post({ type: 'disk', id })) : undefined
+			disk: msg.tab ? jobDisk(msg.tab, id, (name) => post({ type: 'disk', id, name })) : undefined
 		});
 		post({ type: 'done', id, files, stored: files.map((file) => file.blob.stored) });
 	} catch (err) {

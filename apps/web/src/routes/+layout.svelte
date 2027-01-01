@@ -67,14 +67,15 @@
 		ledger.start();
 		install.init();
 		void shelf.load();
-		void tidyWork().catch(() => {});
+		// Later, as the tabs of a browser that was closed can all come back at once.
+		setTimeout(() => void tidyWork().catch(() => {}), 20_000);
 		offerToAssistant();
 		if (!dev) void registerServiceWorker();
 		// The page is there before its scripts, so somebody may have pressed a button already.
 		window.early?.();
 	});
 
-	/** Deletes large results that closed tabs have left behind. */
+	/** Deletes what closed tabs have left behind: large results, and files for after a refresh. */
 	async function tidyWork() {
 		if (localStorage.getItem('tiffin:work'))
 			await (await import('#lib/storage/work-files.js')).tidy();

@@ -244,6 +244,8 @@ export interface RunContext {
 export interface Disk {
 	create(ext: string): Promise<FileSystemFileHandle>;
 	remove(name: string): Promise<void>;
+	/** Deletes what would only save work after a refresh. False when there was nothing. */
+	makeRoom?(): Promise<boolean>;
 }
 
 export type RunFn = (files: TFile[], params: Params, ctx: RunContext) => Promise<TFile[]>;

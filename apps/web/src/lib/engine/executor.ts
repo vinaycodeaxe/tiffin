@@ -39,6 +39,8 @@ interface WorkerReply {
 	files?: TFile[];
 	/** The names of those that are files in private storage (work-files.ts). */
 	stored?: (string | undefined)[];
+	/** Of a file that the job has begun there. */
+	name?: string;
 	error?: ThrownError;
 }
 interface ThrownError {
@@ -152,7 +154,7 @@ class WorkerPool {
 		if (!job) return;
 		if (msg.type === 'progress') job.hooks.onProgress(msg.fraction ?? 0, msg.message, msg.stage);
 		else if (msg.type === 'log') job.hooks.onLog(msg.message ?? '');
-		else if (msg.type === 'disk') work?.workBegun();
+		else if (msg.type === 'disk') work?.begun(msg.name!);
 		else if (msg.type === 'done' || msg.type === 'error') {
 			this.jobs.delete(msg.id);
 			this.release(job.slot);
@@ -232,7 +234,7 @@ async function runMain(
 			device: getDevice(),
 			assetUrl,
 			packsUrl: packsUrl(),
-			disk: work?.tab ? work.jobDisk(work.tab, id, work.workBegun) : undefined
+			disk: work?.tab ? work.jobDisk(work.tab, id, work.begun) : undefined
 		});
 	} catch (e) {
 		// Some load more code while they run, such as the PDF reader.
@@ -249,7 +251,8 @@ function untilStopped<T>(signal: AbortSignal, job: Promise<T>): Promise<T> {
 	});
 }
 
-let jobs = 0;
+/** They go on from the time, as some files of earlier jobs can outlive a refresh. */
+let jobs = Date.now();
 
 export const executor: Executor = {
 	async run(tool, files, params, hooks) {
@@ -257,6 +260,7 @@ export const executor: Executor = {
 		pool ??= new WorkerPool(getDevice().poolSize);
 		work ??= await import('#lib/storage/work-files.js').catch(() => undefined);
 		if (work) holdWith(work.hold);
+		await work?.openTab();
 		const id = ++jobs;
 		/** Deletes what the job has stored, except its results. */
 		const tidy = (results: TFile[] = []) =>

@@ -18,6 +18,7 @@ import {
 	sitePath,
 	unversionedData
 } from '../lib/cache-names';
+import { removeTab } from '../lib/storage/work-folder';
 
 /** securityHeaders(connectOrigins) from security.config.js, set at build time by vite.config.ts. */
 declare const __SECURITY_HEADERS__: Record<string, string>;
@@ -294,7 +295,30 @@ self.addEventListener('message', (event) => {
 	else if (type === 'offline-all') event.waitUntil(saveAllTools());
 	else if (type === 'offline-status') event.waitUntil(status(source));
 	else if (type === 'adopt') event.waitUntil(adopt());
+	else if (type === 'left') event.waitUntil(tidyUp((event.data as { tab: string }).tab));
 });
+
+const seconds = (n: number) => new Promise((done) => setTimeout(done, n * 1000));
+/** The last time that each tab has left. */
+const leaves = new Map<string, symbol>();
+
+/**
+ * A tab was closed or refreshed (lib/storage/work-files.ts). Nobody can tell which, so its files stay until it has had time
+ * to come back.
+ */
+async function tidyUp(tab: string) {
+	const leave = Symbol();
+	leaves.set(tab, leave);
+	// Safari ends this worker 9 seconds after its last page. A page that comes back is there from the start.
+	if (!/Chrome\/|Firefox\//.test(navigator.userAgent)) {
+		await seconds(6);
+		const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+		if (!pages.length) return removeTab(tab);
+	}
+	// Firefox ends it after 59.
+	await seconds(45);
+	if (leaves.get(tab) === leave) await removeTab(tab);
+}
 
 // The message that a task is over (lib/run/bell.ts). A click on it brings its tab to the front, which opens the task.
 self.addEventListener('notificationclick', (event) => {

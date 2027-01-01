@@ -100,19 +100,27 @@ test('a closed tab’s files go at the next visit, an open one’s stay', async 
 	await repackage(page);
 	await expect(ready(page)).toBeVisible();
 	const [own] = Object.keys((await stored(page))!);
-	// As a crash would leave them.
+	// One was closed a while ago, one just now, and one has crashed. The last two may still come back.
 	await page.evaluate(async () => {
 		const root = await navigator.storage.getDirectory();
 		const work = await root.getDirectoryHandle('work');
-		const folder = await work.getDirectoryHandle('crashed', { create: true });
-		await folder.getFileHandle('3-1.mp4', { create: true });
+		for (const tab of ['closed', 'leaving', 'crashed']) {
+			const folder = await work.getDirectoryHandle(tab, { create: true });
+			await folder.getFileHandle('3-1.mp4', { create: true });
+		}
+		const until = { closed: Date.now() - 1, leaving: Date.now() + 60_000 };
+		const absent = Object.entries(until).map(([tab, until]) => [tab, { until, left: true }]);
+		localStorage.setItem('tiffin:work', JSON.stringify(Object.fromEntries(absent)));
 	});
 	const visit = await context.newPage();
+	await visit.clock.install();
 	await visit.goto('tools');
-	await expect.poll(() => stored(visit)).toEqual({ [own!]: 1 });
+	await visit.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await visit.clock.runFor(20_000);
+	await expect.poll(() => stored(visit)).toEqual({ [own!]: 1, leaving: 1, crashed: 1 });
 	// Its files go with the tab.
 	await page.close();
-	await expect.poll(() => stored(visit)).toEqual({});
+	await expect.poll(() => stored(visit)).toEqual({ leaving: 1, crashed: 1 });
 });
 
 test('says before the work when there’s no room for the result', async ({ page }) => {

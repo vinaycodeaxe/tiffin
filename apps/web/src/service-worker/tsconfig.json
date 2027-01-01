@@ -1,5 +1,10 @@
 {
 	"extends": "$app/tsconfig/service-worker",
 	"compilerOptions": { "strict": true, "allowJs": true },
-	"include": ["./**/*.ts", "../lib/cache-names.ts", "../../security.config.js"]
+	"include": [
+		"./**/*.ts",
+		"../lib/cache-names.ts",
+		"../lib/storage/work-folder.ts",
+		"../../security.config.js"
+	]
 }

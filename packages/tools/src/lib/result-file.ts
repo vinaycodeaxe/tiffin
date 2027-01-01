@@ -43,7 +43,7 @@ function blobLimit({ device }: RunContext): number {
  * Left free next to stored files. With less than 2 GB free, Chrome deletes what sites have stored, a file that's being
  * written included. Everywhere, a download takes as much again.
  */
-const spare = (bytes: number) => ('userAgentData' in navigator ? 2 ** 31 : Math.min(bytes, 2 ** 30));
+export const spare = (bytes: number) => ('userAgentData' in navigator ? 2 ** 31 : Math.min(bytes, 2 ** 30));
 
 const tooLarge = (bytes: number) =>
 	new ToolError(
@@ -65,7 +65,12 @@ type Claim = SyncAccess | 'full' | 'none';
  * can do this. When a write from the page (createWritable) finds the disk full, Chrome deletes all the site has stored.
  */
 export async function claim(handle: FileSystemFileHandle, bytes: number, extra = spare(bytes), patience = Infinity): Promise<Claim> {
-	const all = bytes + extra;
+	const look = () => take(handle, bytes, bytes + extra, patience);
+	// One after another, or each would take the other's spare room for missing.
+	return navigator.locks ? navigator.locks.request('tiffin-room', look) : look();
+}
+
+async function take(handle: FileSystemFileHandle, bytes: number, all: number, patience: number): Promise<Claim> {
 	let access: SyncAccess | undefined;
 	try {
 		access = await (handle as unknown as { createSyncAccessHandle(): Promise<SyncAccess> }).createSyncAccessHandle();
@@ -203,7 +208,9 @@ export async function fileFor(bytes: number, ext: string, ctx: RunContext, place
 	const stored = blobsDo && ctx.device.platform === 'android' ? undefined : await ctx.disk?.create(ext).catch(() => undefined);
 	if (stored) {
 		const remove = () => ctx.disk!.remove(stored.name);
-		found = await claim(stored, size, place ? 0 : undefined, blobsDo ? 1000 + size / 200_000 : undefined);
+		const look = () => claim(stored, size, place ? 0 : undefined, blobsDo ? 1000 + size / 200_000 : undefined);
+		found = await look();
+		if (found === 'full' && (await ctx.disk!.makeRoom?.())) found = await look();
 		if (typeof found !== 'string') return onDisk(found, stored, size, remove);
 		await remove();
 	}
@@ -228,17 +235,19 @@ export type Room = 'enough' | 'full' | 'none';
 export async function checkRoom(bytes: number, ext: string, ctx: RunContext): Promise<void> {
 	if (bytes <= blobLimit(ctx)) return;
 	const handle = await ctx.disk?.create(ext).catch(() => undefined);
-	let room: Room = 'none';
-	if (handle) {
-		const worker = new Worker(new URL('./room.worker.ts', import.meta.url), { type: 'module' });
-		room = await new Promise<Room>((resolve, reject) => {
-			worker.onmessage = ({ data }) => resolve(data);
+	const look = () =>
+		new Promise<Room>((resolve, reject) => {
+			const worker = new Worker(new URL('./room.worker.ts', import.meta.url), { type: 'module' });
+			worker.onmessage = ({ data }) => {
+				worker.terminate();
+				resolve(data);
+			};
 			worker.onerror = reject;
 			worker.postMessage({ handle, bytes: Math.ceil(bytes) });
 		}).catch(() => 'enough' as const);
-		worker.terminate();
-		await ctx.disk?.remove(handle.name);
-	}
+	let room: Room = handle ? await look() : 'none';
+	if (room === 'full' && (await ctx.disk!.makeRoom?.())) room = await look();
+	if (handle) await ctx.disk!.remove(handle.name);
 	if (room !== 'enough') throw room === 'full' ? diskFull(bytes) : tooLarge(bytes);
 }
 

@@ -27,8 +27,9 @@ class FakeWorker {
 const stored = new Set<string>();
 vi.mock('#lib/storage/work-files.js', () => ({
 	tab: 'this one',
+	openTab: () => Promise.resolve(),
 	hold: () => () => {},
-	workBegun: () => {},
+	begun: () => {},
 	jobDisk: (_: string, job: number): Disk => {
 		let count = 0;
 		return {

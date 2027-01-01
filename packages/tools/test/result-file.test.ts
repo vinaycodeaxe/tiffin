@@ -14,8 +14,11 @@ import { run as decrypt } from '../src/security/decrypt.run';
 import { run as encrypt } from '../src/security/encrypt.run';
 import { ctx, device, file } from './helpers';
 
-/** Private storage: the browser lets a file grow to `quota`, and the disk has `free` bytes left. It can delete a file that's still open. */
-function storage({ quota = Infinity, free = Infinity, evicts = false } = {}) {
+/**
+ * Private storage: the browser lets a file grow to `quota`, and the disk has `free` bytes left, and more without the
+ * `copies` in it. It can delete a file that's still open.
+ */
+function storage({ quota = Infinity, free = Infinity, copies = 0, evicts = false } = {}) {
 	const files = new Map<string, Uint8Array<ArrayBuffer>>();
 	/** The largest each file has been. */
 	const taken: number[] = [];
@@ -56,7 +59,13 @@ function storage({ quota = Infinity, free = Infinity, evicts = false } = {}) {
 			const handle = { name, createSyncAccessHandle: async () => access, getFile };
 			return handle as unknown as FileSystemFileHandle;
 		},
-		remove: async (name) => void files.delete(name)
+		remove: async (name) => void files.delete(name),
+		async makeRoom() {
+			const any = copies > 0;
+			free += copies;
+			copies = 0;
+			return any;
+		}
 	};
 	return { disk, files, taken };
 }
@@ -171,6 +180,8 @@ describe('large results', () => {
 		};
 		await ask({});
 		await expect(ask({ free: 50_000_000 })).rejects.toThrow(/free space/);
+		await expect(ask({ free: 50_000_000, copies: 5_000_000 })).rejects.toThrow(/free space/);
+		await ask({ free: 50_000_000, copies: 20_000_000 });
 		await expect(ask({ quota: 20_000_000 })).rejects.toThrow(/too large for this browser window/);
 		// Blobs will do for it.
 		await ask({ quota: 20_000_000 }, 60_000_000);
@@ -205,6 +216,8 @@ describe('large results', () => {
 		const full = storage({ free: 200_000 });
 		await expect(split([clip], parts, small(full.disk, 80_000))).rejects.toThrow(/free space/);
 		expect(full.files.size).toBe(0);
+		// What's only there for a refresh makes way.
+		expect(await split([clip], parts, small(storage({ free: 200_000, copies: 200_000 }).disk, 80_000))).toHaveLength(3);
 	});
 });
 

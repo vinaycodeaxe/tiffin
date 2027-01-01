@@ -1,105 +1,177 @@
 /**
- * Results too large for memory (@tiffin/tools/lib/result-file) are files in the browser's private storage:
- * work/<tab>/<job>-<number>.mp4. They're this page's memory, not something it keeps. Each is deleted once nothing here
- * uses it any more, and all of them when the page closes. What a crash leaves behind goes at the next visit. An open tab
- * holds a lock with its name, so that no other tab deletes its files.
+ * This tab's files in the browser's private storage (work-folder.ts). They're the page's memory, not something it keeps.
+ * Each is deleted once nothing here uses it any more and no task needs it after a refresh (kept-tasks.ts), and all of them
+ * once the tab is gone for good. Nobody can tell that from a refresh at first. So the service worker looks a while later
+ * whether the tab is back, and what it can't delete goes at a later visit.
  */
-import type { Disk } from '@tiffin/core';
 import type { Hold } from './held-files.js';
+import {
+	FOLDER,
+	folderOf,
+	lockOf,
+	namesIn,
+	remove,
+	removeFile,
+	removeTab,
+	workFolder
+} from './work-folder.js';
 
-const FOLDER = 'work';
-/** Set while there may be files. +layout.svelte loads this only then to tidy up. */
+export { jobDisk } from './work-folder.js';
+
+/**
+ * Which tabs aren't open, and until when their files stay. +layout.svelte loads this file to tidy up only if there's such
+ * an entry in localStorage.
+ */
 const MARK = 'tiffin:work';
+interface Absent {
+	until: number;
+	/** It was closed or refreshed. Without that it has crashed, or the browser has put it aside, and can still come back. */
+	left?: true;
+}
+const MINUTE = 60_000;
+const DAY = 1440 * MINUTE;
 /** The next step may be just about to take a file, and a player can read on for a moment (RELEASE_DELAY). */
 const GRACE = 3000;
 
-/** Not there without https, and neither is the storage. */
-export const tab = crypto.randomUUID?.() ?? '';
-const lockName = (of: string) => `tiffin-work-${of}`;
-
-async function workFolder(create = false): Promise<FileSystemDirectoryHandle> {
-	return (await navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, { create });
+/** What the tasks of this tab were at, for after a refresh. In sessionStorage, as that goes with the tab. */
+export const DESCRIBED = 'tiffin:tasks';
+export interface Described {
+	tab: string;
+	tasks: unknown;
+	/** The files they need, each with its type. */
+	files: Record<string, string>;
 }
 
-/** A tab's own folder, or null when it has none. */
-const folderOf = (of: string) =>
-	workFolder()
-		.then((work) => work.getDirectoryHandle(of))
-		.catch(() => null);
+/** This tab. Empty without private storage, as without https or in some private windows. */
+export let tab = '';
+/** The files that its tasks need after a refresh, as they're written down. */
+export const described = new Map<string, string>();
 
-/** All at once, as deleting during the listing could skip some. */
-async function namesIn(folder: FileSystemDirectoryHandle | null): Promise<string[]> {
-	const names: string[] = [];
-	if (folder) for await (const name of folder.keys()) names.push(name);
-	return names;
+function readAbsent(): Record<string, Absent> {
+	try {
+		const saved: unknown = JSON.parse(localStorage.getItem(MARK) ?? '{}');
+		// Earlier versions wrote a 1.
+		return saved && typeof saved === 'object' ? (saved as Record<string, Absent>) : {};
+	} catch {
+		return {};
+	}
 }
 
-/** A worker that was stopped lets go of its file a moment later. So this tries for so many milliseconds. */
-async function remove(folder: FileSystemDirectoryHandle, name: string, patience: number) {
-	for (let wait = 100, waited = 0; ; waited += wait, wait *= 2)
-		try {
-			return await folder.removeEntry(name, { recursive: true });
-		} catch (error) {
-			if ((error as Error).name === 'NotFoundError') return;
-			if (waited >= patience) throw error;
-			await new Promise((done) => setTimeout(done, wait));
-		}
+function changeAbsent(change: (tabs: Record<string, Absent>) => void): void {
+	const tabs = readAbsent();
+	change(tabs);
+	try {
+		localStorage.setItem(MARK, JSON.stringify(tabs));
+	} catch {
+		// Storage is blocked.
+	}
 }
 
-async function removeFile(of: string, name: string): Promise<void> {
-	const folder = await folderOf(of);
-	if (folder) await remove(folder, name, 10_000).catch(() => {});
+function written(): Described | undefined {
+	try {
+		const saved = JSON.parse(
+			sessionStorage.getItem(DESCRIBED) ?? 'null'
+		) as Partial<Described> | null;
+		if (typeof saved?.tab === 'string' && saved.files && typeof saved.files === 'object')
+			return saved as Described;
+	} catch {
+		// Storage is blocked, or has something else in it.
+	}
 }
 
-let lock: Promise<void> | undefined;
-
-/** Holds the tab's lock for as long as this page or worker is there. */
-function stayOpen(of: string): Promise<void> {
-	return (lock ??= new Promise((held, failed) => {
+/** Holds a tab's lock until the page goes. False if another page still has it after so many milliseconds. */
+const takeLock = (of: string, patience?: number) =>
+	new Promise<boolean>((done) => {
 		navigator.locks
-			.request(lockName(of), { mode: 'shared' }, () => {
-				held();
+			.request(lockOf(of), patience ? { signal: AbortSignal.timeout(patience) } : {}, () => {
+				done(true);
 				return new Promise(() => {});
 			})
-			.catch(failed);
-	}));
+			.catch(() => done(false));
+	});
+
+interface Before extends Described {
+	/** It was left properly, and didn't crash. */
+	left: boolean;
+}
+let opening: Promise<Before | undefined> | undefined;
+
+/** Finds out which tab this is. Returns what it had before, if it has only been refreshed. */
+export const openTab = (): Promise<Before | undefined> =>
+	(opening ??= open().catch(() => undefined));
+
+async function open(): Promise<Before | undefined> {
+	if (!navigator.locks || !crypto.randomUUID) return;
+	const before = written();
+	const gone = before && readAbsent()[before.tab];
+	// The page before can take a moment to go. A duplicated tab has all this from one that's still open.
+	if (!before || !(await takeLock(before.tab, gone ? 3000 : 500))) {
+		forget();
+		const fresh = crypto.randomUUID();
+		if (await takeLock(fresh)) tab = fresh;
+		return;
+	}
+	tab = before.tab;
+	changeAbsent((tabs) => delete tabs[tab]);
+	const names = await namesIn(await folderOf(tab));
+	for (const name of names) if (!(name in before.files)) void removeFile(tab, name);
+	const files = Object.entries(before.files);
+	if (files.length && !files.some(([name]) => names.includes(name))) return void forget();
+	for (const [name, type] of files) described.set(name, type);
+	watch();
+	// Chrome puts tabs aside to save memory, without a word to them.
+	const { wasDiscarded } = document as { wasDiscarded?: boolean };
+	return { ...before, left: !!gone?.left || !!wasDiscarded };
 }
 
-let count = 0;
+/** Nothing of this tab comes back after a refresh. */
+export function forget(): void {
+	described.clear();
+	try {
+		sessionStorage.removeItem(DESCRIBED);
+	} catch {
+		// Storage is blocked.
+	}
+}
 
-/** The files of one job. `begun` tells the page about each, because they outlive the worker. */
-export function jobDisk(of: string, job: number, begun: () => void): Disk {
-	return {
-		async create(ext) {
-			// Before the folder, or another tab could take it for one that was left behind.
-			await stayOpen(of);
-			const folder = await (await workFolder(true)).getDirectoryHandle(of, { create: true });
-			begun();
-			return folder.getFileHandle(`${job}-${++count}.${ext}`, { create: true });
-		},
-		remove: (name) => removeFile(of, name)
-	};
+/** The files that this page has made. */
+const mine = new Set<string>();
+
+/** The page has this file now. */
+export function begun(name: string): void {
+	mine.add(name);
+	watch();
 }
 
 let watching = false;
 
-/** The page has files now. */
-export function workBegun(): void {
+function watch() {
 	if (watching) return;
 	watching = true;
-	void stayOpen(tab);
 	// Short of space, Chrome deletes what sites have stored, unless it has agreed to keep it. Firefox would ask the person.
 	if ('userAgentData' in navigator) void navigator.storage.persist().catch(() => {});
-	try {
-		localStorage.setItem(MARK, '1');
-	} catch {
-		/* storage blocked */
-	}
+	changeAbsent(() => {});
 	let work: FileSystemDirectoryHandle | undefined;
-	void workFolder(true).then((folder) => (work = folder));
+	let folder: FileSystemDirectoryHandle | undefined;
+	void workFolder(true)
+		.then(
+			async (found) => (folder = await (work = found).getDirectoryHandle(tab, { create: true }))
+		)
+		.catch(() => {});
+	const leave = () => {
+		changeAbsent((tabs) => (tabs[tab] = { until: Date.now() + MINUTE, left: true }));
+		navigator.serviceWorker?.controller?.postMessage({ type: 'left', tab });
+	};
+	// Twice, as Firefox breaks off the first listener when the last page of a site closes.
+	window.addEventListener('pagehide', leave, { capture: true });
 	window.addEventListener('pagehide', ({ persisted }) => {
-		// A page that may come back keeps them.
-		if (!persisted) void work?.removeEntry(tab, { recursive: true }).catch(() => {});
+		leave();
+		// The browser may show this page again the way it is.
+		if (persisted) return;
+		const all = { recursive: true };
+		if (!described.size) return void work?.removeEntry(tab, all).catch(() => {});
+		for (const name of mine)
+			if (!described.has(name)) void folder?.removeEntry(name).catch(() => {});
 	});
 }
 
@@ -113,6 +185,16 @@ export async function endJob(job: number, results: (string | undefined)[] = []):
 /** How many places on the page use a file. */
 const uses = new Map<string, number>();
 
+/** Deletes a file in a moment, unless it's needed by then. */
+export function letGo(name: string): void {
+	setTimeout(() => {
+		if (uses.get(name) || described.has(name)) return;
+		uses.delete(name);
+		mine.delete(name);
+		void removeFile(tab, name);
+	}, GRACE);
+}
+
 /** What holdFiles() does once there are such files. */
 export const hold: Hold = (files) => {
 	const held = new Set<string>();
@@ -122,27 +204,27 @@ export const hold: Hold = (files) => {
 		for (const name of held) {
 			const left = uses.get(name)! - 1;
 			uses.set(name, left);
-			if (left) continue;
-			setTimeout(() => {
-				if (uses.get(name)) return;
-				uses.delete(name);
-				void removeFile(tab, name);
-			}, GRACE);
+			if (!left) letGo(name);
 		}
 		held.clear();
 	};
 };
 
-/** Deletes what closed tabs have left behind. */
+/** Deletes what closed tabs have left behind. One that may still come back keeps its files for a day. */
 export async function tidy(): Promise<void> {
-	const work = await workFolder().catch(() => null);
-	let others = false;
-	for (const name of await namesIn(work))
-		await navigator.locks.request(lockName(name), { ifAvailable: true }, async (free) => {
-			if (free) await work!.removeEntry(name, { recursive: true });
-			else others = true;
-		});
-	if (!others) localStorage.removeItem(MARK);
+	const all = async () => namesIn(await workFolder().catch(() => null));
+	const { held = [] } = await navigator.locks.query();
+	for (const name of await all()) {
+		if (held.some((lock) => lock.name === lockOf(name))) continue;
+		const gone = readAbsent()[name];
+		if (!gone) changeAbsent((tabs) => (tabs[name] = { until: Date.now() + DAY }));
+		else if (gone.until <= Date.now()) await removeTab(name).catch(() => {});
+	}
+	const left = await all();
+	changeAbsent((tabs) => {
+		for (const name of Object.keys(tabs)) if (!left.includes(name)) delete tabs[name];
+	});
+	if (!left.length) localStorage.removeItem(MARK);
 }
 
 /** Bytes in all of these files, those of other tabs too. */
@@ -158,8 +240,13 @@ export async function workBytes(): Promise<number> {
 	return bytes;
 }
 
+/** Stops what would still write something (kept-tasks.ts). */
+export const beforeErase = new Set<() => void>();
+
 /** Deletes all of these files. Fails if one may be left, such as one that another tab is still writing. */
 export async function eraseWork(): Promise<void> {
+	for (const stop of beforeErase) stop();
+	forget();
 	// Without private storage, as in some private windows, there's nothing in it.
 	const root = await navigator.storage?.getDirectory?.().catch(() => null);
 	if (root) await remove(root, FOLDER, 1500);
