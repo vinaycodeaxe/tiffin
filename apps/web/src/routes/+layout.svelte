@@ -7,10 +7,9 @@
 	import '@fontsource/atkinson-hyperlegible-next/700.css';
 	import '../app.css';
 	import { onMount } from 'svelte';
-	import { browser, dev, version } from '$app/env';
+	import { dev, version } from '$app/env';
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { installTrustedTypes } from '#lib/trusted-types.js';
 	import { keys } from '#lib/keys.svelte.js';
 	import { categoryLinks, popularLinks } from '#lib/nav.js';
 	import { offlineUpkeep } from '#lib/offline.js';
@@ -33,9 +32,6 @@
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
-
-	// Before any component touches a DOM sink.
-	if (browser) installTrustedTypes();
 
 	let waiting: ServiceWorker | null = null;
 	let englishLink = false;

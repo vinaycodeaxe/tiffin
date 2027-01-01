@@ -5,8 +5,11 @@ import { language } from '#lib/i18n/messages.svelte.js';
 import { isToolLocale } from '#lib/i18n/tool-pages.js';
 import { usePageDataOfThisVersion } from '#lib/page-data.js';
 import { prefs } from '#lib/stores/prefs.svelte.js';
+import { installTrustedTypes } from '#lib/trusted-types.js';
 
 export const init: ClientInit = async () => {
+	// Before any component touches a DOM sink, and before tasks go on in their workers.
+	installTrustedTypes();
 	if (!dev) usePageDataOfThisVersion();
 	await Promise.all([translate(), bringBackTasks()]);
 };

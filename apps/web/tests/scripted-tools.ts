@@ -46,6 +46,8 @@ export async function scriptTools(page: Page) {
 			constructor(url: string | URL, options?: WorkerOptions) {
 				super();
 				if (options?.name !== 'tiffin-tool') return new Real(url, options) as never;
+				// Before the page has its policy for scripts (trusted-types.ts), browsers refuse this like a real worker.
+				document.createElement('script').src = String(url);
 			}
 			postMessage(message: Omit<Job, 'reply'> & { type: string }) {
 				const reply = (data: object) => this.onmessage?.({ data: { id: message.id, ...data } });
