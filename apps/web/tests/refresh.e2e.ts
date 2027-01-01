@@ -85,11 +85,16 @@ const saveRecipe = (page: Page) =>
 		]);
 	});
 
-/** A page that crashes never gets to say that it goes. */
+/** A page that crashes never gets to say that it goes. Afterwards, its entry in the history is empty in Chrome. */
 const crashable = (page: Page) =>
 	page.addInitScript(() => {
 		for (const name of ['pagehide', 'visibilitychange'])
 			addEventListener(name, (event) => window.crash && event.stopImmediatePropagation(), true);
+	});
+const crash = (page: Page) =>
+	page.evaluate(() => {
+		window.crash = true;
+		history.replaceState(null, '');
 	});
 
 test('two tasks go on by themselves, each where it was, and the page shows its own at once', async ({
@@ -312,7 +317,7 @@ test('what can go on in the middle does, also after Stop and after a crash', asy
 	await tools.say(0, { type: 'keep', state: { upTo: 90 } });
 	// Nobody has to leave the page for that: it's written down every few seconds.
 	await tools.pass(6);
-	await page.evaluate(() => (window.crash = true));
+	await crash(page);
 
 	await page.reload();
 	await expect(stopped(page)).toContainText('The tool stopped unexpectedly.');
@@ -404,11 +409,12 @@ test('after a crash they are stopped, and only go on when somebody wants that', 
 	await tools.pass(1);
 	await expect(card(page)).toContainText('Step 2 of 2');
 	await expect.poll(() => kept(page)).toEqual({ files: 3, described: true });
-	await page.evaluate(() => (window.crash = true));
+	await crash(page);
 
 	await page.reload();
 	await expect(stopped(page)).toContainText('The tool stopped unexpectedly.');
 	await expect(stopped(page)).toContainText('Step 1 is safe.');
+	await expect(button(page)).toHaveAccessibleName('Tasks. 1 task. Stopped');
 	await button(page).click();
 	await expect(row(page, 'one.png')).toContainText('Stopped');
 	await tools.pass(5);
@@ -435,11 +441,8 @@ test('a tab that Chrome has put aside is as it was', async ({ page, browserName 
 	await press(page, 'Start another task');
 	await compress(page, tools, 'two.png');
 	await page.waitForFunction(() => sessionStorage.getItem('tiffin:tasks')?.includes('two.png'));
-	// The page isn't told, and the entry in the history loses what it had.
-	await page.evaluate(() => {
-		window.crash = true;
-		history.replaceState(null, '');
-	});
+	// The page isn't told.
+	await crash(page);
 	await page.reload();
 	await expect(card(page)).toContainText(again);
 	await expect(page.getByText('two.png')).toBeVisible();
@@ -460,13 +463,13 @@ test('Safari ends pages in the background to save memory, and then they go on by
 	await page.evaluate(() => {
 		Object.defineProperty(document, 'hidden', { value: true });
 		document.dispatchEvent(new Event('visibilitychange'));
-		window.crash = true;
 	});
+	await crash(page);
 	await page.reload();
 	// Other browsers say so when they do that. There, this is a crash.
 	await expect(browserName === 'webkit' ? card(page) : stopped(page)).toBeVisible();
 	// In view, it's one in Safari, too.
-	await page.evaluate(() => (window.crash = true));
+	await crash(page);
 	await page.reload();
 	await expect(stopped(page)).toContainText('The tool stopped unexpectedly.');
 });

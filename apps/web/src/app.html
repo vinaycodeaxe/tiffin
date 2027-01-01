@@ -36,11 +36,14 @@
 				if (p.hyperlegible === true) d.dataset.font = 'hyper';
 				// This page had a task before a refresh, and will have it again in a moment (lib/run/keep.ts).
 				try {
-					var here = sessionStorage.getItem('tiffin:here');
-					// Chrome forgets which one when it puts a tab aside.
-					if (here && !history.state && document.wasDiscarded)
-						history.replaceState(JSON.parse(here), '');
-					if (here && JSON.stringify(history.state) === here) d.dataset.back = '';
+					var here = JSON.parse(sessionStorage.getItem('tiffin:here'));
+					if (here && here[0] === location.href) {
+						// Chrome forgets which one when the page crashes, or when it puts the tab aside.
+						var visit = performance.getEntriesByType('navigation')[0];
+						if (!history.state && (!visit || visit.type !== 'navigate'))
+							history.replaceState(here[1], '');
+						if (JSON.stringify(history.state) === JSON.stringify(here[1])) d.dataset.back = '';
+					}
 				} catch (e) {
 					/* blocked storage: there is none */
 				}

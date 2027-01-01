@@ -17,8 +17,7 @@
 	const at = $derived(stateOf(task));
 	const name = $derived(nameOf(task));
 	const says = $derived.by(() => {
-		if (at === 'ready' || at === 'failed') return outcome(task);
-		if (at === 'stopped') return uiLabel('Stopped');
+		if (at === 'ready' || at === 'failed' || at === 'stopped') return outcome(task);
 		return task.run ? headline(task.run) : uiLabel('Working…');
 	});
 	/** The time left is that of a recipe's step, so it says which one. */

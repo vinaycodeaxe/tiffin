@@ -38,6 +38,7 @@ export function outcome(task: Task): UiMessage {
 	const state = stateOf(task);
 	if (state === 'review') return uiLabel('Review before saving');
 	if (state === 'failed') return uiLabel("That didn't work");
+	if (state === 'stopped') return uiLabel('Stopped');
 	const count = task.run?.results.length ?? 0;
 	return phrase(count === 1 ? '{count} file ready' : '{count} files ready', { count });
 }

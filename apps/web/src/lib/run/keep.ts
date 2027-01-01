@@ -11,7 +11,7 @@ import { LONG, stays, tasks } from './tasks.svelte.js';
 
 /** Raise it when tasks are described in a way that other versions of Tiffin can't read. They drop them then. */
 const FORMAT = 1;
-/** What this entry of the history has, while it names a task that will be back. The page needn't look empty then (app.html). */
+/** The page and what its entry in the history has, while that names a task that will be back. So it needn't look empty (app.html). */
 const HERE = 'tiffin:here';
 /** By then somebody has seen a result that is on their page. If it came quickly, it needn't be stored at all. */
 const SEEN = 1500;
@@ -96,9 +96,10 @@ export function write(): void {
 	const all: Description = { format: FORMAT, away: document.hidden, tasks: described };
 	if (!describe(described.length ? all : undefined, [...needed]))
 		for (const task of tasks.items) task.safe = false;
-	const here = tasks.items.some((task) => task.place && task.safe);
+	const entry = JSON.stringify(history.state) ?? '';
+	const here = tasks.items.some(({ id, safe }) => safe && entry.includes(id));
 	try {
-		if (here) sessionStorage.setItem(HERE, JSON.stringify(history.state));
+		if (here) sessionStorage.setItem(HERE, JSON.stringify([location.href, history.state]));
 		else sessionStorage.removeItem(HERE);
 	} catch {
 		// Storage is blocked, and nothing of this is in it.
