@@ -6,7 +6,7 @@ import { LANGUAGES, LEVELS, type Level, type Spoken } from '../lib/spoken';
 import { wordList } from '../lib/text';
 import { bool, makeFile, str, throwIfAborted } from '../lib/util';
 import type { ModelFacts } from '../lib/whisper';
-import { Listener, type Chance, type Segment } from './listener';
+import { Listener, type Chance, type Rest, type Segment } from './listener';
 
 function stamp(seconds: number, sep: ',' | '.'): string {
 	const ms = Math.max(0, Math.round(seconds * 1000));
@@ -86,21 +86,38 @@ function findLanguage(heard: Chance[], before?: Spoken): Spoken {
 	return before && likeliest.chance <= 0.5 ? before : written(likeliest)!;
 }
 
+/** What a run keeps, so that another one can go on with the rest. Raise `version` when that wouldn't give the same any more. */
+interface SoFar {
+	version: 1;
+	/** What is spoken. `found`: nobody has chosen it. */
+	code: string;
+	found: boolean;
+	level: Level;
+	lines: Segment[];
+	/** Chrome couldn't translate one of them. */
+	failed: boolean;
+	rest: Rest;
+}
+
 export const run: RunFn = async (files, params, ctx) => {
 	const file = files[0]!;
+	const kept = ctx.kept as SoFar | undefined;
+	const past = kept?.version === 1 ? kept : undefined;
 	const chosen = LEVELS.find((level) => level === str(params.model)) ?? 'tiny';
-	let spoken = LANGUAGES.find(({ name }) => name.toLowerCase() === str(params.language));
+	let spoken = LANGUAGES.find(({ name, code }) => (past ? code === past.code : name.toLowerCase() === str(params.language)));
 	const toEnglish = () => bool(params.translate) && !!spoken && spoken.code !== 'en';
 	let translator = toEnglish() ? await openTranslator(spoken!, ctx) : null;
 	/**
 	 * The chosen model, or a better one where that can't do it. A translation makes every misheard word worse, and only the
 	 * best one can translate by itself.
 	 */
-	const needed = () => best(chosen, spoken?.level ?? 'tiny', !toEnglish() ? 'tiny' : translator ? 'base' : 'small');
+	const needed = () => best(past?.level ?? chosen, spoken?.level ?? 'tiny', !toEnglish() ? 'tiny' : translator ? 'base' : 'small');
 	const what = phrase('Getting the speech model');
 	const listener = new Listener(ctx);
-	const lines: Segment[] = [];
+	const lines: Segment[] = past?.lines.slice() ?? [];
+	const show = (some: Segment[]) => ctx.show?.({ kind: 'words', lines: some.slice(-3).map(({ start, text }) => ({ at: start, text: text.trim() })) });
 	try {
+		if (lines.length) show(lines);
 		// In a recipe, the video goes on to a step that makes a new one. Without room for that, this needn't start.
 		if (bool(params.keep) && file.type.startsWith('video/')) await listener.checkRoom(file);
 		// Without a chosen language, it's probably the person's own. Some of those need a better model, which can find that out as well.
@@ -112,7 +129,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			const read = (json: Uint8Array | undefined) => JSON.parse(new TextDecoder().decode(json));
 			return listener.load(level, engine!, encoder!, decoder!, { config: read(config), generation: read(generation), tokenizer: read(tokenizer) } satisfies ModelFacts);
 		};
-		await Promise.all([listener.read(file, engine!, finder!), load(model)]);
+		await Promise.all([listener.read(file, engine!, finder!, past?.rest), load(model)]);
 		/** Listens for the language. If that needs a better model, that one is asked again, as it also tells languages apart better. */
 		const findOut = async (before?: Spoken): Promise<Spoken> => {
 			const language = findLanguage(await listener.languages(), before);
@@ -126,21 +143,27 @@ export const run: RunFn = async (files, params, ctx) => {
 			await load(await loadPackFiles(ctx, what, modelFiles((level = better))));
 			return findOut(language);
 		};
-		const found = spoken ? null : await findOut();
-		const { code, name } = (found ?? spoken)!;
+		const found = spoken ? !!past?.found : !!(await findOut());
+		const { code, name } = spoken!;
 		/** Chrome translates each window while the next one is written down. A line that it can't translate stays as it was. */
 		let translated: Promise<unknown> = Promise.resolve();
-		let failed = false;
-		for await (const fresh of listener.write(code, toEnglish() && !translator ? 'translate' : 'transcribe')) {
+		let failed = past?.failed ?? false;
+		for await (const { lines: fresh, rest } of listener.write(code, toEnglish() && !translator ? 'translate' : 'transcribe')) {
 			lines.push(...fresh);
-			if (!translator) continue;
+			const count = lines.length;
+			const keep = () => ctx.keep?.({ version: 1, code, found, level, lines: lines.slice(0, count), failed, rest } satisfies SoFar);
+			if (!translator) {
+				keep();
+				continue;
+			}
 			translated = translated.then(async () => {
 				for (const line of fresh) {
 					const english = await translator!.translate(line.text.trim(), { signal: ctx.signal }).catch(() => null);
 					if (english) line.text = ` ${english}`;
 					else failed = true;
 				}
-				if (fresh.length) ctx.show?.({ kind: 'words', lines: fresh.slice(-3).map(({ start, text }) => ({ at: start, text: text.trim() })) });
+				if (fresh.length) show(fresh);
+				keep();
 			});
 		}
 		await translated;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderMessage, type RunContext, type TFile } from '@tiffin/core';
 import type { Task } from '../src/lib/whisper';
-import type { Segment } from '../src/media/listener';
+import type { Rest, Segment } from '../src/media/listener';
 
 /** What the recording is like, and what the tool does with it. */
 /** How likely each language is, by the first model and by those after it. */
@@ -21,8 +21,10 @@ vi.mock('../src/lib/packs', async (original) => ({
 }));
 vi.mock('../src/media/listener', () => ({
 	Listener: class {
+		#from = 0;
 		checkRoom = async () => {};
-		read = async () => {
+		read = async (_file: TFile, _engine: Uint8Array, _finder: Uint8Array, rest?: Rest) => {
+			this.#from = rest?.done ?? 0;
 			if (failure) throw failure;
 		};
 		load = async () => {};
@@ -34,7 +36,7 @@ vi.mock('../src/media/listener', () => ({
 		hard = hard;
 		async *write(code: string, task: Task) {
 			wrote.push([code, task]);
-			yield* lines.map((window) => window.map((line) => ({ ...line })));
+			for (let done = this.#from; done < lines.length; ) yield { lines: lines[done]!.map((line) => ({ ...line })), rest: { done: ++done } as Rest };
 		}
 	}
 }));
@@ -62,11 +64,18 @@ afterEach(() => {
 });
 
 const talk = { name: 'talk.mp3', type: 'audio/mpeg', blob: new Blob() } as TFile;
-async function transcribe(params: Record<string, string | boolean> = {}) {
+async function transcribe(params: Record<string, string | boolean> = {}, kept?: unknown) {
 	const log: string[] = [];
-	const ctx = { signal: new AbortController().signal, progress: () => {}, log: (message: string) => log.push(renderMessage(message)) } as unknown as RunContext;
+	const states: string[] = [];
+	const ctx = {
+		signal: new AbortController().signal,
+		progress: () => {},
+		log: (message: string) => log.push(renderMessage(message)),
+		kept,
+		keep: (state: unknown) => states.push(JSON.stringify(state))
+	} as unknown as RunContext;
 	const out = await run([talk], { model: 'tiny', language: 'auto', outputs: 'txt+srt', ...params }, ctx);
-	return { log, files: Object.fromEntries(await Promise.all(out.map(async ({ name, blob }) => [name, await blob.text()] as const))) };
+	return { log, states: states.map((state) => JSON.parse(state) as unknown), files: Object.fromEntries(await Promise.all(out.map(async ({ name, blob }) => [name, await blob.text()] as const))) };
 }
 
 describe('transcribing', () => {
@@ -142,6 +151,39 @@ describe('transcribing', () => {
 		hard = true;
 		expect((await transcribe({ language: 'english' })).log[0]).toBe('This was hard to understand, so many words may be wrong. Choose a higher “Accuracy” to get more of them right.');
 		expect((await transcribe({ language: 'english', model: 'small' })).log[0]).toBe('This was hard to understand, so many words may be wrong.');
+	});
+});
+
+describe('going on with the rest', () => {
+	it('gives the same text and the same remarks, without asking for the language again', async () => {
+		guesses = [{ ja: 0.9 }];
+		const all = await transcribe();
+		expect(all.states).toHaveLength(2);
+		for (const state of all.states) {
+			loaded.length = wrote.length = 0;
+			guesses = [{ ko: 1 }];
+			const again = await transcribe({}, state);
+			expect([again.files, again.log, loaded, wrote]).toEqual([all.files, all.log, ['base'], [['ja', 'transcribe']]]);
+		}
+	});
+
+	it('keeps a line only once it is translated', async () => {
+		translator({ 'One.': 'First.', 'Two.': 'Second.' });
+		const japanese = { language: 'japanese', translate: true };
+		const { states, files } = await transcribe(japanese);
+		expect(states).toMatchObject([{ lines: [{ text: ' First.' }] }, { lines: [{ text: ' First.' }, { text: ' Second.' }] }]);
+		expect((await transcribe(japanese, states[0])).files).toEqual(files);
+		// That browser's translator is gone, so the best model does the rest.
+		vi.stubGlobal('Translator', undefined);
+		loaded.length = wrote.length = 0;
+		expect((await transcribe(japanese, states[0])).files['talk.txt']).toBe('First. Two.\n');
+		expect([loaded, wrote]).toEqual([['small'], [['ja', 'translate']]]);
+	});
+
+	it('starts again with what another version has kept', async () => {
+		const { states, files } = await transcribe();
+		lines[0]![0]!.text = ' 1.';
+		expect((await transcribe({}, { ...(states[0] as object), version: 0 })).files).not.toEqual(files);
 	});
 });
 

@@ -28,8 +28,13 @@ export interface Span {
 	end: number;
 }
 
+/** Somebody speaks from `start` to `end`. Where nobody pauses, it's a piece of something longer, which began at `whole`. */
+export interface Speech extends Span {
+	whole?: number;
+}
+
 /** The parts of a recording with speech, from the finder's score for each frame. None is longer than a window. */
-export function speechParts(scores: ArrayLike<number>): Span[] {
+export function speechParts(scores: ArrayLike<number>): Speech[] {
 	const parts: Span[] = [];
 	let start = -1;
 	let quiet = -1;
@@ -59,20 +64,21 @@ export function speechParts(scores: ArrayLike<number>): Span[] {
 }
 
 /** Cuts a long part where the voice is weakest, so that no word is lost or heard twice. */
-function cut({ start, end }: Span, scores: ArrayLike<number>): Span[] {
-	const out: Span[] = [];
+function cut({ start, end }: Span, scores: ArrayLike<number>): Speech[] {
+	const out: Speech[] = [];
+	const whole = end - start > WINDOW - 1 ? { whole: start } : {};
 	while (end - start > WINDOW - 1) {
 		let weakest = Math.floor((start + WINDOW * 0.6) / FRAME);
 		for (let i = weakest; i < Math.floor((start + WINDOW - 1) / FRAME); i++) if (scores[i]! < scores[weakest]!) weakest = i;
 		const at = (weakest + 0.5) * FRAME;
-		out.push({ start, end: at });
+		out.push({ start, end: at, ...whole });
 		start = at;
 	}
-	return [...out, { start, end }];
+	return [...out, { start, end, ...whole }];
 }
 
 /** A part of the recording, and where it is in the window. */
-export interface Part extends Span {
+export interface Part extends Speech {
 	at: number;
 }
 
@@ -82,7 +88,7 @@ export interface Window {
 }
 
 /** Puts parts together into windows. */
-export function speechWindows(parts: Span[]): Window[] {
+export function speechWindows(parts: Speech[]): Window[] {
 	const windows: Window[] = [];
 	for (const part of parts) {
 		const length = part.end - part.start;

@@ -224,6 +224,12 @@ export interface RunContext {
 	log: (message: UiMessage) => void;
 	/** Something real to look at while waiting: the newest words, or the picture being written. Never needed for the result. */
 	show?: (look: Look) => void;
+	/**
+	 * Keeps what is done so far, in place of what was kept before. If the run ends early or the page is refreshed, the next
+	 * one finds it in `kept`, with the same file and the same settings. Plain data as in JSON, and small: a few hundred KB.
+	 */
+	keep?: (state: unknown) => void;
+	kept?: unknown;
 	device: DeviceInfo;
 	/**
 	 * Absolute URL for a site asset given as a root-style path such as `/vendor/ort/` or `/models/x.onnx`.

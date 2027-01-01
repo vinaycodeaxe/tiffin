@@ -26,6 +26,7 @@ type RunMessage = {
 	tool: string;
 	files: TFile[];
 	params: Params;
+	kept?: unknown;
 	device: DeviceInfo;
 	/** Absolute URL of the site root, base path included: ctx.assetUrl() paths resolve against it. */
 	assets: string;
@@ -82,6 +83,8 @@ self.onmessage = async (
 			log: (message) => post({ type: 'log', id, message }),
 			show: (look) =>
 				post({ type: 'show', id, look }, look.kind === 'picture' ? [look.picture] : []),
+			keep: (state) => post({ type: 'keep', id, state }),
+			kept: msg.kept,
 			device: msg.device,
 			assetUrl: (p) => new URL(vendorPath(p).replace(/^\/+/, ''), msg.assets).href,
 			packsUrl: msg.packs,

@@ -11,7 +11,7 @@ import type { Level } from '../lib/spoken';
 import type { Heard, ModelFacts, Task } from '../lib/whisper';
 import { WorkerCalls } from '../lib/worker-calls';
 import type { Line, OpenHalf, Write, Writing, WrittenLines } from './listen.worker';
-import type { FindSpeech, Piece, Reading } from './speech.worker';
+import type { FindSpeech, Mark, Piece, Reading } from './speech.worker';
 
 export interface Segment extends Span {
 	text: string;
@@ -26,6 +26,14 @@ export interface Chance {
 /** A window that the encoder has taken in. */
 interface Taken extends Piece {
 	heard: Heard;
+}
+
+/** Where another listener can go on. Plain data, as in JSON. */
+export interface Rest {
+	mark: Mark;
+	/** Seconds of speech before it, and how many of them were hard to understand. */
+	done: number;
+	hard: number;
 }
 
 /** With less than this left of a window, in seconds, there are no more words in it. */
@@ -82,9 +90,11 @@ export class Listener {
 		if (video) await checkRoom(video.bytes, video.ext, this.ctx);
 	}
 
-	/** Starts to read, and goes on by itself. */
-	async read(file: TFile, engine: Uint8Array, finder: Uint8Array): Promise<void> {
-		const start: FindSpeech = { file, engine, glue: this.ctx.assetUrl('/vendor/ort/'), finder };
+	/** Starts to read, or goes on with the rest, and reads ahead by itself. */
+	async read(file: TFile, engine: Uint8Array, finder: Uint8Array, rest?: Rest): Promise<void> {
+		this.#done = rest?.done ?? 0;
+		this.#hard = rest?.hard ?? 0;
+		const start: FindSpeech = { file, engine, glue: this.ctx.assetUrl('/vendor/ort/'), finder, from: rest?.mark };
 		if (await this.#reader.ask<boolean>('open', start)) return;
 		const sound = await decodeOnPage(file);
 		await this.#reader.ask('open', { ...start, sound } satisfies FindSpeech, [sound.buffer as ArrayBuffer]);
@@ -135,8 +145,8 @@ export class Listener {
 		return chances;
 	}
 
-	/** Writes down window after window. */
-	async *write(language: string, task: Task): AsyncGenerator<Segment[]> {
+	/** Writes down window after window. With each comes where another listener could go on after it. */
+	async *write(language: string, task: Task): AsyncGenerator<{ lines: Segment[]; rest: Rest }> {
 		let last: Segment[] = [];
 		const next = async () => this.#early.shift() ?? this.#next();
 		let coming = next();
@@ -168,7 +178,7 @@ export class Listener {
 			this.#now = undefined;
 			this.#show([...last, ...lines]);
 			last = [...last, ...lines].slice(-3);
-			yield lines;
+			yield { lines, rest: { mark: taken.mark, done: this.#done, hard: this.#hard } };
 		}
 	}
 

@@ -133,3 +133,28 @@ test('says before the work when there’s no room for the result', async ({ page
 	await expect(page.getByText(/If it’s a private window, use a normal one\./)).toBeVisible();
 	await expect(ready(page)).toHaveCount(0);
 });
+
+test.describe('once a tab has left', () => {
+	test.use({ serviceWorkers: 'allow' });
+
+	test('the service worker deletes its files a while later, unless it’s back by then', async ({
+		page,
+		browserName
+	}) => {
+		test.skip(browserName !== 'chromium', 'needs private storage');
+		await page.goto('tools');
+		await page.waitForFunction(() => navigator.serviceWorker.controller);
+		await page.evaluate(async () => {
+			const root = await navigator.storage.getDirectory();
+			const work = await root.getDirectoryHandle('work', { create: true });
+			for (const tab of ['closed', 'refreshed']) {
+				const folder = await work.getDirectoryHandle(tab, { create: true });
+				await folder.getFileHandle('copy-1', { create: true });
+				navigator.serviceWorker.controller!.postMessage({ type: 'left', tab });
+			}
+			void navigator.locks.request('tiffin-work-refreshed', () => new Promise(() => {}));
+		});
+		expect(await stored(page)).toEqual({ closed: 1, refreshed: 1 });
+		await expect.poll(() => stored(page), { timeout: 60_000 }).toEqual({ refreshed: 1 });
+	});
+});
