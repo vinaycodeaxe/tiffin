@@ -4,6 +4,7 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { RunState } from '#lib/engine/run.svelte.js';
 	import { downloadAll } from '#lib/files.js';
+	import { cameBack } from '#lib/focus.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -65,6 +66,7 @@
 
 	let panel = $state<HTMLElement>();
 	onMount(() => {
+		if (cameBack()) return;
 		panel?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 		// The button that stopped it is gone. A failure is read out by itself.
 		if (!failed) heading?.focus({ preventScroll: true });

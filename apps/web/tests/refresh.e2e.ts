@@ -66,6 +66,25 @@ const kept = (page: Page, remove = false) =>
 	}, remove);
 const nothing = { files: 0, described: false };
 
+/** Notes whether the page ever looks as if it had no task. */
+const watchForEmpty = (page: Page) =>
+	page.addInitScript(() => {
+		new MutationObserver(() => {
+			const drop = document.querySelector('main .drop');
+			if (drop?.checkVisibility({ visibilityProperty: true })) window.empty = true;
+		}).observe(document, { childList: true, subtree: true, attributes: true });
+	});
+
+/** In “Your recipes”: /recipes/run?id=a. */
+const saveRecipe = (page: Page) =>
+	page.addInitScript(() => {
+		const step = (targetKB: number) => ({ tool: 'image.compress', v: 1, params: { targetKB } });
+		const recipe = { schema: 'recipe/1', id: 'a', name: 'My small photos' };
+		localStorage['tiffin:recipes'] ??= JSON.stringify([
+			{ ...recipe, steps: [step(200), step(100)], created: 1, updated: 1, runs: 0, pinned: true }
+		]);
+	});
+
 /** A page that crashes never gets to say that it goes. */
 const crashable = (page: Page) =>
 	page.addInitScript(() => {
@@ -77,12 +96,7 @@ test('two tasks go on by themselves, each where it was, and the page shows its o
 	page
 }) => {
 	const tools = await scriptTools(page);
-	await page.addInitScript(() => {
-		new MutationObserver(() => {
-			const drop = document.querySelector('main .drop');
-			if (drop?.checkVisibility({ visibilityProperty: true })) window.empty = true;
-		}).observe(document, { childList: true, subtree: true, attributes: true });
-	});
+	await watchForEmpty(page);
 	await page.goto('tools/compress-image');
 	await page.getByRole('radio', { name: '200 KB' }).click();
 	await compress(page, tools, 'one.png');
@@ -117,6 +131,51 @@ test('two tasks go on by themselves, each where it was, and the page shows its o
 	await row(page, 'one.png').getByRole('button', { name: 'Open' }).click();
 	await expect(results(page)).toContainText('one-small.png');
 });
+
+for (const [what, path, start] of [
+	['tool', 'tools/compress-image', 'Compress image'],
+	['saved recipe, even a deleted one,', 'recipes/run?id=a', 'Run recipe']
+] as const)
+	test(`on a slow computer, the page of a ${what} waits for its task`, async ({ page }) => {
+		const tools = await scriptTools(page);
+		await watchForEmpty(page);
+		await saveRecipe(page);
+		const gate = { open: () => {}, opened: Promise.resolve() };
+		// A service worker would answer by itself.
+		await page.addInitScript(() => {
+			if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {});
+		});
+		await page.route(/\/chunks\/[^/]+\.js$|\/run\/keep\.ts/, async (route) => {
+			const response = await route.fetch();
+			const text = await response.text();
+			// What brings tasks back (keep.ts).
+			if (text.includes('tiffin:here')) await gate.opened;
+			await route.fulfill({ response, body: text }).catch(() => {});
+		});
+		await page.goto(path);
+		await files(page).setInputFiles(photo('one.png'));
+		await press(page, start);
+		await tools.say(0, share(0.5));
+		await tools.pass(1);
+		await expect.poll(() => kept(page)).toEqual({ files: 1, described: true });
+		await page.evaluate(() => localStorage.setItem('tiffin:recipes', '[]'));
+
+		gate.opened = new Promise((done) => (gate.open = done));
+		await page.reload({ waitUntil: 'commit' });
+		// After three seconds, the page works without it, but doesn't look empty.
+		await page.locator('html[data-ready][data-back]').waitFor({ state: 'attached' });
+		await expect(card(page)).toHaveCount(0);
+		gate.open();
+		await expect(card(page)).toContainText(again);
+		await expect(page.getByText('one.png')).toBeVisible();
+		await expect(button(page)).toHaveCount(0);
+		expect(await page.evaluate(() => window.empty)).toBeUndefined();
+		await expect(page.getByText("Can't open this recipe")).toHaveCount(0);
+		for (const job of start === 'Run recipe' ? [0, 1] : [0])
+			await tools.say(job, done('small.png'));
+		await expect(results(page)).toContainText('small.png');
+		await expect(page.locator('html[data-back]')).toHaveCount(0);
+	});
 
 test('what is over is there as before, and nothing happens twice', async ({ page, isMobile }) => {
 	const tools = await scriptTools(page);
@@ -193,13 +252,7 @@ test('those that waited wait again, in the same order', async ({ page, isMobile 
 });
 
 test('a recipe goes on after its last finished step, and counts once', async ({ page }) => {
-	await page.addInitScript(() => {
-		const step = (targetKB: number) => ({ tool: 'image.compress', v: 1, params: { targetKB } });
-		const recipe = { schema: 'recipe/1', id: 'a', name: 'My small photos' };
-		localStorage['tiffin:recipes'] ??= JSON.stringify([
-			{ ...recipe, steps: [step(200), step(100)], created: 1, updated: 1, runs: 0, pinned: true }
-		]);
-	});
+	await saveRecipe(page);
 	const tools = await scriptTools(page);
 	const runs = () =>
 		page.evaluate(
@@ -368,6 +421,31 @@ test('after a crash they are stopped, and only go on when somebody wants that', 
 	await expect(stopped(page)).toContainText('The tool stopped unexpectedly.');
 	await press(page, 'Try again');
 	expect((await tools.jobs(2))[1]!.files).toEqual(['one.png']);
+});
+
+test('a tab that Chrome has put aside is as it was', async ({ page, browserName }) => {
+	test.skip(browserName !== 'chromium', 'Others don’t do that, or don’t say so');
+	const tools = await scriptTools(page);
+	await crashable(page);
+	await page.addInitScript(() =>
+		Object.defineProperty(document, 'wasDiscarded', { value: !!sessionStorage['tiffin:tasks'] })
+	);
+	await page.goto('tools/compress-image');
+	await compress(page, tools, 'one.png');
+	await press(page, 'Start another task');
+	await compress(page, tools, 'two.png');
+	await page.waitForFunction(() => sessionStorage.getItem('tiffin:tasks')?.includes('two.png'));
+	// The page isn't told, and the entry in the history loses what it had.
+	await page.evaluate(() => {
+		window.crash = true;
+		history.replaceState(null, '');
+	});
+	await page.reload();
+	await expect(card(page)).toContainText(again);
+	await expect(page.getByText('two.png')).toBeVisible();
+	await tools.jobs(1);
+	await page.goBack();
+	await expect(page.getByText('one.png')).toBeVisible();
 });
 
 test('Safari ends pages in the background to save memory, and then they go on by themselves', async ({

@@ -4,6 +4,7 @@ import { navigating } from '$app/state';
 import { language } from '#lib/i18n/messages.svelte.js';
 import { isToolLocale } from '#lib/i18n/tool-pages.js';
 import { usePageDataOfThisVersion } from '#lib/page-data.js';
+import { tab } from '#lib/run/tab.svelte.js';
 import { prefs } from '#lib/stores/prefs.svelte.js';
 import { installTrustedTypes } from '#lib/trusted-types.js';
 
@@ -23,15 +24,20 @@ async function translate() {
 	root.lang = language.current;
 }
 
-/** Tasks from before a refresh are there when the page appears, if that doesn't take too long. */
+const seconds = (n: number) => new Promise((done) => setTimeout(done, n * 1000));
+
+/** Tasks from before a refresh are there when the page appears, or soon after that on a busy computer. */
 async function bringBackTasks() {
 	try {
 		if (!sessionStorage.getItem('tiffin:tasks')) return;
-		const back = import('#lib/run/keep.js').then(({ bringBack }) => bringBack());
-		await Promise.race([back, new Promise((done) => setTimeout(done, 3000))]);
 	} catch {
-		// The page works without them.
+		// Storage is blocked.
+		return;
 	}
+	// The page works without them.
+	const back = import('#lib/run/keep.js').then(({ bringBack }) => bringBack()).catch(() => {});
+	tab.back = Promise.race([back, seconds(15)]);
+	await Promise.race([back, seconds(3)]);
 }
 
 /** The page a URL shows: its path and query. */

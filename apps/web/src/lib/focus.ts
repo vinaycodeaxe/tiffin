@@ -27,6 +27,9 @@ export async function keepFocus(next: Target, options?: FocusOptions): Promise<v
 	if (lost()) next()?.focus(options);
 }
 
+/** What the page shows now was there before a refresh, too (app.html). So it and the keyboard stay where they are. */
+export const cameBack = () => 'back' in document.documentElement.dataset;
+
 /** After a “Clear” that goes away with what it cleared: back to the tool's first step, its file button. */
 export const focusFile = (options?: FocusOptions) =>
 	keepFocus(() => firstButton(document.querySelector('main .drop')), options);

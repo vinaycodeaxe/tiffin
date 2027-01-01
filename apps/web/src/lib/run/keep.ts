@@ -11,7 +11,7 @@ import { LONG, stays, tasks } from './tasks.svelte.js';
 
 /** Raise it when tasks are described in a way that other versions of Tiffin can't read. They drop them then. */
 const FORMAT = 1;
-/** The task on the page. The page doesn't look empty first after a refresh (app.html). */
+/** What this entry of the history has, while it names a task that will be back. The page needn't look empty then (app.html). */
 const HERE = 'tiffin:here';
 /** By then somebody has seen a result that is on their page. If it came quickly, it needn't be stored at all. */
 const SEEN = 1500;
@@ -96,9 +96,9 @@ export function write(): void {
 	const all: Description = { format: FORMAT, away: document.hidden, tasks: described };
 	if (!describe(described.length ? all : undefined, [...needed]))
 		for (const task of tasks.items) task.safe = false;
-	const here = tasks.items.find((task) => task.place && task.safe);
+	const here = tasks.items.some((task) => task.place && task.safe);
 	try {
-		if (here) sessionStorage.setItem(HERE, here.id);
+		if (here) sessionStorage.setItem(HERE, JSON.stringify(history.state));
 		else sessionStorage.removeItem(HERE);
 	} catch {
 		// Storage is blocked, and nothing of this is in it.
@@ -161,30 +161,29 @@ export function bringBack(): Promise<void> {
 }
 
 async function open(): Promise<Task[]> {
+	const parts = Promise.all([catalogue(), loadRuntime()]);
+	parts.catch(() => {});
 	const before = await reopen();
 	const { format, away, tasks: stored } = (before?.tasks ?? {}) as Partial<Description>;
 	if (!before || format !== FORMAT || !stored) return [];
 	// Short of memory, Safari ends pages that nobody looks at. Unlike Chrome, it doesn't tell them afterwards.
 	const crashed = !before.left && !(away && engineOf() === 'webkit');
-	const [found] = await Promise.all([catalogue(), loadRuntime()]);
-	const all: Task[] = [];
-	for (const one of stored)
-		try {
-			all.push(await read(one, crashed, found));
-		} catch {
-			// One of its files is gone, or this version of Tiffin can't read it.
-		}
-	return all;
+	const [found] = await parts;
+	// One that fails misses a file, or this version of Tiffin can't read it.
+	const all = await Promise.all(stored.map((one) => read(one, crashed, found).catch(() => null)));
+	return all.filter((task) => task !== null);
 }
 
 async function read(stored: Stored, crashed: boolean, found: Catalogue): Promise<Task> {
 	const files = new Map<unknown, Blob>();
-	for (const name of stored.files) {
-		const blob = await file(name);
-		if (!blob) throw new Error(`${name} is gone`);
-		names.set(blob, name);
-		files.set(name, blob);
-	}
+	await Promise.all(
+		stored.files.map(async (name) => {
+			const blob = await file(name);
+			if (!blob) throw new Error(`${name} is gone`);
+			names.set(blob, name);
+			files.set(name, blob);
+		})
+	);
 	const saved = JSON.parse(stored.task, (_, value: { $file?: unknown } | null) =>
 		value && typeof value === 'object' && '$file' in value ? files.get(value.$file) : value
 	) as SavedTask;

@@ -47,6 +47,7 @@
 		// “Skip to content”, not another recipe.
 		if (source && !id && code === 'main') return;
 		const current = (newest = {});
+		if (taskId) await tab.back;
 		// A task keeps the recipe that it was started with, even if that has been changed or deleted since.
 		const task = tab.tasks?.get(taskId);
 		let next: Source | undefined;

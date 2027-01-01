@@ -79,6 +79,12 @@
 		});
 	});
 
+	// After a refresh on a busy computer, its task comes later than the page.
+	const late = $derived(begun().find(is(page.state.task)));
+	$effect(() => {
+		if (late && late !== task && !task.run && !task.inputs.length) untrack(() => show(late));
+	});
+
 	// From when it begins, its entry in the history leads back to it.
 	$effect(() => {
 		if (!task.run || navigating.to || page.state.task === task.id) return;

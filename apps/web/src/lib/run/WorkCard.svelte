@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { RunState } from '#lib/engine/run.svelte.js';
+	import { cameBack } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import ProgressRibbon from '#lib/ui/ProgressRibbon.svelte';
@@ -42,9 +43,9 @@
 	const subtitles = $derived(step !== undefined && run.steps[step]?.tool === 'media.subtitles');
 
 	let card: HTMLElement;
-	/** It was there before a refresh, too, so it doesn't appear now. */
-	const back = !document.documentElement.dataset.ready;
+	const back = cameBack();
 	onMount(() => {
+		if (back) return;
 		// It comes where the files and settings have made way, which moves the page. The button for it can be far off, too.
 		const { top } = card.getBoundingClientRect();
 		if (top < 130 || innerHeight - top < 560)

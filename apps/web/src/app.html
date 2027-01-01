@@ -36,8 +36,11 @@
 				if (p.hyperlegible === true) d.dataset.font = 'hyper';
 				// This page had a task before a refresh, and will have it again in a moment (lib/run/keep.ts).
 				try {
-					var task = sessionStorage.getItem('tiffin:here');
-					if (task && JSON.stringify(history.state).includes(task)) d.dataset.back = '';
+					var here = sessionStorage.getItem('tiffin:here');
+					// Chrome forgets which one when it puts a tab aside.
+					if (here && !history.state && document.wasDiscarded)
+						history.replaceState(JSON.parse(here), '');
+					if (here && JSON.stringify(history.state) === here) d.dataset.back = '';
 				} catch (e) {
 					/* blocked storage: there is none */
 				}
