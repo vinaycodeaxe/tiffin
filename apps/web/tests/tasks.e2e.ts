@@ -116,6 +116,11 @@ test('keeps a result that arrives just as somebody leaves', async ({ page }) => 
 	await compress(page, tools, 'one.png');
 	await tools.say(0, done('one-small.png'));
 	await expect(results(page)).toContainText('one-small.png');
+	// The next page takes a moment to come, in which they don't look at this one any more.
+	await page.route(/\/(immutable|routes\/recipes)\//, async (route) => {
+		await new Promise((done) => setTimeout(done, 2500));
+		await route.continue();
+	});
 	await page.evaluate((name) => {
 		const links = document.querySelectorAll<HTMLElement>('nav a');
 		[...links].find((link) => link.textContent.trim() === name)!.click();

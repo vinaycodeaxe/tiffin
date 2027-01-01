@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { navigating } from '$app/state';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { holdFiles } from '#lib/storage/held-files.js';
 	import { offerBell, ring } from './bell.js';
@@ -35,7 +36,8 @@
 	});
 
 	$effect(() => {
-		if (task.running || !task.place || task.seen) return;
+		// The next page can take a moment to come. Meanwhile they aren't looking at this one any more.
+		if (task.running || !task.place || task.seen || navigating.to) return;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const look = () => {
 			clearTimeout(timer);
