@@ -26,7 +26,9 @@
 	</ul>
 	<p>
 		<span class="with-mouse">
-			{tr('Tasks go on while you use Tiffin. Keep this tab open.')}
+			{tasks.away.every((task) => task.safe)
+				? tr('Tasks go on while you use Tiffin, even after a refresh. Keep this tab open.')
+				: tr('Tasks go on while you use Tiffin. Keep this tab open.')}
 		</span>
 		<span class="with-touch">
 			{tr('This runs on your device, so keep Tiffin open and the screen on.')}

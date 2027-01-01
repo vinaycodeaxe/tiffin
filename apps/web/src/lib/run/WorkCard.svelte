@@ -42,6 +42,8 @@
 	const subtitles = $derived(step !== undefined && run.steps[step]?.tool === 'media.subtitles');
 
 	let card: HTMLElement;
+	/** It was there before a refresh, too, so it doesn't appear now. */
+	const back = !document.documentElement.dataset.ready;
 	onMount(() => {
 		// It comes where the files and settings have made way, which moves the page. The button for it can be far off, too.
 		const { top } = card.getBoundingClientRect();
@@ -59,6 +61,7 @@
 
 <section
 	class="card work"
+	class:back
 	aria-label={tr('Work in progress')}
 	tabindex="-1"
 	data-task
@@ -99,6 +102,13 @@
 			{#if several}
 				<span>{next ? tr('Next: {title}', { title: tr(next.title) }) : tr('Last step')}</span>
 			{/if}
+		</p>
+	{/if}
+
+	{#if run.again}
+		<p class="again">
+			<Icon name="info" size={16} />
+			{tr('The page was refreshed, so this step started again.')}
 		</p>
 	{/if}
 
@@ -166,6 +176,9 @@
 		scroll-margin-block-start: 80px;
 		animation: appear 240ms var(--ease) both;
 	}
+	.back {
+		animation: none;
+	}
 	/* Work that ends soon after this appears doesn't flash up. */
 	@keyframes appear {
 		from {
@@ -214,6 +227,17 @@
 		justify-content: space-between;
 		gap: 4px var(--s-4);
 		margin-block-start: calc(-1 * var(--s-2));
+	}
+	.again {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		font-size: var(--fs-14);
+		line-height: var(--lines, 1.35);
+	}
+	.again > :global(svg) {
+		flex: none;
+		color: var(--local);
 	}
 	.words,
 	.picture {

@@ -34,7 +34,7 @@
 	let usage = $state<{ used: number; quota: number } | null>(null);
 	let persisted = $state<boolean | null>(null);
 	let packsBytes = $state(0);
-	/** Results too large for memory, those of other open tabs too. */
+	/** What tasks have stored, those of other open tabs too: copies for after a refresh, and results too large for memory. */
 	let work = $state(0);
 	/** 2FA accounts the user chose to remember (see the 2FA code generator), or null when they can't be read. */
 	let otpAccounts = $state<number | null>(0);
@@ -163,7 +163,7 @@
 			if (what === 'all') await eraseAll();
 			if (what === 'shelf') await shelf.clear();
 			if (what === 'work') {
-				tab.tasks?.clear(({ holds }) => holds.some((file) => file.blob.stored));
+				tab.tasks?.clear(({ safe, holds }) => safe || holds.some((file) => file.blob.stored));
 				shelf.remove(shelf.items.filter((item) => item.blob.stored).map((item) => item.id));
 				await eraseWork();
 			}
@@ -217,8 +217,8 @@
 			deleteCaches(PACK_CACHE, SHARE_CACHE),
 			clearLanguages(),
 			new Promise<void>((done) => {
-				for (const k of Object.keys(localStorage))
-					if (k.startsWith('tiffin:')) localStorage.removeItem(k);
+				for (const storage of [localStorage, sessionStorage])
+					for (const k of Object.keys(storage)) if (k.startsWith('tiffin:')) storage.removeItem(k);
 				done();
 			})
 		]);
@@ -463,10 +463,16 @@
 						: tr('Forgotten when you close the tab.')
 				})}
 			</StoredRow>
-			<StoredRow title={tr('Large results')} empty={!work} onerase={() => clear('work')}>
-				{tr('— {size}. Deleted when you clear them or close the tab.', {
-					size: formatBytes(work)
-				})}
+			<StoredRow
+				title={tr('Tasks')}
+				ask={tab.tasks?.precious}
+				empty={!work}
+				onerase={() => clear('work')}
+			>
+				{tr(
+					"— {size}. Copies of files and results, so that a refresh doesn't lose them. Deleted when you clear them or after you close the tab.",
+					{ size: formatBytes(work) }
+				)}
 			</StoredRow>
 			<StoredRow
 				title={tr('Private notepad')}

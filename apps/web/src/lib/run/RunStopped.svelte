@@ -84,7 +84,7 @@
 	}
 </script>
 
-{#if !failed && !run.kept}
+{#if !failed && !run.kept && !run.error}
 	<section class="card quiet" tabindex="-1" data-task bind:this={panel}>
 		<RunNotes title={tr('Stopped. Nothing was saved.')} notes={run.notes} />
 	</section>
@@ -140,7 +140,7 @@
 						{tr('Try again')}
 					{/if}
 				</Button>
-			{:else if failed && !run.kept}
+			{:else if !run.kept}
 				<Button icon="refresh-cw" onclick={onagain}>{tr('Try again')}</Button>
 			{/if}
 			{#if made.length}

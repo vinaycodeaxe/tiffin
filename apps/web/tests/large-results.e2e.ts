@@ -78,11 +78,11 @@ test('a large result is a file until nothing needs it any more', async ({ page, 
 		.getByRole('navigation', { name: 'Footer' })
 		.getByRole('link', { name: 'Privacy center' })
 		.click();
-	const row = page.getByRole('listitem').filter({ hasText: 'Large results' });
+	const row = page.getByRole('listitem').filter({ hasText: 'Copies of files and results' });
 	await expect(row).toContainText(files ? /— 1\d\d KB\./ : '— 0 B.');
 	expect(await count(page)).toBe(files);
 	if (!files) return;
-	await row.getByRole('button', { name: 'Clear: Large results' }).click();
+	await row.getByRole('button', { name: 'Clear: Tasks' }).click();
 	await expect(row).toContainText('— 0 B.');
 	expect(await count(page)).toBe(0);
 	await expect(
