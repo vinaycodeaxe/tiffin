@@ -19,6 +19,7 @@
 	import { focusFile, holdFocus, keepFocus } from '#lib/focus.js';
 	import { loadError } from '#lib/offline.js';
 	import { link } from '#lib/paths.js';
+	import { tab } from '#lib/run/tab.svelte.js';
 	import { loadRuntime } from '#lib/run/task.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
@@ -34,7 +35,6 @@
 	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 	import PasteText from './PasteText.svelte';
 	import { assists, type AssistProps } from './assist';
-	import { loadScreen, screenNow } from './screen.js';
 	import type { ToolTask } from './tool-task.svelte.js';
 
 	interface Props {
@@ -76,7 +76,7 @@
 	/** How many files there are. The keyboard goes there when the button that added them makes way for them. */
 	let count = $state<HTMLElement>();
 	/** What shows a run comes with the first file. RecipeRunner has it from the start, and so the offline shell too. */
-	let screen = $state.raw(screenNow());
+	const { screen } = $derived(tab);
 
 	const { reduce } = $derived(task);
 	const zipSelection = $derived(tool.ui === 'zip-contents' && !!params.only);
@@ -126,10 +126,6 @@
 		if (!started) return;
 		if (heavy) void loadControls();
 		void loadRuntime().catch(() => {});
-		void loadScreen().then(
-			(found) => (screen = found),
-			() => {}
-		);
 	});
 
 	// A link can bring settings, also while the tool is open. What was typed or marked by then stays.

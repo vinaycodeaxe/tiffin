@@ -11,6 +11,8 @@ export const tab = $state<{
 	tasks?: Tasks;
 	/** Looks after the tasks, and shows those that aren't on this page. */
 	TaskCenter?: Component;
+	/** Shows the one that is. */
+	screen?: typeof import('./screen.js');
 }>({ note: '', working: false });
 
 export const tabTitle = (title: string) => (tab.note ? `${tab.note} · ${title}` : title);

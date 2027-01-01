@@ -5,7 +5,6 @@
 import type { MessageValues } from '@tiffin/core';
 import { catalogue, type Catalogue } from '#lib/catalogue.js';
 import { describe, file, keep, reopen } from '#lib/storage/kept-tasks.js';
-import { loadScreen } from '#lib/tool-ui/screen.js';
 import { revive, save, type SavedTask } from './saved-task.js';
 import { loadRuntime, type Task } from './task.svelte.js';
 import { LONG, stays, tasks } from './tasks.svelte.js';
@@ -156,7 +155,7 @@ async function open(): Promise<Task[]> {
 	const before = await reopen();
 	const { format, tasks: stored } = (before?.tasks ?? {}) as Partial<Description>;
 	if (!before || format !== FORMAT || !stored) return [];
-	const [found] = await Promise.all([catalogue(), loadRuntime(), loadScreen()]);
+	const [found] = await Promise.all([catalogue(), loadRuntime()]);
 	const all: Task[] = [];
 	for (const one of stored)
 		try {
