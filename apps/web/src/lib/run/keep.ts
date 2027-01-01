@@ -4,7 +4,7 @@
  */
 import { engineOf, type MessageValues } from '@tiffin/core';
 import { catalogue, type Catalogue } from '#lib/catalogue.js';
-import { describe, file, keep, reopen } from '#lib/storage/kept-tasks.js';
+import { describe, file, gone, keep, reopen } from '#lib/storage/kept-tasks.js';
 import { revive, save, type SavedTask } from './saved-task.js';
 import { loadRuntime, type Task } from './task.svelte.js';
 import { LONG, stays, tasks } from './tasks.svelte.js';
@@ -19,6 +19,8 @@ const SEEN = 1500;
 const PAUSE = 500;
 /** What a step has so far can change every few seconds. While there are no new files, it's written down so often. */
 const CALM = 5000;
+/** By then it's known whether the disk had room for a copy. */
+const SURE = 10_000;
 /** A task with a description this long, such as a book that was pasted, would leave no room for the others. */
 const LONGEST = 1_000_000;
 
@@ -89,7 +91,7 @@ export function write(): void {
 		// Nobody wants what they have stopped to go on by itself.
 		else if (!now || !(task.running || done)) last.delete(task);
 		const stored = last.get(task);
-		task.safe = !!stored;
+		task.safe = !!stored && !stored.files.some((name) => gone.has(name));
 		if (stored) described.push(now?.complete ? stored : { ...stored, counted: done });
 		for (const name of [...(stored?.files ?? []), ...(now?.files ?? [])]) needed.add(name);
 	}
@@ -107,6 +109,7 @@ export function write(): void {
 }
 
 const storing = new WeakSet<Task>();
+let checking: ReturnType<typeof setTimeout> | undefined;
 
 /** Stores the files of a task, and writes it down. */
 async function store(task: Task): Promise<void> {
@@ -130,6 +133,8 @@ async function store(task: Task): Promise<void> {
 		storing.delete(task);
 	}
 	write();
+	clearTimeout(checking);
+	checking = setTimeout(write, SURE);
 }
 
 /** For an effect, which runs again when the task gets on or has other files: stores what is new. */

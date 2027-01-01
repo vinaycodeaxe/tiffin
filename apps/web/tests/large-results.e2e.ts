@@ -40,9 +40,14 @@ const stored = (page: Page) =>
 		const files: Record<string, number> = {};
 		if (work)
 			for await (const [name, folder] of work.entries()) {
-				files[name] = 0;
-				if (folder.kind === 'directory')
-					for await (const file of folder.values()) if (file.kind === 'file') files[name]++;
+				let count = 0;
+				try {
+					if (folder.kind === 'directory')
+						for await (const file of folder.values()) if (file.kind === 'file') count++;
+					files[name] = count;
+				} catch {
+					// It's just being deleted.
+				}
 			}
 		return files;
 	});

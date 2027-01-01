@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { test as base, expect, makePdf, makePng, pdfFile, pngFile } from './fixtures';
 import { scriptTools } from './scripted-tools';
+import { copies } from './storage';
 import {
 	button,
 	card,
@@ -20,7 +21,7 @@ import {
 	stopped
 } from './tasks';
 
-/** Like a normal window. In others, as in private ones, WebKit stores no files, and Chromium has little room for them. */
+/** Like a normal window. Others are like private ones, and have less room. */
 const test = base.extend({
 	context: async ({ browserName, playwright }, use, info) => {
 		const { launchOptions, ...options } = info.project.use;
@@ -30,7 +31,6 @@ const test = base.extend({
 			...(options as object)
 		});
 		await use(context);
-		for (const page of context.pages()) await kept(page, true).catch(() => {});
 		await context.close();
 	}
 });
@@ -46,28 +46,11 @@ base.beforeEach(({ page }) => {
 
 const again = 'The page was refreshed, so this step started again.';
 
-/**
- * How many files the open tabs of this test have stored, and whether this one has described its tasks. WebKit has one
- * place for the files of all its profiles, so those of other tests can be there, too.
- */
-const kept = (page: Page, remove = false) =>
-	page.evaluate(async (remove) => {
-		const root = await navigator.storage.getDirectory();
-		const work = await root.getDirectoryHandle('work').catch(() => null);
-		const { held = [] } = await navigator.locks.query();
-		let files = 0;
-		for (const { name = '' } of work ? held : []) {
-			const tab = name.replace('tiffin-work-', '');
-			const folder = await work!.getDirectoryHandle(tab).catch(() => null);
-			try {
-				if (folder) for await (const _ of folder.keys()) files++;
-			} catch {
-				// It's just being deleted.
-			}
-			if (folder && remove) await work!.removeEntry(tab, { recursive: true });
-		}
-		return { files, described: !!sessionStorage.getItem('tiffin:tasks') };
-	}, remove);
+/** How many files are stored for this test's tabs, and whether this one has described its tasks. */
+const kept = async (page: Page) => ({
+	files: Object.values(await copies(page)).flat().length,
+	described: await page.evaluate(() => !!sessionStorage.getItem('tiffin:tasks'))
+});
 const nothing = { files: 0, described: false };
 
 /** Notes whether the page ever looks as if it had no task. */
@@ -145,7 +128,14 @@ for (const [what, path, start] of [
 	['tool', 'tools/compress-image', 'Compress image'],
 	['saved recipe, even a deleted one,', 'recipes/run?id=a', 'Run recipe']
 ] as const)
-	test(`on a slow computer, the page of a ${what} waits for its task`, async ({ page }) => {
+	test(`on a slow computer, the page of a ${what} waits for its task`, async ({
+		page,
+		browserName
+	}) => {
+		test.skip(
+			browserName === 'webkit',
+			'It has the scripts in memory, where no test can slow it down'
+		);
 		const tools = await scriptTools(page);
 		await watchForEmpty(page);
 		await saveRecipe(page);
@@ -521,7 +511,9 @@ for (const [what, path, start] of [
 		expect([await kept(page), await tools.jobs(0)]).toEqual([nothing, []]);
 	});
 
-base('in a private window they are gone, as the list says', async ({ page }) => {
+test('where nothing can be stored they are gone, as the list says', async ({ page }) => {
+	// As in browsers from before 2022.
+	await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
 	const tools = await scriptTools(page);
 	await page.goto('tools/compress-image');
 	await compress(page, tools, 'one.png');
@@ -615,10 +607,8 @@ test('a run that ends just before a refresh counts once', async ({ page, isMobil
 		page.waitForEvent('load'),
 		page.evaluate(async () => {
 			// The result can't be stored in between.
-			window.Worker = class {
-				postMessage() {}
-				terminate() {}
-			} as never;
+			if ('ServiceWorker' in window) ServiceWorker.prototype.postMessage = () => {};
+			IDBFactory.prototype.open = () => ({}) as never;
 			const blob = new Blob(['small'], { type: 'image/png' });
 			const file = { name: 'small.png', type: blob.type, blob };
 			window.jobs[0]!.reply({ type: 'done', files: [file] });
