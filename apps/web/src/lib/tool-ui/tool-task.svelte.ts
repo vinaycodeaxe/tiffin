@@ -36,7 +36,7 @@ export class ToolTask extends Task {
 	/** How many runs have ended. */
 	runs = $state(0);
 	/** What the last run began with. */
-	private ran = $state.raw<{ files: TFile[]; params: string }>();
+	ran = $state.raw<{ files: TFile[]; params: string }>();
 	/** Links to a private tool's results are released as soon as those are discarded. */
 	private lifetime = new AbortController();
 	/** Running needs only this tool, not the whole catalogue. */
@@ -156,18 +156,32 @@ export class ToolTask extends Task {
 		if (this.tool.privateWorkspace) this.chosen = startParams(this.tool.params);
 	}
 
+	/** A run begins, or has begun before a refresh. */
+	began(files: TFile[], params: string): void {
+		const { id, params: specs } = this.tool;
+		this.ran = { files, params };
+		this.target = sizeTarget(id, resolveParams(specs, JSON.parse(params) as Params));
+	}
+
 	start = (): Promise<void> => {
-		const { tool, inputs } = this;
-		this.target = sizeTarget(tool.id, resolveParams(tool.params, this.chosen));
-		this.ran = { files: inputs, params: JSON.stringify(this.chosen) };
+		const { inputs } = this;
+		this.slug = page.params.slug!;
+		this.began(inputs, JSON.stringify(this.chosen));
 		return this.follow((run) => run.start(this.steps(), inputs, this.options()));
 	};
 
 	/** The rest of a run that failed or was stopped. */
 	goOn = async (): Promise<void> => {
-		if (this.canGoOn)
-			await this.follow((run) => run.resume(this.steps(), this.inputs, this.options()), this.run);
+		if (!this.canGoOn) return;
+		this.slug = page.params.slug!;
+		await this.follow((run) => run.resume(this.steps(), this.inputs, this.options()), this.run);
 	};
+
+	carryOn = (onEnter: () => void): Promise<void> =>
+		this.follow(
+			(run) => run.carryOn(this.steps(), this.inputs, { ...this.options(), onEnter }),
+			this.run
+		);
 
 	private steps = () => [{ tool: this.tool.id, params: this.chosen }];
 	/**
@@ -181,11 +195,10 @@ export class ToolTask extends Task {
 
 	/** What happens after a run happens here, whether or not the page still shows it. */
 	private async follow(work: (run: RunState) => Promise<boolean>, again?: RunState) {
-		this.slug = page.params.slug!;
 		const done = await this.begin(work, again);
 		if (this.running || !this.run) return;
 		this.runs++;
-		if (done && this.run.results.length && !this.unshelved)
+		if (done && this.run.results.length && !this.unshelved && !this.run.counted)
 			shelf.add(this.run.results, this.tool.id);
 	}
 }

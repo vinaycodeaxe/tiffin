@@ -8,13 +8,28 @@ import { prefs } from '#lib/stores/prefs.svelte.js';
 
 export const init: ClientInit = async () => {
 	if (!dev) usePageDataOfThisVersion();
-	// Leave the translated HTML visible until its matching pack is ready to hydrate.
+	await Promise.all([translate(), bringBackTasks()]);
+};
+
+/** Leave the translated HTML visible until its matching pack is ready to hydrate. */
+async function translate() {
 	const root = document.documentElement;
 	if (!isToolLocale(root.lang)) return;
 	await prefs.selectLanguage(root.lang, false);
 	// An uncached or invalid pack leaves the English controls and a retryable language picker.
 	root.lang = language.current;
-};
+}
+
+/** Tasks from before a refresh are there when the page appears, if that doesn't take too long. */
+async function bringBackTasks() {
+	try {
+		if (!sessionStorage.getItem('tiffin:tasks')) return;
+		const back = import('#lib/run/keep.js').then(({ bringBack }) => bringBack());
+		await Promise.race([back, new Promise((done) => setTimeout(done, 3000))]);
+	} catch {
+		// The page works without them.
+	}
+}
 
 /** The page a URL shows: its path and query. */
 const pageOf = (url: URL) => url.pathname + url.search;

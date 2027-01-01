@@ -29,7 +29,7 @@ export function outlive<T extends Task>(make: () => T): T {
  */
 export abstract class Task {
 	/** For the browser's history, which outlives a reload. A number could stand for another task by then. */
-	readonly id = crypto.randomUUID?.() ?? String(Math.random());
+	id = crypto.randomUUID?.() ?? String(Math.random());
 	files = $state.raw<TFile[]>([]);
 	/** Made from an example, which nobody would miss. */
 	sample = $state(false);
@@ -43,6 +43,8 @@ export abstract class Task {
 	seen = $state(false);
 	/** What came of it is saved outside the browser. */
 	saved = $state(false);
+	/** A refresh doesn't lose it, because all that it needs is stored (keep.ts). */
+	safe = $state(false);
 	/** It's meant to begin, but what runs it isn't here yet. */
 	private coming = $state.raw<object>();
 
@@ -57,6 +59,9 @@ export abstract class Task {
 	abstract readonly unshelved: boolean;
 	/** The page that can show it. `locale`: of the page somebody comes from. */
 	abstract href(locale?: string): string;
+
+	/** Does the rest of a run that was at work before a refresh. `onEnter`: it has its place in the queue. */
+	abstract carryOn(onEnter: () => void): Promise<void>;
 
 	get running(): boolean {
 		return !!this.coming || !!this.run?.running;

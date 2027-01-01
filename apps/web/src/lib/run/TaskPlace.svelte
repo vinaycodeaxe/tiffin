@@ -84,7 +84,7 @@
 		if (!task.run || navigating.to || page.state.task === task.id) return;
 		void goto(
 			untrack(() => page.url.href),
-			{ state: { task: task.id }, shallow: true, replace: true }
+			{ state: { task: task.id }, persistState: true, shallow: true, replace: true }
 		);
 	});
 
@@ -92,7 +92,7 @@
 	async function another() {
 		const next = fresh(task);
 		shown = [...known, next];
-		await goto(page.url.href, { state: { task: next.id }, shallow: true });
+		await goto(page.url.href, { state: { task: next.id }, persistState: true, shallow: true });
 		void focusFile();
 	}
 </script>

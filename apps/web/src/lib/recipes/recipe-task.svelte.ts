@@ -64,16 +64,14 @@ export class RecipeTask extends Task {
 	pack = $state.raw<() => void>();
 	scanChecked = $state(false);
 	/** It's in “Your recipes”, set as it was then. */
-	private savedAs = $state('');
+	savedAs = $state('');
 
 	/** The steps as they last ran, to tell what changed since. */
-	private ran = $state.raw<PipelineStep[]>([]);
+	ran = $state.raw<PipelineStep[]>([]);
 	/** What the last run got. The list can have changed since. */
 	given = $state.raw<TFile[]>([]);
-	/** What the last run needs, also to go on: the steps before may have left something in it. */
-	private runner?: Executor;
-	private checks: UiMessage[][] = [];
-	private zipRequested = false;
+	checks: UiMessage[][] = [];
+	zipRequested = false;
 	/** Links to files are released as soon as those are discarded. */
 	private lifetime = new AbortController();
 
@@ -201,19 +199,32 @@ export class RecipeTask extends Task {
 		this.given = this.files;
 		this.checks = [];
 		this.zipRequested = false;
-		return this.follow((run, executor) => {
-			this.runner = withBrandKits(this.steps, { run: this.step(run, executor) });
-			return run.start(this.steps, this.files, this.options());
-		});
+		return this.follow((run, executor) =>
+			run.start(this.steps, this.files, this.options(run, executor))
+		);
 	};
 
 	/** The rest of a run that failed or was stopped, with what its finished steps made. */
 	goOn = async (): Promise<void> => {
-		if (this.canGoOn)
-			await this.follow((run) => run.resume(this.steps, this.files, this.options()), this.run);
+		if (!this.canGoOn) return;
+		await this.follow(
+			(run, executor) => run.resume(this.steps, this.files, this.options(run, executor)),
+			this.run
+		);
 	};
 
-	private options = () => ({ recipe: true, sample: this.sample, executor: this.runner });
+	carryOn = (onEnter: () => void): Promise<void> =>
+		this.follow((run, executor) => {
+			// The first step tells everything again.
+			if (!run.kept) this.checks = [];
+			return run.carryOn(this.steps, this.files, { ...this.options(run, executor), onEnter });
+		}, this.run);
+
+	private options = (run: RunState, executor: Executor) => ({
+		recipe: true,
+		sample: this.sample,
+		executor: withBrandKits(this.steps, { run: this.step(run, executor) })
+	});
 
 	/** Runs a step. Some starter recipes show what goes into the last one, or let people review it first. */
 	private step(job: RunState, executor: Executor): Executor['run'] {
@@ -274,7 +285,7 @@ export class RecipeTask extends Task {
 		}
 		if (!done || !this.run.results.length) return;
 		this.reports = this.checks;
-		if (!this.sample) {
+		if (!this.sample && !this.run.counted) {
 			shelf.add(this.run.results, 'recipe');
 			if (this.source.savedId) recipes.markRun(this.source.savedId);
 		}

@@ -1,10 +1,17 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import TaskButton from './TaskButton.svelte';
 	import TaskGuard from './TaskGuard.svelte';
 	import TaskWatch from './TaskWatch.svelte';
+	import { write } from './keep.js';
 	import { tasks } from './tasks.svelte.js';
 
 	/** Looks after everything that has begun in this tab. The page's header has it from the first file on (runtime.ts). */
+
+	// What isn't here any more needn't be stored either.
+	$effect(() => {
+		if (tasks.items) untrack(write);
+	});
 
 	// Somebody has clicked on the message that a task is over. The service worker asks each tab whether it's here.
 	$effect(() => {

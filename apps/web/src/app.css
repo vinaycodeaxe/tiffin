@@ -324,6 +324,11 @@ pre,
 	white-space: nowrap;
 }
 
+/* After a refresh, the page's task is back in a moment (app.html). Until then it doesn't look as if it were gone. */
+[data-back] :is(.workspace, .runner) {
+	visibility: hidden;
+}
+
 /* Words about dropping and pasting, and what touch screens say instead: there you can only choose. */
 .with-touch {
 	display: none;

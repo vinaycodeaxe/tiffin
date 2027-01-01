@@ -6,7 +6,7 @@ import { shelf } from '#lib/stores/shelf.svelte.js';
 import type { Task } from './task.svelte.js';
 
 /** Something that took this long is still there for somebody who has left its page without saving it. */
-const LONG = 30_000;
+export const LONG = 30_000;
 
 /** What a task is at. */
 export function stateOf({ run, running }: Task) {
@@ -42,20 +42,20 @@ export function outcome(task: Task): UiMessage {
 	return phrase(count === 1 ? '{count} file ready' : '{count} files ready', { count });
 }
 
-/** Somebody has something to do or to see: it waits for them, has failed, or is ready and nobody has looked yet. */
+/** Somebody has something to do or to see: it waits for them, has failed, or is over and nobody has looked yet. */
 export function calls(task: Task): boolean {
 	const state = stateOf(task);
-	return (
-		state === 'review' || state === 'failed' || (state === 'ready' && !task.seen && !task.saved)
-	);
+	if (state === 'review' || state === 'failed') return true;
+	// One that somebody has stopped themselves is no news.
+	return !task.seen && (state === 'ready' ? !task.saved : state === 'stopped' && !!task.run?.error);
 }
 
 /** Whether the list keeps it when its page goes, or when somebody moves on. */
-function stays(task: Task): boolean {
+export function stays(task: Task): boolean {
 	const { run, seen, saved } = task;
 	if (task.running) return true;
 	if (run?.status === 'done') return !saved && (!seen || run.durationMs >= LONG);
-	return !!run?.kept || (run?.status === 'error' && !seen);
+	return !!run?.kept || (!!run?.error && !seen);
 }
 
 /** Something would be lost with it: what it does right now, its finished steps, or a result that is only here. */
@@ -122,7 +122,8 @@ export class Tasks {
 
 	/** Shows it on its page, the way it was. */
 	async open(task: Task): Promise<void> {
-		if (!task.place) await goto(task.href(page.params.lang), { state: { task: task.id } });
+		if (!task.place)
+			await goto(task.href(page.params.lang), { state: { task: task.id }, persistState: true });
 		// The part that matters can be code of its own, which takes a moment.
 		let part: HTMLElement | null = null;
 		for (let tries = 0; tries < 20 && !part; tries++) {

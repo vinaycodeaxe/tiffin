@@ -34,6 +34,13 @@
 					theme === 'dark' ? '#0E0F12' : '#F7F8FA';
 				if (p.calm === true) d.dataset.calm = 'true';
 				if (p.hyperlegible === true) d.dataset.font = 'hyper';
+				// This page had a task before a refresh, and will have it again in a moment (lib/run/keep.ts).
+				try {
+					var task = sessionStorage.getItem('tiffin:here');
+					if (task && JSON.stringify(history.state).includes(task)) d.dataset.back = '';
+				} catch (e) {
+					/* blocked storage: there is none */
+				}
 				// A button pressed before the app runs. The app presses it (+layout.svelte), if it still says the same.
 				addEventListener(
 					'click',

@@ -59,8 +59,10 @@
 	$effect(() => holdFiles(shelf.items));
 
 	onMount(() => {
+		const root = document.documentElement;
 		// Signals that the app is interactive (used by end-to-end tests).
-		document.documentElement.dataset.ready = 'true';
+		root.dataset.ready = 'true';
+		delete root.dataset.back;
 		prefs.apply();
 		keys.init();
 		if (!isToolLocale(page.params.lang)) void prefs.restoreLanguage();

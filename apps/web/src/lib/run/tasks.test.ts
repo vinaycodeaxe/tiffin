@@ -10,6 +10,7 @@ vi.mock('#lib/i18n/messages.svelte.js', () => ({ language: {}, tr: (text: string
 const file: TFile = { name: 'a.txt', type: 'text/plain', blob: new Blob(['a']) };
 const kept = { files: [file] };
 const [short, long] = [{ durationMs: 5000 }, { durationMs: 30_000 }];
+const error = { error: 'It broke.' };
 
 /** A task on a page: how its run is, and what else is known about it. */
 function task(status: string, run: object = {}, about: object = {}) {
@@ -35,8 +36,13 @@ it.each([
 	['is ready and downloaded', false, task('done', long, saved)],
 	['was stopped with nothing finished', false, task('cancelled', long, unseen)],
 	['was stopped with a finished step', true, task('cancelled', { ...long, kept })],
-	['has failed and nobody has seen it', true, task('error', short, unseen)],
-	['has failed, has been seen and has nothing finished', false, task('error', long)],
+	['has failed and nobody has seen it', true, task('error', { ...short, ...error }, unseen)],
+	[
+		'has failed, has been seen and has nothing finished',
+		false,
+		task('error', { ...long, ...error })
+	],
+	['was cut off and nobody has seen it', true, task('cancelled', { ...short, ...error }, unseen)],
 	['has failed with a finished step', true, task('error', { ...long, kept })]
 ])('when its page goes, a task that %s stays in the list: %s', (_, stays, one) => {
 	const tasks = begin(one);
@@ -93,6 +99,8 @@ it('calls somebody for what waits for them, has failed or is news', () => {
 		working: task('running'),
 		queued: task('running', { queued: true }),
 		failed: task('error'),
+		stopped: task('cancelled', {}, unseen),
+		'cut off': task('cancelled', error, unseen),
 		ready: task('done', {}, unseen),
 		seen: task('done'),
 		downloaded: task('done', {}, { ...unseen, ...saved })
@@ -100,6 +108,7 @@ it('calls somebody for what waits for them, has failed or is news', () => {
 	expect(Object.keys(all).filter((name) => calls(all[name as keyof typeof all]))).toEqual([
 		'review',
 		'failed',
+		'cut off',
 		'ready'
 	]);
 });
