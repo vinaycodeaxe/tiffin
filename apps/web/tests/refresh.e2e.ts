@@ -726,12 +726,31 @@ test('what another version of Tiffin has written down is no problem', async ({ p
 	}
 });
 
-test('without a connection, too', async ({ page, context, browserName }) => {
+test('without a connection, too, and the message that it’s done still comes', async ({
+	page,
+	context,
+	browserName,
+	isMobile
+}) => {
 	test.skip(browserName !== 'chromium', 'Only Chromium can empty its HTTP cache for a test');
 	const tools = await scriptTools(page);
+	await page.addInitScript(() => {
+		// Headless browsers have no notifications.
+		Object.defineProperty(window, 'Notification', {
+			value: { permission: 'default', requestPermission: () => Promise.resolve('granted') }
+		});
+		ServiceWorkerRegistration.prototype.showNotification = (title, options) => {
+			window.told = `${title} | ${options?.body}`;
+			return Promise.resolve();
+		};
+		document.hasFocus = () => false;
+	});
 	await page.goto('tools/compress-image');
 	await page.waitForFunction(() => !!navigator.serviceWorker.controller);
 	await compress(page, tools, 'one.png');
+	await tools.pass(70);
+	// Phones suspend pages in the background, so they don't offer that.
+	if (!isMobile) await press(page, 'Tell me when it’s done');
 	await expect.poll(() => kept(page)).toEqual({ files: 1, described: true });
 	const cdp = await context.newCDPSession(page);
 	await cdp.send('Network.clearBrowserCache');
@@ -740,6 +759,8 @@ test('without a connection, too', async ({ page, context, browserName }) => {
 	await expect(card(page)).toContainText(again);
 	await tools.say(0, done('small.png'));
 	await expect(results(page)).toContainText('small.png');
+	const told = isMobile ? undefined : '1 file ready | one.png · Compress image';
+	await expect.poll(() => page.evaluate(() => window.told)).toBe(told);
 });
 
 test('it all stays in the language that somebody uses', async ({ page }) => {
@@ -774,5 +795,7 @@ declare global {
 		empty?: boolean;
 		crash?: boolean;
 		phone?: boolean;
+		/** The message that a task is over. */
+		told?: string;
 	}
 }
