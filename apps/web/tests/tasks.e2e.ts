@@ -1,50 +1,26 @@
 import { readFileSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
-import type { Page } from '@playwright/test';
 import { languages, type Locale } from '../src/lib/i18n/languages';
 import { downloaded, expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
 import { layout, nothingStored } from './layout';
 import { scriptTools, type Reply } from './scripted-tools';
-
-/** The task on the page, at work. */
-const card = (page: Page) => page.getByRole('region', { name: 'Work in progress' });
-const results = (page: Page) => page.getByRole('region', { name: 'Results' });
-const stopped = (page: Page) => page.locator('section[aria-labelledby="stopped-h"]');
-/** In the header, for the tasks that aren't on this page. */
-const button = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Tasks\./ });
-const list = (page: Page) => page.getByRole('region', { name: 'Tasks', exact: true });
-const row = (page: Page, file: string) =>
-	list(page).getByRole('listitem').filter({ hasText: file });
-const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
-/** What screen readers hear about tasks that aren't on the page. */
-const said = (page: Page) => page.getByRole('banner').locator('[aria-live]');
-const files = (page: Page) => page.locator('input[type=file]').first();
-async function go(page: Page, isMobile: boolean, name: 'Tools' | 'Recipes') {
-	await page
-		.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' })
-		.getByRole('link', { name, exact: true })
-		.click();
-	await expect(page).toHaveURL(new RegExp(`/${name.toLowerCase()}$`));
-}
-
-const photo = (name: string) => pngFile(name, makePng(4, 4));
-const sound = (name: string) => ({ name, mimeType: 'audio/mpeg', buffer: Buffer.alloc(3000) });
-const done = (name: string, type = 'image/png'): Reply => ({
-	type: 'done',
-	files: [{ name, type }]
-});
-const share = (fraction: number): Reply => ({ type: 'progress', fraction });
-
-/** Compresses a photo, which is under way when this returns. */
-async function compress(page: Page, tools: Awaited<ReturnType<typeof scriptTools>>, name: string) {
-	const job = await page.evaluate(() => window.jobs.length);
-	await files(page).setInputFiles(photo(name));
-	await press(page, 'Compress image');
-	await tools.say(job, share(0.1));
-	await tools.pass(1);
-	await expect(card(page)).toBeVisible();
-	return job;
-}
+import {
+	button,
+	card,
+	compress,
+	done,
+	files,
+	go,
+	list,
+	photo,
+	press,
+	results,
+	row,
+	said,
+	share,
+	sound,
+	stopped
+} from './tasks';
 
 test('goes on in the background when somebody starts another, and Back and Forward lead to both', async ({
 	page
@@ -612,8 +588,8 @@ test('goes when its large result is cleared', async ({ page, browserName }) => {
 	await tools.say(1, done('two-small.png'));
 	await expect(button(page)).toHaveAccessibleName('Tasks. 2 ready');
 	await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy center' }).click();
-	const large = page.getByRole('listitem').filter({ hasText: 'Large results' });
-	await large.getByRole('button', { name: 'Clear: Large results' }).click();
+	const large = page.getByRole('listitem').filter({ hasText: 'Copies of files and results' });
+	await large.getByRole('button', { name: 'Clear: Tasks' }).click();
 	await expect(large).toContainText('— 0 B.');
 	await button(page).click();
 	await expect(list(page).getByRole('listitem')).toHaveCount(1);
