@@ -59,7 +59,11 @@ const kept = (page: Page, remove = false) =>
 		for (const { name = '' } of work ? held : []) {
 			const tab = name.replace('tiffin-work-', '');
 			const folder = await work!.getDirectoryHandle(tab).catch(() => null);
-			if (folder) for await (const _ of folder.keys()) files++;
+			try {
+				if (folder) for await (const _ of folder.keys()) files++;
+			} catch {
+				// It's just being deleted.
+			}
 			if (folder && remove) await work!.removeEntry(tab, { recursive: true });
 		}
 		return { files, described: !!sessionStorage.getItem('tiffin:tasks') };
@@ -580,7 +584,7 @@ test('what nobody needs any more goes at once, and after “Erase everything” 
 	await tools.pass(1);
 	await press(page, 'Delete for good');
 	await expect(button(page)).toHaveCount(0);
-	expect(await kept(page)).toEqual(nothing);
+	await expect.poll(() => kept(page)).toEqual(nothing);
 
 	await page.goBack();
 	await go(page, isMobile, 'Tools');
