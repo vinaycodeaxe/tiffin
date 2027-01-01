@@ -9,9 +9,9 @@ export const tab = $state<{
 	working: boolean;
 	/**
 	 * Tasks from before a refresh come back. Over once they're here, or don't come (hooks.client.ts). What it returns waits
-	 * until the page shows its own.
+	 * until the page shows its own, and wants to know since when somebody could scroll.
 	 */
-	back?: Promise<void | (() => Promise<void>)>;
+	back?: Promise<void | ((since: number) => Promise<void>)>;
 	/** Everything that has begun, whichever page it's on. */
 	tasks?: Tasks;
 	/** Looks after the tasks, and shows those that aren't on this page. */

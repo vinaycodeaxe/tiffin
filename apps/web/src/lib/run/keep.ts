@@ -13,10 +13,11 @@ import { LONG, stays, tasks } from './tasks.svelte.js';
 /** Raise it when tasks are described in a way that other versions of Tiffin can't read. They drop them then. */
 const FORMAT = 1;
 /**
- * The page, what its entry in the history has, and how far down it is, while that entry names a task that will be back. So
- * it needn't look empty meanwhile (app.html).
+ * The page, what its entry in the history has, and where its task is on the screen, while that entry names one that will be
+ * back. So the page needn't look empty meanwhile (app.html), and the task is at the same place again.
  */
 const HERE = 'tiffin:here';
+const part = () => document.querySelector('main [data-task]');
 /** By then somebody has seen why a task on their page has failed. If that came quickly, it needn't be stored at all. */
 const SEEN = 1500;
 /** A batch can make many files a second. They're stored together, so often. */
@@ -108,7 +109,7 @@ export function write(): void {
 		for (const task of tasks.items) task.safe = false;
 	const entry = JSON.stringify(history.state) ?? '';
 	const here = tasks.items.some(({ id, safe }) => safe && entry.includes(id));
-	const page = [location.href, history.state, `${Math.round(scrollY)}`];
+	const page = [location.href, history.state, part()?.getBoundingClientRect().top.toFixed()];
 	try {
 		if (here) sessionStorage.setItem(HERE, JSON.stringify(page));
 		else sessionStorage.removeItem(HERE);
@@ -169,19 +170,24 @@ export function follow(task: Task): () => void {
 addEventListener('pagehide', write, { capture: true });
 document.addEventListener('visibilitychange', write);
 
-/** Waits until the page shows its task. What shows a result is code of its own, which comes a moment after the page. */
-async function shown(): Promise<void> {
+/**
+ * Waits until the page shows its task, and puts it where it was on the screen, whatever has changed above it. What shows a
+ * result is code of its own, which comes a moment after the page.
+ */
+async function shown(since: number): Promise<void> {
 	await tick();
 	const entry = JSON.stringify(history.state) ?? '';
 	const result = tasks.items.some(({ id, run }) => entry.includes(id) && run?.results.length);
-	for (let tries = 0; result && tries < 200; tries++) {
-		if (document.querySelector('main [data-task]')) return;
+	for (let tries = 0; result && !part() && tries < 200; tries++)
 		await new Promise((done) => setTimeout(done, 10));
-	}
+	const [now, { back }] = [part()?.getBoundingClientRect().top, document.documentElement.dataset];
+	// Later than that, somebody may have scrolled by themselves.
+	if (back && now !== undefined && performance.now() - since < 1000)
+		scrollBy({ top: now - Number(back), behavior: 'instant' });
 }
 
 /** Brings back the tasks that this tab had before a refresh. Returns what waits until the page shows its own. */
-export async function bringBack(): Promise<() => Promise<void>> {
+export async function bringBack(): Promise<typeof shown> {
 	back ??= open()
 		.then((all) => {
 			tasks.items = [...all, ...tasks.items];

@@ -242,7 +242,11 @@ async function quickly(page: Page, tools: Awaited<ReturnType<typeof scriptTools>
 	await tools.pass(2);
 }
 
-test('a quick result stays on its page until it’s saved, and counts once', async ({ page }) => {
+test('a quick result stays on its page until it’s saved, and counts once', async ({
+	page,
+	isMobile,
+	browserName
+}) => {
 	const tools = await scriptTools(page);
 	await page.addInitScript(() => {
 		new MutationObserver(() => {
@@ -259,15 +263,24 @@ test('a quick result stays on its page until it’s saved, and counts once', asy
 	await tools.pass(4);
 	await expect.poll(() => kept(page)).toEqual({ files: 2, described: true });
 
-	for (const top of [0, 500]) {
-		await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), top);
+	const place = () =>
+		results(page).evaluate((card) => Math.round(card.getBoundingClientRect().top));
+	// Chrome's emulated phone turns back into a computer, with smaller buttons, just before its page goes.
+	const close = isMobile && browserName === 'chromium' ? 60 : 3;
+	// At first where Tiffin has put it when it was done. The line above it about the shelf is gone after a refresh.
+	const shelf = page.locator('.shelf-pick');
+	await expect(shelf).toHaveCount(1);
+	for (const scrolled of [false, true]) {
+		if (scrolled) await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+		const before = await place();
 		await page.reload();
 		await expect(results(page)).toContainText('small-two.png');
 		await expect(page.getByText('two.png', { exact: true })).toBeVisible();
 		await expect(button(page)).toHaveCount(0);
-		// All of it at once, and where it was.
+		await expect(shelf).toHaveCount(0);
+		// All of it at once, and where it was on the screen.
 		expect(await page.evaluate(() => window.empty)).toBeUndefined();
-		expect(Math.abs((await page.evaluate(() => scrollY)) - top)).toBeLessThan(60);
+		expect(Math.abs((await place()) - before)).toBeLessThan(close);
 	}
 	expect(asked.get(page)).toBeUndefined();
 	const stats = await page.evaluate(() => localStorage['tiffin:stats'] as string);

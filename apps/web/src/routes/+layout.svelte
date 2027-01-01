@@ -59,17 +59,11 @@
 		const root = document.documentElement;
 		// Signals that the app is interactive (used by end-to-end tests).
 		root.dataset.ready = 'true';
-		const start = performance.now();
+		const since = performance.now();
 		// The page's task from before a refresh can take a moment longer (app.html).
 		void Promise.resolve(tab.back)
-			.then((shown) => shown?.())
-			.then(() => {
-				const { back } = root.dataset;
-				delete root.dataset.back;
-				// It has changed the height of what's above. Later than that, somebody may have scrolled by themselves.
-				if (back && performance.now() - start < 1000)
-					scrollTo({ top: Number(back), behavior: 'instant' });
-			});
+			.then((shown) => shown?.(since))
+			.then(() => delete root.dataset.back);
 		prefs.apply();
 		keys.init();
 		if (!isToolLocale(page.params.lang)) void prefs.restoreLanguage();
