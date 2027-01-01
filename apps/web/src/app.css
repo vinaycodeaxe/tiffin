@@ -177,9 +177,12 @@
 html {
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
-	scroll-behavior: smooth;
 	/* Whatever gets focus or is scrolled to stays clear of the sticky header (WCAG 2.4.11)… */
 	scroll-padding-top: calc(var(--header-h) + 8px);
+}
+/* Not from the start: after a refresh, the page is where it was at once. */
+html[data-ready] {
+	scroll-behavior: smooth;
 }
 
 /* Breadcrumb links: a 44 px tall target for fingers, without moving anything. */
