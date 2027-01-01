@@ -24,7 +24,8 @@ export function detectPlatform(nav: NavigatorLike): DeviceInfo['platform'] {
 /** Whose engine the browser has, for what only one of them gets wrong. On iPhones and iPads it's Safari's in every browser. */
 export function engineOf({ userAgent = '' }: NavigatorLike = navigator): 'chromium' | 'webkit' | 'gecko' {
 	if (/ Firefox\//.test(userAgent)) return 'gecko';
-	return / AppleWebKit\//.test(userAgent) && !/ Chrome\//.test(userAgent) ? 'webkit' : 'chromium';
+	// Without a window, Chrome calls itself HeadlessChrome/.
+	return / AppleWebKit\//.test(userAgent) && !/Chrome\//.test(userAgent) ? 'webkit' : 'chromium';
 }
 
 /**
