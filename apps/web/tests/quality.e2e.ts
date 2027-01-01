@@ -678,6 +678,8 @@ test.describe('a returning visitor, whose browser has the files cached', () => {
 		await page.reload();
 		await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
 		expect(await page.evaluate(() => crossOriginIsolated)).toBe(hostHeaders);
+		// Nobody has saved the text, so it's still there.
+		await page.getByRole('button', { name: 'Clear', exact: true }).click();
 		await readText(page);
 		await page
 			.getByRole('navigation', { name: isMobile ? 'Quick links' : 'Main' })
