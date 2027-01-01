@@ -31,8 +31,10 @@ function sound(rate: number): Float32Array {
 	return Float32Array.from({ length: SECONDS * rate }, (_, i) => {
 		const at = i / rate;
 		const speaks = speech.some(([from, to]) => at >= from && at < to);
-		// The voice goes up and down, so there are better and worse places to cut.
-		return speaks ? Math.sin(at * 900) * (0.3 + 0.15 * Math.sin(at / 1.7) + 0.05 * Math.sin(at * 3.1)) : 0;
+		// The voice goes up and down, so there are better and worse places to cut. One is just after a block starts. There, and
+		// for a while after it, the voice is so soft that it only counts because somebody was speaking before.
+		const loud = at > 130.9 && at < 138 ? 0.078 + (at - 130.9) * 0.0105 : 0.3 + 0.15 * Math.sin(at / 1.7) + 0.05 * Math.sin(at * 3.1);
+		return speaks ? Math.sin(at * 900) * loud : 0;
 	});
 }
 function wav(samples: Float32Array, rate: number) {
@@ -73,11 +75,12 @@ it.each([['a file', 11_025], ['what the page has decoded', 0]])(
 		expect(all.length).toBeGreaterThan(8);
 		const spoken = speech.reduce((sum, [from, to]) => sum + to - from, 0);
 		expect(Math.abs(all.at(-1)!.mark.found - spoken)).toBeLessThan(12);
-		// They start again at different places: in a pause, in the middle of what's said, and far back in a long part.
+		// They start again in a pause, or in the middle of what somebody says without one.
 		const blocks = all.map(({ mark }) => mark.block);
 		expect(new Set(blocks).size).toBeGreaterThan(3);
 		for (const [i, { mark }] of all.entries()) {
 			if (blocks.indexOf(mark.block) < i) continue;
+			expect(mark.done - mark.block * 65.536).toBeLessThan(65.6);
 			const rest = await readAll(what, JSON.parse(JSON.stringify(mark)) as Mark);
 			expect(rest.length, `after window ${i}`).toBe(all.length - i - 1);
 			for (const [k, piece] of rest.entries()) {
