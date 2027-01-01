@@ -481,6 +481,8 @@ test('creator and print downloads work after use with only the offline cache', a
 	await expect(page.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
 	const source = pdfFile('zine.pdf', await makePdf(['Cover', 'Inside']));
 	async function book() {
+		// Opening the same address again is like a refresh: it would bring the first one back.
+		await page.goto('tools');
 		await page.goto('tools/pdf-booklet-maker');
 		await page.locator('input[type=file]').first().setInputFiles(source);
 		await page.getByRole('button', { name: 'PDF booklet maker', exact: true }).click();

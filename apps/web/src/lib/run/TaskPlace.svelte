@@ -47,6 +47,8 @@
 		if (!shown.includes(next)) shown = [...known, next];
 		next.place = here;
 		task = next;
+		// One that was over and isn't in the list is only known here.
+		if (next.run) tab.tasks?.begin(next);
 		if (next !== before) leave(before);
 	}
 

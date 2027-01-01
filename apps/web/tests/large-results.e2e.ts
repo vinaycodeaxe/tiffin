@@ -124,7 +124,11 @@ test('a closed tab’s files go at the next visit, an open one’s stay', async 
 	await visit.locator('html[data-ready]').waitFor({ state: 'attached' });
 	await visit.clock.runFor(20_000);
 	await expect.poll(() => stored(visit)).toEqual({ [own!]: 1, leaving: 1, crashed: 1 });
-	// Its files go with the tab.
+	// Once it's saved, its files go with the tab. Before that, it could be a refresh.
+	await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name: 'Download', exact: true }).click()
+	]);
 	await page.close();
 	await expect.poll(() => stored(visit)).toEqual({ leaving: 1, crashed: 1 });
 });

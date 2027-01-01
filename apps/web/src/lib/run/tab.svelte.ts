@@ -7,8 +7,11 @@ export const tab = $state<{
 	note: string;
 	/** The task on this page is at work. */
 	working: boolean;
-	/** Tasks from before a refresh come back. Over once they're here, or don't come (hooks.client.ts). */
-	back?: Promise<unknown>;
+	/**
+	 * Tasks from before a refresh come back. Over once they're here, or don't come (hooks.client.ts). What it returns waits
+	 * until the page shows its own.
+	 */
+	back?: Promise<void | (() => Promise<void>)>;
 	/** Everything that has begun, whichever page it's on. */
 	tasks?: Tasks;
 	/** Looks after the tasks, and shows those that aren't on this page. */

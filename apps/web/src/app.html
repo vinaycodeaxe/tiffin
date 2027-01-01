@@ -42,7 +42,8 @@
 						var visit = performance.getEntriesByType('navigation')[0];
 						if (!history.state && (!visit || visit.type !== 'navigate'))
 							history.replaceState(here[1], '');
-						if (JSON.stringify(history.state) === JSON.stringify(here[1])) d.dataset.back = '';
+						if (JSON.stringify(history.state) === JSON.stringify(here[1]))
+							d.dataset.back = here[2] || '';
 					}
 				} catch (e) {
 					/* blocked storage: there is none */

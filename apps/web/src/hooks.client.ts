@@ -24,7 +24,7 @@ async function translate() {
 	root.lang = language.current;
 }
 
-const seconds = (n: number) => new Promise((done) => setTimeout(done, n * 1000));
+const seconds = (n: number) => new Promise<void>((done) => setTimeout(done, n * 1000));
 
 /** Tasks from before a refresh are there when the page appears, or soon after that on a busy computer. */
 async function bringBackTasks() {

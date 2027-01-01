@@ -2,6 +2,7 @@
  * Keeps tasks over a refresh. The tab's storage (lib/storage/kept-tasks.ts) has a description of each task and copies of
  * the files it needs. From these they come back before the page shows (hooks.client.ts), and go on.
  */
+import { tick } from 'svelte';
 import { engineOf, type MessageValues } from '@tiffin/core';
 import { catalogue, type Catalogue } from '#lib/catalogue.js';
 import { describe, file, gone, keep, reopen } from '#lib/storage/kept-tasks.js';
@@ -11,9 +12,12 @@ import { LONG, stays, tasks } from './tasks.svelte.js';
 
 /** Raise it when tasks are described in a way that other versions of Tiffin can't read. They drop them then. */
 const FORMAT = 1;
-/** The page and what its entry in the history has, while that names a task that will be back. So it needn't look empty (app.html). */
+/**
+ * The page, what its entry in the history has, and how far down it is, while that entry names a task that will be back. So
+ * it needn't look empty meanwhile (app.html).
+ */
 const HERE = 'tiffin:here';
-/** By then somebody has seen a result that is on their page. If it came quickly, it needn't be stored at all. */
+/** By then somebody has seen why a task on their page has failed. If that came quickly, it needn't be stored at all. */
 const SEEN = 1500;
 /** A batch can make many files a second. They're stored together, so often. */
 const PAUSE = 500;
@@ -47,11 +51,15 @@ const lost = new WeakSet<Task>();
 /** Until tasks from before a refresh are back, their description has to stay. */
 let back: Promise<void> | undefined;
 
-/** Whether the list has it, or would have it. What has just begun can be over in a moment. */
+/**
+ * Whether it's there again after a refresh: all that is in the list, and on its page a result until that is saved. What has
+ * just begun can be over in a moment.
+ */
 function worth(task: Task): boolean {
-	const { run, place } = task;
+	const { run, place, saved } = task;
 	if (!run || !place) return !!run;
-	return run.running ? run.shown : stays(task) || run.durationMs >= LONG;
+	if (run.running) return run.shown;
+	return (run.status === 'done' && !saved) || stays(task) || run.durationMs >= LONG;
 }
 
 /** A task as it is now, and the files that it needs. `complete`: all of those are stored. */
@@ -100,8 +108,9 @@ export function write(): void {
 		for (const task of tasks.items) task.safe = false;
 	const entry = JSON.stringify(history.state) ?? '';
 	const here = tasks.items.some(({ id, safe }) => safe && entry.includes(id));
+	const page = [location.href, history.state, `${Math.round(scrollY)}`];
 	try {
-		if (here) sessionStorage.setItem(HERE, JSON.stringify([location.href, history.state]));
+		if (here) sessionStorage.setItem(HERE, JSON.stringify(page));
 		else sessionStorage.removeItem(HERE);
 	} catch {
 		// Storage is blocked, and nothing of this is in it.
@@ -109,11 +118,14 @@ export function write(): void {
 }
 
 const storing = new WeakSet<Task>();
+/** Ends the pause before the next files are stored. */
+const hurry = new WeakMap<Task, () => void>();
 let checking: ReturnType<typeof setTimeout> | undefined;
 
 /** Stores the files of a task, and writes it down. */
 async function store(task: Task): Promise<void> {
 	await back;
+	if (!task.running) hurry.get(task)?.();
 	if (storing.has(task) || (task.running && lost.has(task))) return;
 	storing.add(task);
 	lost.delete(task);
@@ -125,7 +137,11 @@ async function store(task: Task): Promise<void> {
 			for (const [i, name] of stored.entries()) names.set(blobs[i]!, name);
 			if (describeTask(task)?.complete !== false) break;
 			write();
-			await new Promise((done) => setTimeout(done, PAUSE));
+			if (task.running)
+				await new Promise<void>((done) => {
+					hurry.set(task, done);
+					setTimeout(done, PAUSE);
+				});
 		}
 	} catch {
 		lost.add(task);
@@ -140,9 +156,9 @@ async function store(task: Task): Promise<void> {
 /** For an effect, which runs again when the task gets on or has other files: stores what is new. */
 export function follow(task: Task): () => void {
 	const { run, place, seen, saved, holds } = task;
-	const { running, shown, secret, waiting, queued, durationMs = 0 } = run ?? {};
+	const { running, shown, secret, waiting, queued, status, durationMs = 0 } = run ?? {};
 	void [saved, holds, shown, secret, waiting, queued];
-	const soon = place && !running && !seen && durationMs < LONG;
+	const soon = place && !running && status !== 'done' && !seen && durationMs < LONG;
 	const known = running && last.has(task) && holds.every(({ blob }) => names.has(blob));
 	const wait = soon ? SEEN : known ? written + CALM - Date.now() : 0;
 	const timer = setTimeout(() => void store(task), wait);
@@ -153,9 +169,20 @@ export function follow(task: Task): () => void {
 addEventListener('pagehide', write, { capture: true });
 document.addEventListener('visibilitychange', write);
 
-/** Brings back the tasks that this tab had before a refresh. */
-export function bringBack(): Promise<void> {
-	return (back ??= open()
+/** Waits until the page shows its task. What shows a result is code of its own, which comes a moment after the page. */
+async function shown(): Promise<void> {
+	await tick();
+	const entry = JSON.stringify(history.state) ?? '';
+	const result = tasks.items.some(({ id, run }) => entry.includes(id) && run?.results.length);
+	for (let tries = 0; result && tries < 200; tries++) {
+		if (document.querySelector('main [data-task]')) return;
+		await new Promise((done) => setTimeout(done, 10));
+	}
+}
+
+/** Brings back the tasks that this tab had before a refresh. Returns what waits until the page shows its own. */
+export async function bringBack(): Promise<() => Promise<void>> {
+	back ??= open()
 		.then((all) => {
 			tasks.items = [...all, ...tasks.items];
 			void goOn(all);
@@ -163,7 +190,9 @@ export function bringBack(): Promise<void> {
 		.finally(() => {
 			back = undefined;
 			write();
-		}));
+		});
+	await back;
+	return shown;
 }
 
 async function open(): Promise<Task[]> {
@@ -177,7 +206,10 @@ async function open(): Promise<Task[]> {
 	const [found] = await parts;
 	// One that fails misses a file, or this version of Tiffin can't read it.
 	const all = await Promise.all(stored.map((one) => read(one, crashed, found).catch(() => null)));
-	return all.filter((task) => task !== null);
+	// Somebody can also have opened another page by its address. Then it's as if they had left this one (tasks.leave).
+	const [was, is] = [sessionStorage.getItem(HERE), JSON.stringify(history.state)];
+	const left = ({ id }: Task) => !!was?.includes(id) && !is?.includes(id);
+	return all.filter((task) => task !== null).filter((task) => stays(task) || !left(task));
 }
 
 async function read(stored: Stored, crashed: boolean, found: Catalogue): Promise<Task> {

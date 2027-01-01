@@ -50,11 +50,21 @@ base.beforeEach(({ page }) => {
 
 const again = 'The page was refreshed, so this step started again.';
 
-/** How many files are stored for this test's tabs, and whether this one has described its tasks. */
-const kept = async (page: Page) => ({
-	files: Object.values(await copies(page)).flat().length,
-	described: await page.evaluate(() => !!sessionStorage.getItem('tiffin:tasks'))
-});
+/** How many files are stored for this test's tabs, and whether this one has described its tasks with all of its files. */
+async function kept(page: Page) {
+	const stored = await copies(page);
+	const { tab, files } = await page.evaluate(
+		() =>
+			JSON.parse(sessionStorage.getItem('tiffin:tasks') ?? '{}') as {
+				tab?: string;
+				files?: Record<string, string>;
+			}
+	);
+	return {
+		files: Object.values(stored).flat().length,
+		described: !!tab && (stored[tab] ?? []).every((name) => name in files!)
+	};
+}
 const nothing = { files: 0, described: false };
 
 /** Notes whether the page ever looks as if it had no task. */
@@ -86,6 +96,8 @@ const crash = (page: Page) =>
 	page.evaluate(() => {
 		window.crash = true;
 		history.replaceState(null, '');
+		// Nor does it write anything down any more.
+		Storage.prototype.setItem = Storage.prototype.removeItem = () => {};
 	});
 
 test('two tasks go on by themselves, each where it was, and the page shows its own at once', async ({
@@ -217,6 +229,96 @@ test('what is over is there as before, and nothing happens twice', async ({ page
 	// The shelf is empty after a refresh, so they can't be there a second time either.
 	await press(page, 'Clear');
 	await expect(page.getByText(/^Use files from your shelf/)).toHaveCount(0);
+});
+
+/** Done before its progress would even show. */
+async function quickly(page: Page, tools: Awaited<ReturnType<typeof scriptTools>>, name: string) {
+	const job = await page.evaluate(() => window.jobs.length);
+	await files(page).setInputFiles(photo(name));
+	await press(page, 'Compress image');
+	await tools.say(job, done(`small-${name}`));
+	await expect(results(page)).toContainText(`small-${name}`);
+	// Time enough to see it.
+	await tools.pass(2);
+}
+
+test('a quick result stays on its page until it’s saved, and counts once', async ({ page }) => {
+	const tools = await scriptTools(page);
+	await page.addInitScript(() => {
+		new MutationObserver(() => {
+			const shown = document
+				.querySelector('.workspace')
+				?.checkVisibility({ visibilityProperty: true });
+			if (shown && !document.querySelector('.results')) window.empty = true;
+		}).observe(document, { childList: true, subtree: true, attributes: true });
+	});
+	await page.goto('tools/compress-image');
+	await quickly(page, tools, 'one.png');
+	await press(page, 'Clear');
+	await quickly(page, tools, 'two.png');
+	await tools.pass(4);
+	await expect.poll(() => kept(page)).toEqual({ files: 2, described: true });
+
+	for (const top of [0, 500]) {
+		await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), top);
+		await page.reload();
+		await expect(results(page)).toContainText('small-two.png');
+		await expect(page.getByText('two.png', { exact: true })).toBeVisible();
+		await expect(button(page)).toHaveCount(0);
+		// All of it at once, and where it was.
+		expect(await page.evaluate(() => window.empty)).toBeUndefined();
+		expect(Math.abs((await page.evaluate(() => scrollY)) - top)).toBeLessThan(60);
+	}
+	expect(asked.get(page)).toBeUndefined();
+	const stats = await page.evaluate(() => localStorage['tiffin:stats'] as string);
+	expect([JSON.parse(stats), await tools.jobs(0)]).toMatchObject([{ runs: 2 }, []]);
+
+	const [download] = await Promise.all([page.waitForEvent('download'), press(page, 'Download')]);
+	expect(download.suggestedFilename()).toBe('small-two.png');
+	expect(
+		readFileSync(await download.path())
+			.subarray(1, 4)
+			.toString()
+	).toBe('PNG');
+	await expect.poll(async () => (await kept(page)).described).toBe(false);
+	await page.reload();
+	await expect(page.locator('main .drop')).toBeVisible();
+	await expect(results(page)).toHaveCount(0);
+});
+
+test('a quick result that somebody has seen goes with its page, however they leave it', async ({
+	page,
+	isMobile
+}) => {
+	const tools = await scriptTools(page);
+	await page.goto('tools/compress-image');
+	await quickly(page, tools, 'one.png');
+	await expect.poll(() => kept(page)).toEqual({ files: 2, described: true });
+	await go(page, isMobile, 'Recipes');
+	await expect.poll(() => kept(page)).toEqual(nothing);
+
+	await page.goBack();
+	await quickly(page, tools, 'two.png');
+	await expect.poll(() => kept(page)).toEqual({ files: 2, described: true });
+	// By typing another address.
+	await page.goto('recipes');
+	await expect(button(page)).toHaveCount(0);
+	await expect.poll(() => kept(page)).toEqual(nothing);
+
+	// It can still come back with Forward, and then it's as safe as before.
+	await page.goto('tools/compress-image');
+	await compress(page, tools, 'three.png');
+	await press(page, 'Start another task');
+	await quickly(page, tools, 'four.png');
+	await page.goBack();
+	await expect(card(page)).toBeVisible();
+	await expect(button(page)).toHaveCount(0);
+	await page.goForward();
+	await expect(results(page)).toContainText('small-four.png');
+	await expect.poll(() => kept(page)).toEqual({ files: 3, described: true });
+	await page.reload();
+	await expect(results(page)).toContainText('small-four.png');
+	await expect(button(page)).toHaveAccessibleName('Tasks. 1 task');
 });
 
 test('those that waited wait again, in the same order', async ({ page, isMobile }) => {
@@ -539,12 +641,12 @@ test('what nobody needs any more goes at once, and after “Erase everything” 
 }) => {
 	const tools = await scriptTools(page);
 	await page.goto('tools/compress-image');
-	// One that somebody has seen and that took a moment is never stored.
+	// A quick one, once it's saved.
 	await compress(page, tools, 'short.png');
 	await tools.say(0, done('short-small.png'));
-	await expect(results(page)).toBeVisible();
-	// Unless it was being stored just then.
-	await tools.pass(70);
+	await expect.poll(() => kept(page)).toEqual({ files: 2, described: true });
+	await Promise.all([page.waitForEvent('download'), press(page, 'Download')]);
+	await tools.pass(4);
 	await expect.poll(() => kept(page)).toEqual(nothing);
 	await page.reload();
 	await expect(page.locator('main .drop')).toBeVisible();

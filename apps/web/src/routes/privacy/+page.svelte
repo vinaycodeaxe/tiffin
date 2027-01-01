@@ -89,6 +89,16 @@
 		return () => stops.forEach((stop) => stop());
 	});
 
+	// Files go 3 seconds after nobody needs them any more (work-files.ts), such as those of a task that somebody has just left.
+	$effect(() => {
+		void tab.tasks?.items;
+		const timer = setTimeout(() => void countWork(), 4000);
+		return () => clearTimeout(timer);
+	});
+	async function countWork() {
+		work = await workBytes().catch(() => 0);
+	}
+
 	async function countNotes() {
 		notes = await notesStore.count().catch(() => null);
 	}
@@ -129,7 +139,7 @@
 		void countNotes();
 		void countInvoices();
 		readSaved();
-		work = await workBytes().catch(() => 0);
+		await countWork();
 		const est = await navigator.storage?.estimate?.();
 		if (est) usage = { used: est.usage ?? 0, quota: est.quota ?? 0 };
 		persisted = (await navigator.storage?.persisted?.()) ?? null;

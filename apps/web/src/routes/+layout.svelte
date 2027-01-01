@@ -6,7 +6,7 @@
 	import '@fontsource/atkinson-hyperlegible-next/400.css';
 	import '@fontsource/atkinson-hyperlegible-next/700.css';
 	import '../app.css';
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { dev, version } from '$app/env';
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -59,10 +59,17 @@
 		const root = document.documentElement;
 		// Signals that the app is interactive (used by end-to-end tests).
 		root.dataset.ready = 'true';
+		const start = performance.now();
 		// The page's task from before a refresh can take a moment longer (app.html).
 		void Promise.resolve(tab.back)
-			.then(tick)
-			.then(() => delete root.dataset.back);
+			.then((shown) => shown?.())
+			.then(() => {
+				const { back } = root.dataset;
+				delete root.dataset.back;
+				// It has changed the height of what's above. Later than that, somebody may have scrolled by themselves.
+				if (back && performance.now() - start < 1000)
+					scrollTo({ top: Number(back), behavior: 'instant' });
+			});
 		prefs.apply();
 		keys.init();
 		if (!isToolLocale(page.params.lang)) void prefs.restoreLanguage();

@@ -24,6 +24,7 @@
 		share
 	} from '#lib/files.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
+	import { cameBack } from '#lib/focus.js';
 	import { SITE, type PublicTaskPath } from '#lib/site.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
@@ -92,7 +93,9 @@
 		if (inputs.length === 1 && !sample && !example) return inputs[0];
 	});
 	const recipeSample = $derived(sample && !tool);
+	const back = cameBack();
 	onMount(() => {
+		if (back) return;
 		if (sample) panel.focus({ preventScroll: true });
 		// The main button is always in view, so this can start far down. Nobody is taken from a field they're filling in.
 		const { top } = panel.getBoundingClientRect();
@@ -241,6 +244,7 @@
 <section
 	class="results card"
 	class:sample
+	class:back
 	aria-label={tr('Results')}
 	bind:this={panel}
 	tabindex="-1"
@@ -462,7 +466,7 @@
 	.results > :global(*) {
 		grid-column: 1 / -1;
 	}
-	.results.sample {
+	.results:is(.sample, .back) {
 		animation: none;
 	}
 	@keyframes reveal {
