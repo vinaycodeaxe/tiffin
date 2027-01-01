@@ -19,8 +19,8 @@ const SEEN = 1500;
 const PAUSE = 500;
 /** What a step has so far can change every few seconds. While there are no new files, it's written down so often. */
 const CALM = 5000;
-/** By then it's known whether the disk had room for a copy. */
-const SURE = 10_000;
+/** By then it's known whether the disk had room for a copy. One that no task needs after all can go, too (kept-tasks.ts). */
+const SURE = 65_000;
 /** A task with a description this long, such as a book that was pasted, would leave no room for the others. */
 const LONGEST = 1_000_000;
 
