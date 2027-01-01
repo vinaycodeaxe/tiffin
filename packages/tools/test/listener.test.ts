@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isLoadFailure, renderMessage, type Look, type RunContext, type TFile } from '@tiffin/core';
-import { Listener } from '../src/media/listener';
+import { Listener, type Rest } from '../src/media/listener';
 import type { ModelFacts } from '../src/lib/whisper';
-import type { Piece } from '../src/media/speech.worker';
+import type { FindSpeech, Mark, Piece } from '../src/media/speech.worker';
 
 const sound = (name: string) => ({ name }) as unknown as Blob;
+const mark = (done: number): Mark => ({ done, found: done / 2, block: 0, memory: [] });
 /** Three windows of ten seconds from a recording of 100. The second one has two parts, with a long pause between them. */
 const pieces: Piece[] = [
-	{ window: { parts: [{ start: 0, end: 10, at: 0 }], length: 10 }, sound: sound('a') },
-	{ window: { parts: [{ start: 20, end: 25, at: 0 }, { start: 60, end: 65, at: 5 }], length: 10 }, sound: sound('b') },
-	{ window: { parts: [{ start: 90, end: 100, at: 0 }], length: 10 }, sound: sound('c') }
+	{ window: { parts: [{ start: 0, end: 10, at: 0 }], length: 10 }, sound: sound('a'), mark: mark(10) },
+	{ window: { parts: [{ start: 20, end: 25, at: 0 }, { start: 60, end: 65, at: 5 }], length: 10 }, sound: sound('b'), mark: mark(65) },
+	{ window: { parts: [{ start: 90, end: 100, at: 0 }], length: 10 }, sound: sound('c'), mark: mark(100) }
 ];
 
 /** The three workers, on the page's own thread. `write` is what the model makes of a sound, from a second of it on. */
@@ -22,8 +23,9 @@ function pretend(o: { chances?: Record<string, Record<string, number>>; write: (
 		const [name, at] = (heard?.data ?? '').split('+');
 		switch (ask) {
 			case 'open': {
-				const { threads } = what as { threads?: number };
+				const { threads, from } = what as { threads?: number } & Partial<FindSpeech>;
 				if (threads) asked.push(`open with ${threads}`);
+				if (from) left.splice(0, left.findIndex((piece) => piece.window.parts[0]!.start >= from.done));
 				return true;
 			}
 			case 'next':
@@ -77,13 +79,17 @@ function start() {
 	return { listener: new Listener(ctx), progress, shown };
 }
 const read = (listener: Listener) => listener.read(file, new Uint8Array(), new Uint8Array());
-async function listen(language?: string) {
+async function listen(language?: string, rest?: Rest) {
 	const { listener, progress, shown } = start();
-	await read(listener);
+	await listener.read(file, new Uint8Array(), new Uint8Array(), rest);
 	const found = language ?? (await listener.languages())[0]?.code;
 	const lines = [];
-	for await (const fresh of listener.write(found!, 'transcribe')) lines.push(...fresh);
-	return { found, lines: lines.map(({ start, end, text }) => [start, end, text]), hard: listener.hard, progress, shown };
+	const rests: Rest[] = [];
+	for await (const { lines: fresh, rest } of listener.write(found!, 'transcribe')) {
+		lines.push(...fresh);
+		rests.push(rest);
+	}
+	return { rests, found, lines: lines.map(({ start, end, text }) => [start, end, text]), hard: listener.hard, progress, shown };
 }
 
 describe('listening', () => {
@@ -136,6 +142,19 @@ describe('listening', () => {
 			return (await listen('en')).hard;
 		};
 		expect([await unsureOf('ab'), await unsureOf('b')]).toEqual([true, false]);
+	});
+
+	it('goes on with the rest after any window, and still knows how hard the first ones were', async () => {
+		const unsure = (name: string) => ({ ...write(name), unsure: name === 'a' });
+		pretend({ write: unsure });
+		const all = await listen('en');
+		for (const [i, rest] of all.rests.slice(0, 2).entries()) {
+			const asked = pretend({ write: unsure });
+			const again = await listen('en', JSON.parse(JSON.stringify(rest)) as Rest);
+			expect(again.lines).toEqual(all.lines.slice(2 * i + 2));
+			expect(asked.filter((what) => what.startsWith('wrote'))).toEqual(['wrote b', 'wrote c'].slice(i));
+			expect(again.rests.at(-1)).toEqual(all.rests.at(-1));
+		}
 	});
 
 	it('fails when a worker was gone before it was asked for anything', async () => {

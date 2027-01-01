@@ -16,6 +16,8 @@ export interface FindSpeech {
 	engine: Uint8Array;
 	glue: string;
 	finder: Uint8Array;
+	/** Goes on after this window. */
+	from?: Mark;
 }
 
 /** Where the reader is, in seconds. */
@@ -34,6 +36,27 @@ export interface Reading {
 export interface Piece {
 	window: Window;
 	sound: Blob;
+	/** Where another reader can go on after it. */
+	mark: Mark;
+}
+
+/** What it takes to go on after a window so that all later ones come out as if nobody had stopped. Plain data, as in JSON. */
+export interface Mark {
+	/** Speech that begins before this second is done, and so many seconds of speech that was. */
+	done: number;
+	found: number;
+	/** The finder goes on with this block of the recording, and with what it remembered then. */
+	block: number;
+	memory: number[];
+	/** Something from a moment before that block. Not if the sound was decoded on the page. */
+	sample?: Placed;
+}
+
+/** When a sample of the track is played, and how many others come before it, silence in gaps included. */
+interface Placed {
+	time: number;
+	position: number;
+	rate: number;
 }
 
 type Media = Awaited<ReturnType<typeof openMedia>>;
@@ -50,9 +73,8 @@ function toMono(planes: Float32Array[]): Float32Array {
 const DAMAGES = 100;
 
 /** All of a track that can be decoded. A damaged place ends the browser's decoder, so a new one goes on a second later. */
-async function* samples({ M, input }: Media, length: number): AsyncGenerator<AudioSample> {
+async function* samples({ M, input }: Media, length: number, from = -Infinity): AsyncGenerator<AudioSample> {
 	const track = (await input.getPrimaryAudioTrack())!;
-	let from = -Infinity;
 	for (let damages = 0; ; ) {
 		try {
 			for await (const sample of new M.AudioSampleSink(track).samples(from)) {
@@ -68,35 +90,62 @@ async function* samples({ M, input }: Media, length: number): AsyncGenerator<Aud
 	}
 }
 
-/** A recording's sound at SPEECH_RATE in small pieces, with silence where it has gaps. */
-async function* readSound(media: Media, length: number): AsyncGenerator<Float32Array> {
-	let rate = 0;
+/** So many seconds before a mark, a decoder starts to warm up, and the two rates can meet. */
+const RUN_UP = 2;
+
+/** A recording's sound at SPEECH_RATE in small pieces, with silence where it has gaps, or what comes after a mark. */
+async function* readSound(media: Media, length: number, placed: Placed[], mark?: Mark): AsyncGenerator<Float32Array> {
 	let resampler: SincResampler | undefined;
 	/** Where the next sample belongs, counted at the track's rate. */
-	let position = 0;
-	const push = (sound: Float32Array) => resampler!.push([sound])[0]!;
-	for await (const sample of samples(media, length)) {
-		if (sample.sampleRate !== rate) {
-			if (resampler) yield resampler.flush()[0] ?? new Float32Array();
-			position = Math.round((position / (rate || 1)) * sample.sampleRate);
-			rate = sample.sampleRate;
+	let { position, rate } = mark?.sample ?? { position: 0, rate: 0 };
+	/** Samples of the result that come before the mark. */
+	let known = 0;
+	const fresh = (sound: Float32Array = new Float32Array()) => {
+		const out = sound.subarray(Math.min(known, sound.length));
+		known -= sound.length - out.length;
+		return out;
+	};
+	const push = (sound: Float32Array) => {
+		if (!resampler) {
+			// At every full second both rates meet, so from there on it's the same as without a stop.
+			const early = Math.min(sound.length, (rate - (position % rate)) % rate);
+			position += early;
+			sound = sound.subarray(early);
+			if (!sound.length) return sound;
 			resampler = new SincResampler(rate, SPEECH_RATE, 8);
+			known = Math.max(0, (mark?.block ?? 0) * BLOCK - (position / rate) * SPEECH_RATE);
+		}
+		position += sound.length;
+		return fresh(resampler.push([sound])[0]);
+	};
+	let from = mark?.sample?.time;
+	for await (const sample of samples(media, length, from === undefined ? from : from - 1)) {
+		const { timestamp, sampleRate } = sample;
+		if (from !== undefined) {
+			if (timestamp < from - 0.001) {
+				sample.close();
+				continue;
+			}
+			position += Math.round((timestamp - from) * rate);
+			from = undefined;
+		}
+		if (sampleRate !== rate) {
+			if (resampler) yield fresh(resampler.flush()[0]);
+			position = Math.round((position / (rate || 1)) * sampleRate);
+			rate = sampleRate;
+			if (resampler) resampler = new SincResampler(rate, SPEECH_RATE, 8);
 		}
 		const sound = toMono(samplePlanes(sample));
-		const start = Math.round(sample.timestamp * rate);
+		const start = Math.round(timestamp * rate);
 		sample.close();
 		// Many files round their times to a thousandth of a second.
-		for (let gap = start - position; gap > rate / 20; gap = start - position) {
-			const silence = Math.min(gap, rate);
-			yield push(new Float32Array(silence));
-			position += silence;
-		}
+		for (let gap = start - position; gap > rate / 20; gap = start - position) yield push(new Float32Array(Math.min(gap, rate)));
 		const early = position - start > (position ? rate / 20 : 0) ? position - start : 0;
 		if (early >= sound.length) continue;
+		if (!early && timestamp - (placed.at(-1)?.time ?? -Infinity) >= 1) placed.push({ time: timestamp, position, rate });
 		yield push(sound.subarray(early));
-		position += sound.length - early;
 	}
-	yield resampler?.flush()[0] ?? new Float32Array();
+	yield fresh(resampler?.flush()[0]);
 }
 
 /** A few seconds of a recording. */
@@ -121,6 +170,9 @@ async function soundOf({ M, input }: Media, at: number): Promise<Float32Array> {
 /** The finder also wants the end of the frame before. */
 const CONTEXT = 64;
 
+/** Numbers that the finder passes on from one frame to the next. */
+const STATE = 2 * 128;
+
 /** Says for each frame of a recording how likely somebody speaks. It remembers what came before. */
 class SpeechFinder {
 	#state: Ort.Tensor;
@@ -129,10 +181,16 @@ class SpeechFinder {
 
 	constructor(
 		private readonly ort: typeof Ort,
-		private readonly session: Ort.InferenceSession
+		private readonly session: Ort.InferenceSession,
+		memory: number[] = new Array<number>(STATE + CONTEXT).fill(0)
 	) {
-		this.#state = new ort.Tensor('float32', new Float32Array(2 * 128), [2, 1, 128]);
+		this.#state = new ort.Tensor('float32', Float32Array.from(memory.slice(0, STATE)), [2, 1, 128]);
+		this.#heard.set(memory.slice(STATE), SPEECH_FRAME);
 		this.#rate = new ort.Tensor('int64', BigInt64Array.from([BigInt(SPEECH_RATE)]), []);
+	}
+
+	get memory(): number[] {
+		return [...(this.#state.data as Float32Array), ...this.#heard.subarray(SPEECH_FRAME)];
 	}
 
 	async score(sound: Float32Array): Promise<number[]> {
@@ -151,6 +209,7 @@ class SpeechFinder {
 
 /** Samples that are scored and kept together, about a minute. */
 const BLOCK = 2048 * SPEECH_FRAME;
+const blockOf = (second: number) => Math.floor((second * SPEECH_RATE) / BLOCK);
 
 /** What's found and not fetched yet. */
 const pieces: Piece[] = [];
@@ -172,10 +231,15 @@ async function listenIn(soundAt: (start: number) => Promise<Float32Array>, lengt
 	return places;
 }
 
-async function find(sound: AsyncIterable<Float32Array>, length: number, finder: SpeechFinder, places: Place[]) {
+async function find(sound: AsyncIterable<Float32Array>, length: number, finder: SpeechFinder, places: Place[], placed: Placed[], from?: Mark) {
 	/** The recording in blocks of 16-bit numbers, as long as windows can still need them. */
 	const blocks = new Map<number, Int16Array>();
-	const scores: number[] = [];
+	/** What the finder remembers at the start of each block. */
+	const memories = new Map([[from?.block ?? 0, finder.memory]]);
+	const scores: number[] = new Array<number>(((from?.block ?? 0) * BLOCK) / SPEECH_FRAME).fill(0);
+	/** Speech that is done. */
+	const before = { start: 0, end: from?.found ?? 0 };
+	let found = before.end;
 	let block = new Float32Array(BLOCK);
 	let filled = 0;
 	let sent = 0;
@@ -196,20 +260,29 @@ async function find(sound: AsyncIterable<Float32Array>, length: number, finder: 
 		}
 		return new Blob([out]);
 	};
+	const markAfter = ({ parts }: Window): Mark => {
+		const { end, whole = end } = parts.at(-1)!;
+		const block = blockOf(whole);
+		const sample = placed.findLast(({ position, rate }) => position / rate <= (block * BLOCK) / SPEECH_RATE - RUN_UP);
+		found += lengthOf(parts);
+		return { done: end, found, block, memory: memories.get(block)!, sample };
+	};
 	const use = async (last: boolean) => {
 		const number = (scores.length * SPEECH_FRAME) / BLOCK;
 		blocks.set(number, Int16Array.from(block.subarray(0, filled), (value) => Math.max(-1, Math.min(1, value)) * 32767));
 		if (filled) scores.push(...(await finder.score(block.subarray(0, filled))));
-		const parts = speechParts(scores);
+		memories.set(number + 1, finder.memory);
+		const parts = speechParts(scores).filter(({ start }) => start >= (from?.done ?? 0));
 		const windows = speechWindows(parts);
 		// More speech can still go into the last one.
 		const ready = last ? windows.length : windows.length - 1;
-		for (; sent < ready; sent++) pieces.push({ window: windows[sent]!, sound: cut(windows[sent]!) });
+		for (; sent < ready; sent++) pieces.push({ window: windows[sent]!, sound: cut(windows[sent]!), mark: markAfter(windows[sent]!) });
 		const needed = windows[sent]?.parts[0]!.start ?? Infinity;
 		for (const old of blocks.keys()) if (old < number && (old + 1) * BLOCK < needed * SPEECH_RATE) blocks.delete(old);
 		const read = last ? length : Math.min(length, (scores.length * SPEECH_FRAME) / SPEECH_RATE);
 		const open = (pieces[0]?.window ?? windows[sent])?.parts[0]!.start ?? read;
-		tell({ read, open, found: lengthOf(parts), speech: expectSpeech(parts, places, read, length), length } satisfies Reading);
+		const all = [before, ...parts];
+		tell({ read, open, found: lengthOf(all), speech: expectSpeech(all, places, read, length), length } satisfies Reading);
 		wake();
 		block = new Float32Array(BLOCK);
 		filled = 0;
@@ -229,7 +302,7 @@ async function find(sound: AsyncIterable<Float32Array>, length: number, finder: 
 answerCalls({
 	newVideoSize,
 	/** Starts to read. False when this browser can only decode the sound on the page. */
-	async open({ file, sound, engine, glue, finder }: FindSpeech): Promise<boolean> {
+	async open({ file, sound, engine, glue, finder, from }: FindSpeech): Promise<boolean> {
 		const media = sound ? null : await openMedia(file).catch(() => null);
 		const track = await media?.input.getPrimaryAudioTrack();
 		// Nobody speaks in a silent film.
@@ -238,12 +311,13 @@ answerCalls({
 		const ort = await startOrt(engine, glue, 1);
 		const session = await ort.InferenceSession.create(finder, { executionProviders: ['wasm'] });
 		const length = sound ? sound.length / SPEECH_RATE : await media!.input.computeDuration();
-		const all = sound ? (async function* () { yield sound; })() : readSound(media!, length);
+		const placed: Placed[] = [];
+		const all = sound ? (async function* () { yield sound.subarray((from?.block ?? 0) * BLOCK); })() : readSound(media!, length, placed, from);
 		const soundAt = sound ? async (at: number) => sound.slice(at * SPEECH_RATE, (at + PLACE_LENGTH) * SPEECH_RATE) : (at: number) => soundOf(media!, at);
-		const finderFor = () => new SpeechFinder(ort, session);
+		const finderFor = (memory?: number[]) => new SpeechFinder(ort, session, memory);
 		void listenIn(soundAt, length, finderFor)
 			.catch(() => [])
-			.then((places) => find(all, length, finderFor(), places))
+			.then((places) => find(all, length, finderFor(from?.memory), places, placed, from))
 			.catch((error: unknown) => (failure = error))
 			.finally(() => {
 				finished = true;

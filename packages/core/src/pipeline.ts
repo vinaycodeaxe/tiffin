@@ -18,6 +18,9 @@ export interface JobHooks {
 	onStart?: () => void;
 	/** The run that the job belongs to, as the executor knows it. */
 	task?: unknown;
+	/** As `keep` and `kept` in RunContext. */
+	onKeep?: (state: unknown) => void;
+	kept?: unknown;
 	/** Position in the current map segment, independent of completion order and duplicate names. */
 	item?: { index: number; count: number; step: number; part?: number };
 }
@@ -101,6 +104,17 @@ export interface Checkpoint {
 	errors: PipelineError[];
 	/** Where to go on, counting follow-ups. */
 	at: number;
+	/** How far the next step has come with these files (RunContext.keep). */
+	begun?: Begun[];
+}
+
+export interface Begun {
+	/** Which of the files it is, unless the step takes them all at once. */
+	item?: number;
+	/** The settings. With others, it's worth nothing. */
+	params: Params;
+	/** Plain data, as in JSON. */
+	state: unknown;
 }
 
 export interface PipelineError {
@@ -219,6 +233,10 @@ export async function runPipeline(
 	let current = from?.files ?? inputs;
 	let { made, passed } = from ?? { made: [], passed: [] };
 
+	/** What a new run can go on from: at first only the files. */
+	let checkpoint: Checkpoint = from ?? { at, finished: 0, settled: 0, files: inputs, made, passed, errors: [] };
+	const begun = new Map<number | undefined, Begun>(from?.begun?.map((one) => [one.item, one]));
+
 	let fatal: unknown = null;
 	/** Set when a step with `onError: 'stop'` fails; surfaces the real error instead of "Cancelled". */
 	let stopError: unknown = null;
@@ -261,11 +279,32 @@ export async function runPipeline(
 	};
 
 	/** `next` can start from these files. */
-	function keep(next: number, files: TFile[], begun?: Pick<Checkpoint, 'settled' | 'made' | 'passed'>) {
+	function keep(next: number, files: TFile[], done?: Pick<Checkpoint, 'settled' | 'made' | 'passed'>) {
 		const step = resolved[next];
 		if (!step || !files.length) return;
 		const settled = (resolved[next - 1]?.index ?? -1) + 1;
-		events.onCheckpoint?.({ at: next, finished: step.index, files, errors: [...errors], settled, made: [], passed: [], ...begun });
+		if (next !== checkpoint.at) begun.clear();
+		checkpoint = { at: next, finished: step.index, files, errors: [...errors], settled, made: [], passed: [], ...done };
+		tell();
+	}
+
+	function tell() {
+		events.onCheckpoint?.({ ...checkpoint, begun: begun.size ? [...begun.values()] : undefined });
+	}
+
+	/** Lets a job keep what it has done so far, if it works on a file of the checkpoint and not with a password. */
+	function keeping(next: number, item?: number): Pick<JobHooks, 'kept' | 'onKeep'> {
+		const { tool, params } = resolved[next]!;
+		if (next !== checkpoint.at || tool.params.some(({ id, secret }) => secret && params[id])) return {};
+		const before = begun.get(item);
+		return {
+			kept: before && JSON.stringify(before.params) === JSON.stringify(params) ? before.state : undefined,
+			onKeep(state) {
+				if (signal.aborted) return;
+				begun.set(item, { item, params, state });
+				tell();
+			}
+		};
 	}
 
 	function failed(step: ResolvedStep, e: unknown, which: Pick<PipelineError, 'file' | 'item'> = {}): PipelineError {
@@ -305,6 +344,7 @@ export async function runPipeline(
 		try {
 			const out = await executor.run(tool, take, step.params, {
 				signal,
+				...keeping(resolved.indexOf(step)),
 				onProgress(fraction, message, stage) {
 					if (!stage) done = Math.min(1, fraction);
 					tick(message, stage && fraction);
@@ -401,6 +441,8 @@ export async function runPipeline(
 					try {
 						const made = await executor.run(step.tool, [f], step.params, {
 							signal,
+							// One file has each step to itself. Of several, only the first step works on what's in the checkpoint.
+							...(files.length === 1 || !k ? keeping(at + k, files.length === 1 ? part : i) : {}),
 							item: { index: i, count: files.length, step: step.index, part: batch.length > 1 ? part : undefined },
 							onStart() {
 								since = performance.now();
@@ -482,6 +524,7 @@ export async function runPipeline(
 				const i = upcoming++;
 				if (results[i]) continue;
 				results[i] = await turn(i);
+				if (files.length > 1) begun.delete(i);
 				// With nothing made yet, all of them can as well start again.
 				if (files.length > 1 && results.some((r) => r?.length))
 					keep(at, files, { settled: last.index + 1, made: [...results], passed: track.map((t) => t.settled) });

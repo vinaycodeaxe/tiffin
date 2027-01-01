@@ -30,12 +30,13 @@ let work: typeof import('#lib/storage/work-files.js') | undefined;
 
 /** Messages posted back by tool.worker.ts. */
 interface WorkerReply {
-	type: 'progress' | 'log' | 'show' | 'disk' | 'done' | 'error';
+	type: 'progress' | 'log' | 'show' | 'keep' | 'disk' | 'done' | 'error';
 	id: number;
 	fraction?: number;
 	message?: UiMessage;
 	stage?: 'prepare';
 	look?: Look;
+	state?: unknown;
 	files?: TFile[];
 	/** The names of those that are files in private storage (work-files.ts). */
 	stored?: (string | undefined)[];
@@ -154,6 +155,7 @@ class WorkerPool {
 		if (!job) return;
 		if (msg.type === 'progress') job.hooks.onProgress(msg.fraction ?? 0, msg.message, msg.stage);
 		else if (msg.type === 'log') job.hooks.onLog(msg.message ?? '');
+		else if (msg.type === 'keep') job.hooks.onKeep?.(msg.state);
 		else if (msg.type === 'disk') work?.begun(msg.name!);
 		else if (msg.type === 'done' || msg.type === 'error') {
 			this.jobs.delete(msg.id);
@@ -189,6 +191,7 @@ class WorkerPool {
 				tool: tool.id,
 				files,
 				params,
+				kept: hooks.kept,
 				device: getDevice(),
 				assets: assetUrl('/'),
 				packs: packsUrl(),
@@ -231,6 +234,8 @@ async function runMain(
 			progress: paced(hooks.onProgress),
 			log: hooks.onLog,
 			show: (look) => show(look, hooks),
+			keep: hooks.onKeep,
+			kept: hooks.kept,
 			device: getDevice(),
 			assetUrl,
 			packsUrl: packsUrl(),

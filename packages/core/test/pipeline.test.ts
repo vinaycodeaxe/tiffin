@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ToolRegistry } from '../src/registry';
 import { renderMessage } from '../src/message';
-import { runPipeline, type Checkpoint, type Executor, type ItemState, type JobHooks, type StepProgress } from '../src/pipeline';
+import { runPipeline, type Checkpoint, type Executor, type ItemState, type JobHooks, type PipelineStep, type StepProgress } from '../src/pipeline';
 import { ToolError, type TFile, type ToolDefinition, type ToolMeta } from '../src/types';
 
 const seo = { answer: 'x', steps: [] };
@@ -64,6 +64,15 @@ const tools: ToolMeta[] = [
 			}
 		],
 		combine: { when: 'output', equals: 'all' }
+	},
+	{
+		...base,
+		id: 'img.locked',
+		title: 'Locked',
+		accepts: ['text/plain'],
+		produces: ['text/plain'],
+		batch: 'map',
+		params: [{ id: 'password', label: 'Password', type: 'text', default: '', secret: true }]
 	}
 ];
 const registry = new ToolRegistry(tools);
@@ -438,6 +447,50 @@ describe('going on from finished work', () => {
 		expect(calls).toEqual(['zip:a+b']);
 		expect(phases).toEqual(['start', 'done']);
 		expect(result.files.map((f) => f.name)).toEqual(['joined.txt']);
+	});
+
+	it('gives a job back how far it was, with the same file and settings', async () => {
+		/** Every job keeps the name of its file, and says what it got. The run is stopped in the middle of one of them. */
+		async function run(steps: PipelineStep[], files: TFile[], stopAt = '', from?: Checkpoint) {
+			const [jobs, kept]: [string[], Checkpoint[]] = [[], []];
+			const controller = new AbortController();
+			const inner = executor();
+			await runPipeline(steps, files, {
+				registry,
+				concurrency: 1,
+				signal: controller.signal,
+				from,
+				executor: {
+					run(tool, inputs, params, hooks) {
+						const name = inputs.map((file) => file.name).join('+');
+						jobs.push(`${tool.id} ${name}${hooks.kept ? ` from ${hooks.kept as string}` : ''}${hooks.onKeep ? '' : ', keeps nothing'}`);
+						hooks.onKeep?.(`half of ${name}`);
+						if (`${tool.id} ${name}` === stopAt) controller.abort();
+						return inner.run(tool, inputs, params, hooks);
+					}
+				},
+				events: { onCheckpoint: (c) => kept.push(c) }
+			}).catch((error: Error) => jobs.push(error.name));
+			// Everything but the files survives a refresh as text.
+			const { files: now = [], made = [], ...rest } = kept.at(-1) ?? {};
+			return { jobs, from: { ...(JSON.parse(JSON.stringify(rest)) as Checkpoint), files: now, made } };
+		}
+		const [a, b, c] = [txt('a', '1'), txt('b', '2'), txt('c', '3')];
+		const two = [{ tool: 'img.upper' }, { tool: 'img.one-or-all', params: { output: 'each' } }];
+		const second = await run(two, [a], 'img.one-or-all a');
+		expect((await run(two, [], '', second.from)).jobs).toEqual(['img.one-or-all a from half of a']);
+		expect((await run([two[0]!, { tool: 'img.one-or-all', params: { output: 'all' } }], [], '', second.from)).jobs).toEqual(['img.one-or-all a']);
+
+		const batch = await run(two, [a, b, c], 'img.upper b');
+		expect(batch.jobs).toEqual(['img.upper a', 'img.one-or-all a, keeps nothing', 'img.upper b', 'AbortError']);
+		expect((await run(two, [], '', batch.from)).jobs).toEqual([
+			'img.upper b from half of b',
+			'img.one-or-all b, keeps nothing',
+			'img.upper c',
+			'img.one-or-all c, keeps nothing'
+		]);
+		expect((await run([{ tool: 'zip' }], [], '', (await run([{ tool: 'zip' }], [a, b], 'zip a+b')).from)).jobs).toEqual(['zip a+b from half of a+b']);
+		expect((await run([{ tool: 'img.locked', params: { password: 'x' } }], [a])).jobs).toEqual(['img.locked a, keeps nothing']);
 	});
 
 	it('ends with the step that failed, and what came before it is kept', async () => {
