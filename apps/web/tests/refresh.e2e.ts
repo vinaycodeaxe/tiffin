@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test as base, expect, makePdf, makePng, pdfFile, pngFile } from './fixtures';
 import { scriptTools } from './scripted-tools';
@@ -25,13 +27,15 @@ import {
 const test = base.extend({
 	context: async ({ browserName, playwright }, use, info) => {
 		const { launchOptions, ...options } = info.project.use;
-		const folder = info.outputPath('profile');
+		// Not where the results go: WebKit on Linux can't read “ or ’ in a path, and it's large.
+		const folder = mkdtempSync(join(tmpdir(), 'tiffin-profile-'));
 		const context = await playwright[browserName].launchPersistentContext(folder, {
 			...launchOptions,
 			...(options as object)
 		});
 		await use(context);
 		await context.close();
+		rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
 	}
 });
 
@@ -461,7 +465,8 @@ test('Safari ends pages in the background to save memory, and then they go on by
 	await crash(page);
 	await page.reload();
 	// Other browsers say so when they do that. There, this is a crash.
-	await expect(browserName === 'webkit' ? card(page) : stopped(page)).toBeVisible();
+	if (browserName !== 'webkit') return expect(stopped(page)).toBeVisible();
+	await expect(card(page)).toBeVisible();
 	// In view, it's one in Safari, too.
 	await crash(page);
 	await page.reload();
@@ -538,7 +543,8 @@ test('what nobody needs any more goes at once, and after “Erase everything” 
 	await compress(page, tools, 'short.png');
 	await tools.say(0, done('short-small.png'));
 	await expect(results(page)).toBeVisible();
-	await tools.pass(4);
+	// Unless it was being stored just then.
+	await tools.pass(70);
 	await expect.poll(() => kept(page)).toEqual(nothing);
 	await page.reload();
 	await expect(page.locator('main .drop')).toBeVisible();

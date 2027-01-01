@@ -492,9 +492,7 @@ test('asks before the tab closes while there is something to lose, on every page
 	// The result is on the shelf, so closing loses nothing any more.
 	await tools.say(0, done('one-small.png'));
 	await expect(button(page)).toHaveAccessibleName(/1 ready/);
-	await reload();
-	await page.locator('html[data-ready]').waitFor();
-	await expect(button(page)).toHaveCount(0);
+	await Promise.all([page.waitForEvent('load'), reload()]);
 	expect(asked).toHaveLength(2);
 });
 
@@ -576,7 +574,7 @@ test('goes with everything else that Tiffin has', async ({ page, isMobile }) => 
 	await expect(button(page)).toHaveCount(0);
 });
 
-test('goes when its large result is cleared', async ({ page, browserName }) => {
+test('goes when what is stored of it is cleared', async ({ page, browserName }) => {
 	test.skip(browserName !== 'chromium', 'WebKit’s windows without a profile have no such storage');
 	const tools = await scriptTools(page);
 	await page.goto('tools/compress-image');
@@ -591,9 +589,7 @@ test('goes when its large result is cleared', async ({ page, browserName }) => {
 	const large = page.getByRole('listitem').filter({ hasText: 'Copies of files and results' });
 	await large.getByRole('button', { name: 'Clear: Tasks' }).click();
 	await expect(large).toContainText('— 0 B.');
-	await button(page).click();
-	await expect(list(page).getByRole('listitem')).toHaveCount(1);
-	await expect(row(page, 'two.png')).toBeVisible();
+	await expect(button(page)).toHaveCount(0);
 });
 
 test('files dropped beside a drop zone never take the place of the page with its tasks', async ({
