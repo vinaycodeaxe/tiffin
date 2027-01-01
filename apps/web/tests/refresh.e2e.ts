@@ -547,6 +547,40 @@ test('a run that ends just before a refresh counts once', async ({ page, isMobil
 	expect(JSON.parse(stats)).toMatchObject({ runs: 1 });
 });
 
+test('what Safari can’t read any more while the page goes is no failure', async ({
+	page,
+	browserName
+}) => {
+	const tools = await scriptTools(page);
+	// iPhones have no such event.
+	await page.addInitScript(() =>
+		addEventListener('beforeunload', (e) => window.phone && e.stopImmediatePropagation(), true)
+	);
+	await page.goto('tools/compress-image');
+	await compress(page, tools, 'one.png');
+	await expect.poll(() => kept(page)).toEqual({ files: 1, described: true });
+	for (const phone of browserName === 'webkit' ? [false, true] : [false]) {
+		await Promise.all([
+			page.waitForEvent('load'),
+			page.evaluate((phone) => {
+				window.phone = phone;
+				const error = { name: 'NotReadableError', message: 'The I/O read operation failed.' };
+				const stop = () => window.jobs[0]!.reply({ type: 'error', error });
+				if (phone) stop();
+				else addEventListener('beforeunload', () => queueMicrotask(stop));
+				setTimeout(() => location.reload(), 100);
+			}, phone)
+		]);
+		await expect(card(page)).toContainText(again);
+		await expect(stopped(page)).toHaveCount(0);
+		await tools.jobs(1);
+	}
+	// One that comes while the page stays is one.
+	await tools.say(0, { type: 'error', name: 'NotReadableError', message: 'It is gone.' });
+	await tools.pass(12);
+	await expect(stopped(page)).toContainText('The file can’t be read any more.');
+});
+
 test('each tab keeps its own, also one that is a copy of another', async ({ page, context }) => {
 	const tools = await scriptTools(page);
 	await page.goto('tools/compress-image');
@@ -654,5 +688,6 @@ declare global {
 		/** The page has looked as if it had no task. */
 		empty?: boolean;
 		crash?: boolean;
+		phone?: boolean;
 	}
 }

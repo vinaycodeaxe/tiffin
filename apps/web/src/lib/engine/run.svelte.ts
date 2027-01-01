@@ -18,6 +18,7 @@ import {
 } from '@tiffin/core';
 
 import { meetsSizeTarget } from '@tiffin/tools/lib/byte-limits';
+import { onceSure } from './going';
 import type { Task } from './queue';
 import type { Sample, Shown } from './time-left';
 import { catalogue } from '#lib/catalogue.js';
@@ -364,6 +365,10 @@ export class RunState {
 						const turn = turns(hooks);
 						const out = await (opts.executor ?? executor)
 							.run(tool, inputs, params, turn.hooks)
+							.catch((error: unknown) => {
+								if (signal.aborted) throw error;
+								return onceSure(error);
+							})
 							.finally(turn.over);
 						held.step(inputs, out);
 						signal.throwIfAborted();
