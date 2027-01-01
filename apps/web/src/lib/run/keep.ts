@@ -2,7 +2,7 @@
  * Keeps tasks over a refresh. The tab's storage (lib/storage/kept-tasks.ts) has a description of each task and copies of
  * the files it needs. From these they come back before the page shows (hooks.client.ts), and go on.
  */
-import type { MessageValues } from '@tiffin/core';
+import { engineOf, type MessageValues } from '@tiffin/core';
 import { catalogue, type Catalogue } from '#lib/catalogue.js';
 import { describe, file, keep, reopen } from '#lib/storage/kept-tasks.js';
 import { revive, save, type SavedTask } from './saved-task.js';
@@ -22,6 +22,8 @@ const LONGEST = 1_000_000;
 
 interface Description {
 	format: number;
+	/** Nobody was looking at the page. */
+	away: boolean;
 	tasks: Stored[];
 }
 interface Stored {
@@ -86,7 +88,7 @@ export function write(): void {
 		if (stored) described.push(now?.complete ? stored : { ...stored, counted: done });
 		for (const name of [...(stored?.files ?? []), ...(now?.files ?? [])]) needed.add(name);
 	}
-	const all: Description = { format: FORMAT, tasks: described };
+	const all: Description = { format: FORMAT, away: document.hidden, tasks: described };
 	if (!describe(described.length ? all : undefined, [...needed]))
 		for (const task of tasks.items) task.safe = false;
 	const here = tasks.items.find((task) => task.place && task.safe);
@@ -136,7 +138,7 @@ export function follow(task: Task): () => void {
 
 // Early, as the storage deletes what isn't written down when the page goes.
 addEventListener('pagehide', write, { capture: true });
-document.addEventListener('visibilitychange', () => document.hidden && write());
+document.addEventListener('visibilitychange', write);
 
 /** Brings back the tasks that this tab had before a refresh. */
 export function bringBack(): Promise<void> {
@@ -153,13 +155,15 @@ export function bringBack(): Promise<void> {
 
 async function open(): Promise<Task[]> {
 	const before = await reopen();
-	const { format, tasks: stored } = (before?.tasks ?? {}) as Partial<Description>;
+	const { format, away, tasks: stored } = (before?.tasks ?? {}) as Partial<Description>;
 	if (!before || format !== FORMAT || !stored) return [];
+	// Short of memory, Safari ends pages that nobody looks at. Unlike Chrome, it doesn't tell them afterwards.
+	const crashed = !before.left && !(away && engineOf() === 'webkit');
 	const [found] = await Promise.all([catalogue(), loadRuntime()]);
 	const all: Task[] = [];
 	for (const one of stored)
 		try {
-			all.push(await read(one, !before.left, found));
+			all.push(await read(one, crashed, found));
 		} catch {
 			// One of its files is gone, or this version of Tiffin can't read it.
 		}

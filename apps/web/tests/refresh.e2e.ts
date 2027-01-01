@@ -285,16 +285,19 @@ test('what failed or was stopped after a finished step can still go on', async (
 	expect((await tools.jobs(2))[1]!.files).toEqual(['failed-clean.mp3']);
 });
 
+/** A page that crashes never gets to say that it goes. */
+const crashable = (page: Page) =>
+	page.addInitScript(() => {
+		for (const name of ['pagehide', 'visibilitychange'])
+			addEventListener(name, (event) => window.crash && event.stopImmediatePropagation(), true);
+	});
+
 test('after a crash they are stopped, and only go on when somebody wants that', async ({
 	page,
 	isMobile
 }) => {
 	const tools = await scriptTools(page);
-	// A page that crashes never gets to say that it goes.
-	await page.addInitScript(() => {
-		for (const name of ['pagehide', 'visibilitychange'])
-			addEventListener(name, (event) => window.crash && event.stopImmediatePropagation(), true);
-	});
+	await crashable(page);
 	await page.goto('tools/compress-image');
 	await compress(page, tools, 'one.png');
 	await go(page, isMobile, 'Recipes');
@@ -325,6 +328,29 @@ test('after a crash they are stopped, and only go on when somebody wants that', 
 	await expect(stopped(page)).toContainText('The tool stopped unexpectedly.');
 	await press(page, 'Try again');
 	expect((await tools.jobs(2))[1]!.files).toEqual(['one.png']);
+});
+
+test('Safari ends pages in the background to save memory, and then they go on by themselves', async ({
+	page,
+	browserName
+}) => {
+	const tools = await scriptTools(page);
+	await crashable(page);
+	await page.goto('tools/compress-image');
+	await compress(page, tools, 'one.png');
+	await expect.poll(() => kept(page)).toEqual({ files: 1, described: true });
+	await page.evaluate(() => {
+		Object.defineProperty(document, 'hidden', { value: true });
+		document.dispatchEvent(new Event('visibilitychange'));
+		window.crash = true;
+	});
+	await page.reload();
+	// Other browsers say so when they do that. There, this is a crash.
+	await expect(browserName === 'webkit' ? card(page) : stopped(page)).toBeVisible();
+	// In view, it's one in Safari, too.
+	await page.evaluate(() => (window.crash = true));
+	await page.reload();
+	await expect(stopped(page)).toContainText('The tool stopped unexpectedly.');
 });
 
 for (const [what, path, start] of [
