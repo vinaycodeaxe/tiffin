@@ -1,11 +1,13 @@
 /**
- * This tab's files in the browser's private storage (work-folder.ts). They're the page's memory, not something it keeps.
+ * This tab's stored files (work-folder.ts). They're the page's memory, not something it keeps.
  * Each is deleted once nothing here uses it any more and no task needs it after a refresh (kept-tasks.ts), and all of them
  * once the tab is gone for good. Nobody can tell that from a refresh at first. So the service worker looks a while later
  * whether the tab is back, and what it can't delete goes at a later visit.
  */
+import { bytesOfCopies, eraseCopies, tabsWithCopies } from './copies.js';
 import type { Hold } from './held-files.js';
 import {
+	filesOf,
 	FOLDER,
 	folderOf,
 	lockOf,
@@ -113,7 +115,7 @@ async function open(): Promise<Before | undefined> {
 	}
 	tab = before.tab;
 	changeAbsent((tabs) => delete tabs[tab]);
-	const names = await namesIn(await folderOf(tab));
+	const names = await filesOf(tab);
 	for (const name of names) if (!(name in before.files)) void removeFile(tab, name);
 	const files = Object.entries(before.files);
 	if (files.length && !files.some(([name]) => names.includes(name))) return void forget();
@@ -212,7 +214,12 @@ export const hold: Hold = (files) => {
 
 /** Deletes what closed tabs have left behind. One that may still come back keeps its files for a day. */
 export async function tidy(): Promise<void> {
-	const all = async () => namesIn(await workFolder().catch(() => null));
+	const all = async () => [
+		...new Set([
+			...(await namesIn(await workFolder().catch(() => null))),
+			...(await tabsWithCopies())
+		])
+	];
 	const { held = [] } = await navigator.locks.query();
 	for (const name of await all()) {
 		if (held.some((lock) => lock.name === lockOf(name))) continue;
@@ -230,7 +237,7 @@ export async function tidy(): Promise<void> {
 /** Bytes in all of these files, those of other tabs too. */
 export async function workBytes(): Promise<number> {
 	const work = await workFolder().catch(() => null);
-	let bytes = 0;
+	let bytes = await bytesOfCopies();
 	if (work)
 		for await (const folder of work.values()) {
 			if (folder.kind !== 'directory') continue;
@@ -249,5 +256,5 @@ export async function eraseWork(): Promise<void> {
 	forget();
 	// Without private storage, as in some private windows, there's nothing in it.
 	const root = await navigator.storage?.getDirectory?.().catch(() => null);
-	if (root) await remove(root, FOLDER, 1500);
+	await Promise.all([eraseCopies(), root && remove(root, FOLDER, 1500)]);
 }

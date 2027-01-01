@@ -1,12 +1,13 @@
 /**
- * Each tab's files in the browser's private storage: work/<tab>/<job>-<number>.mp4 for results too large for memory
- * (@tiffin/tools/lib/result-file), and work/<tab>/copy-<number> for what its tasks need after a refresh (kept-tasks.ts).
- * While a tab is open, its page holds a lock with its name. Pages, their workers and the service worker use this.
+ * Each tab's stored files. Results too large for memory (@tiffin/tools/lib/result-file) are work/<tab>/<job>-<number>.mp4
+ * in the browser's private storage. Copies of what its tasks need after a refresh (kept-tasks.ts) are in a database
+ * (copies.ts). While a tab is open, its page holds a lock with its name. Pages, their workers and the service
+ * worker use this.
  */
 import type { Disk } from '@tiffin/core';
+import { copiesOf, isCopy, removeCopies, timeOf } from './copies.js';
 
 export const FOLDER = 'work';
-export const COPY = 'copy-';
 
 export const lockOf = (tab: string) => `tiffin-work-${tab}`;
 
@@ -31,6 +32,12 @@ export async function namesIn(folder: FileSystemDirectoryHandle | null): Promise
 	return names;
 }
 
+/** Everything that's stored for a tab. */
+export const filesOf = async (tab: string) => [
+	...(await namesIn(await folderOf(tab))),
+	...(await copiesOf(tab))
+];
+
 /** A worker that was stopped lets go of its file a moment later. So this tries for so many milliseconds. */
 export async function remove(folder: FileSystemDirectoryHandle, name: string, patience: number) {
 	for (let wait = 100, waited = 0; ; waited += wait, wait *= 2)
@@ -44,17 +51,19 @@ export async function remove(folder: FileSystemDirectoryHandle, name: string, pa
 }
 
 export async function removeFile(tab: string, name: string): Promise<void> {
+	if (isCopy(name)) return removeCopies(tab, name).catch(() => {});
 	const folder = await folderOf(tab);
 	if (folder) await remove(folder, name, 10_000).catch(() => {});
 }
 
-/** Deletes the files of a tab, unless it's open. */
-export async function removeTab(tab: string): Promise<void> {
-	await navigator.locks.request(lockOf(tab), { ifAvailable: true }, async (closed) => {
-		const work = closed && (await workFolder().catch(() => null));
-		if (work) await remove(work, tab, 1000);
+/** Deletes the files of a tab, unless it's open. True when nothing is left. */
+export const removeTab = (tab: string): Promise<boolean> =>
+	navigator.locks.request(lockOf(tab), { ifAvailable: true }, async (closed) => {
+		if (!closed) return false;
+		const work = await workFolder().catch(() => null);
+		await Promise.all([removeCopies(tab), work && remove(work, tab, 1000)]);
+		return true;
 	});
-}
 
 let count = 0;
 
@@ -69,9 +78,9 @@ export function jobDisk(tab: string, job: number, begun: (name: string) => void)
 		},
 		remove: (name) => removeFile(tab, name),
 		async makeRoom() {
-			const folder = await folderOf(tab);
-			const copies = (await namesIn(folder)).filter((name) => name.startsWith(COPY));
-			for (const name of copies) await remove(folder!, name, 10_000).catch(() => {});
+			// Jobs have numbers from the time when the page was loaded. What was copied before is what it works on now.
+			const copies = (await copiesOf(tab)).filter((name) => timeOf(name) > job);
+			for (const name of copies) await removeFile(tab, name);
 			return copies.length > 0;
 		}
 	};

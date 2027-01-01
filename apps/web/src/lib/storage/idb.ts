@@ -32,7 +32,7 @@ function open(): Promise<IDBDatabase> {
 	return dbPromise;
 }
 
-function transact<T>(
+export function transact<T>(
 	db: IDBDatabase,
 	stores: string[],
 	mode: IDBTransactionMode,

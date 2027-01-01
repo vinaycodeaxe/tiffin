@@ -1,11 +1,12 @@
 /**
- * What this tab's tasks need to go on after a refresh: their files, as copies in the private storage (work-files.ts), and
- * one description of all of them in sessionStorage, which goes with the tab. What mustn't be stored never gets here.
+ * What this tab's tasks need to go on after a refresh: copies of their files (copies.ts), and one description of all of
+ * them in sessionStorage, which goes with the tab. What mustn't be stored never gets here.
  */
-import { CancelledError, type TFile } from '@tiffin/core';
+import { CancelledError, engineOf, type TFile } from '@tiffin/core';
+import { lookForRoom, spare } from '@tiffin/tools/lib/result-file';
 import { withType } from '@tiffin/tools/lib/util';
+import { copyName, hasCopy, isCopy, openCopy, putCopy, type CopyOrder } from './copies.js';
 import { holdWith } from './held-files.js';
-import type { Copies } from './keep.worker.js';
 import {
 	beforeErase,
 	begun,
@@ -18,10 +19,12 @@ import {
 	tab,
 	type Described
 } from './work-files.js';
-import { COPY, folderOf } from './work-folder.js';
+import { folderOf, remove, removeFile, workFolder } from './work-folder.js';
 
 /** Up to this many bytes, nobody looks whether there's room. That takes a moment. */
 const LITTLE = 2 ** 28;
+/** A disk that takes longer to say whether there's room, in milliseconds, has enough to do. That doesn't make it full. */
+const PATIENCE = 10_000;
 /** A copy that no description has had yet stays this long, in milliseconds. */
 const MINUTE = 60_000;
 
@@ -42,106 +45,130 @@ const types = new Map<string, string>();
 const copies = new WeakMap<Blob, Promise<string>>();
 /** Copies that no description has had yet, and since when they're there. */
 const fresh = new Map<string, number>();
+/** Copies that the browser is still writing. */
+const underway = new Set<string>();
+/** Copies that didn't stay, as the disk turned out to be full. A task that needs one doesn't come back. */
+export const gone = new Set<string>();
 
 /**
- * Puts a file where it's still there after a refresh, and returns its name for describe(). Fails where there's no room or
- * no private storage. What is in there already, such as a large result, isn't copied.
+ * Puts a file where it's still there after a refresh, and returns its name for describe(). Fails where there's no storage
+ * for it, as in private windows. What is stored already, such as a large result, isn't copied.
  */
 export async function keep(blob: TFile['blob']): Promise<string> {
 	await openTab();
 	if (!tab) throw new DOMException('No private storage', 'NotSupportedError');
 	const before = blob.stored ?? (await copies.get(blob));
 	// It can be gone: results come before copies when the disk is full.
-	if (before && (await stored(before))) {
+	if (before && (underway.has(before) || (await isStored(before)))) {
 		types.set(before, blob.type);
 		return before;
 	}
-	const copy = order(blob);
+	const copy = make(blob);
 	copies.set(blob, copy);
 	copy.catch(() => copies.delete(blob));
 	return copy;
 }
 
-interface Order {
-	name: string;
-	blob: Blob;
-	done: (name: string) => void;
-	failed: (error: unknown) => void;
-}
-let orders: Order[] = [];
-let busy = false;
-let stop = () => {};
+/** How often everything was erased. */
+let erased = 0;
 beforeErase.add(() => {
-	const waiting = orders;
-	orders = [];
-	for (const { failed } of waiting) failed(new CancelledError());
-	stop();
+	erased++;
+	looking?.abort();
 });
-let count = 0;
-/** How much was copied since somebody last looked whether there's room. */
-let since = 0;
 
-function order(blob: Blob): Promise<string> {
-	const name = `${COPY}${Date.now()}-${++count}`;
+async function make(blob: Blob): Promise<string> {
+	const name = copyName(blob);
+	const before = erased;
 	begun(name);
-	return new Promise((done, failed) => {
-		orders.push({ name, blob, done, failed });
-		if (!busy) void work();
+	const failed = await copied(name, blob);
+	if (failed) throw new Error(failed);
+	if (erased !== before) {
+		void removeFile(tab, name);
+		throw new CancelledError();
+	}
+	types.set(name, blob.type);
+	fresh.set(name, Date.now());
+	underway.add(name);
+	void hasCopy(tab, name).then((there) => {
+		underway.delete(name);
+		if (there) unsure.set(name, blob.size);
+		else gone.add(name);
+		return check();
+	});
+	return name;
+}
+
+/**
+ * Returns once a copy is safe, or what went wrong. The service worker makes it, which goes on with that even when the page
+ * goes. So that's as soon as the browser has begun. One that the page makes has to be finished first.
+ */
+function copied(name: string, blob: Blob): Promise<string> {
+	return new Promise((done) => {
+		const copyHere = () =>
+			void putCopy(tab, name, blob).then(
+				() => done(''),
+				(error: unknown) => done(String(error) || 'failed')
+			);
+		// In Safari it couldn't deliver a page meanwhile: writing a file holds up the worker that does it, though not a page.
+		const worker = engineOf() !== 'webkit' && navigator.serviceWorker?.controller;
+		if (!worker) return copyHere();
+		// It may be busy, or from a version that doesn't know this.
+		const late = setTimeout(copyHere, 3000);
+		const { port1, port2 } = new MessageChannel();
+		port1.onmessage = ({ data }: MessageEvent<string>) => {
+			clearTimeout(late);
+			port1.close();
+			done(data);
+		};
+		const order: CopyOrder = { type: 'copy', tab, name, blob };
+		worker.postMessage(order, [port2]);
 	});
 }
 
-/** One batch after another: all files of a task come at once, and there's one look whether they all have room. */
-async function work() {
-	busy = true;
-	await Promise.resolve();
-	while (orders.length) {
-		const batch = orders;
-		orders = [];
-		const bytes = batch.reduce((sum, { blob }) => sum + blob.size, 0);
-		const look = since + bytes > LITTLE;
-		try {
-			await copyAll({
-				tab,
-				files: batch.map(({ name, blob }) => ({ name, blob })),
-				more: look ? LITTLE : undefined
-			});
-			since = look ? 0 : since + bytes;
-			for (const { name, blob, done } of batch) {
-				types.set(name, blob.type);
-				fresh.set(name, Date.now());
-				done(name);
-			}
-		} catch (error) {
-			for (const { failed } of batch) failed(error);
+/** The copies since somebody last looked whether there's room, and their sizes. */
+const unsure = new Map<string, number>();
+let looking: AbortController | undefined;
+
+/** Looks whether the disk has enough left, and deletes copies if not. That comes after them, so that nothing waits for it. */
+async function check(): Promise<void> {
+	const bytes = [...unsure.values()].reduce((sum, size) => sum + size, 0);
+	if (looking || bytes <= LITTLE) return;
+	looking = new AbortController();
+	const names = [...unsure.keys()];
+	unsure.clear();
+	const room = await look(bytes, looking.signal).catch(() => 'none');
+	looking = undefined;
+	if (room === 'full')
+		for (const name of names) {
+			gone.add(name);
+			await removeFile(tab, name);
 		}
+	return check();
+}
+
+async function look(bytes: number, signal: AbortSignal) {
+	const folder = await (await workFolder(true)).getDirectoryHandle(tab, { create: true });
+	const handle = await folder.getFileHandle('room', { create: true });
+	try {
+		const extra = spare(bytes) + LITTLE;
+		return await lookForRoom({ handle, bytes: 0, extra, patience: PATIENCE, polite: true }, signal);
+	} finally {
+		await remove(folder, handle.name, 1000).catch(() => {});
 	}
-	busy = false;
 }
 
-function copyAll(what: Copies): Promise<void> {
-	const worker = new Worker(new URL('./keep.worker.ts', import.meta.url), { type: 'module' });
-	return new Promise<void>((done, failed) => {
-		stop = () => failed(new CancelledError());
-		worker.onmessage = ({ data }: MessageEvent<string>) =>
-			data ? failed(new Error(data)) : done();
-		worker.onerror = (event) => {
-			event.preventDefault();
-			failed(new Error(event.message || 'Load failed'));
-		};
-		worker.postMessage(what);
-	}).finally(() => worker.terminate());
-}
-
-const stored = async (name: string): Promise<File | undefined> =>
+const result = async (name: string): Promise<File | undefined> =>
 	(await folderOf(tab))
 		?.getFileHandle(name)
 		.then((handle) => handle.getFile())
 		.catch(() => undefined);
+const isStored = async (name: string) =>
+	isCopy(name) ? hasCopy(tab, name) : !!(await result(name));
 
 /** A file that was kept, with its type, or nothing when it's gone. */
 export async function file(name: string): Promise<TFile['blob'] | undefined> {
 	await openTab();
-	const found = await stored(name);
+	const found = await (isCopy(name) ? openCopy(tab, name) : result(name));
 	const type = described.get(name) ?? types.get(name) ?? '';
 	return found && withType(Object.assign(found, { stored: name }), type);
 }
