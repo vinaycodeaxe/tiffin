@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { CopyOrder } from './copies';
 
 type Entry = Folder | Stored;
 type Folder = Map<string, Entry>;
@@ -6,11 +7,20 @@ interface Stored {
 	bytes: Uint8Array<ArrayBuffer>;
 }
 
-/** One browser with one tab: its private storage, with so many bytes free and no more than the quota for a file. */
+/** One browser with one tab: its private storage with so many bytes free, and its database of copies (copies.ts). */
 class Browser {
-	quota = Infinity;
 	free = Infinity;
 	readonly root: Folder = new Map();
+	readonly copies = new Map<string, Map<string, Blob>>();
+	/** How long it takes to copy a file, and why it won't. */
+	copying = 0;
+	refuses = '';
+	/** How many were opened. Their space isn't free before they're closed. */
+	opened = 0;
+	/** Requests are done one after another. */
+	private turn: Promise<unknown> = Promise.resolve();
+	serviceWorker: 'new' | 'old' | 'none' = 'new';
+	userAgent = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36';
 	private readonly held = new Set<string>();
 	private own: string[] = [];
 	private page = new EventTarget();
@@ -51,10 +61,7 @@ class Browser {
 			getFile: () => Promise.resolve(new File([stored.bytes], name)),
 			createSyncAccessHandle: () =>
 				Promise.resolve({
-					truncate: (size: number) => {
-						if (size > this.quota) throw new DOMException('', 'QuotaExceededError');
-						resize(size);
-					},
+					truncate: resize,
 					write: (data: Uint8Array, { at }: { at: number }) => {
 						if (at + data.length > this.free) return 0;
 						if (at + data.length > stored.bytes.length) resize(at + data.length);
@@ -65,6 +72,52 @@ class Browser {
 					close() {}
 				})
 		};
+	}
+
+	private database() {
+		const request = <T>(what: () => T | Promise<T>): Promise<T> => {
+			const done = this.turn.then(what);
+			this.turn = done.catch(() => {});
+			return done;
+		};
+		const of = (tab: string) => this.copies.get(tab) ?? new Map<string, Blob>();
+		return {
+			putCopy: (tab: string, name: string, blob: Blob, begun?: () => void) => {
+				begun?.();
+				return request(async () => {
+					if (this.refuses) throw new DOMException(this.refuses, this.refuses);
+					await new Promise((done) => setTimeout(done, this.copying));
+					this.copies.set(tab, of(tab).set(name, blob));
+				});
+			},
+			hasCopy: (tab: string, name: string) => request(() => of(tab).has(name)),
+			openCopy: (tab: string, name: string) =>
+				request(() => {
+					const copy = of(tab).get(name);
+					this.opened++;
+					return copy && new File([copy], 'its own name', { type: copy.type });
+				}),
+			copiesOf: (tab: string) => request(() => [...of(tab).keys()]),
+			tabsWithCopies: () => request(() => [...this.copies.keys()]),
+			removeCopies: (tab: string, name?: string) =>
+				request(() => {
+					if (name !== undefined) of(tab).delete(name);
+					if (name === undefined || !of(tab).size) this.copies.delete(tab);
+				}),
+			eraseCopies: () => request(() => this.copies.clear())
+		};
+	}
+	/** The service worker, which stays when the page goes. */
+	private tell(said: { type: string } & CopyOrder, ports?: MessagePort[]) {
+		this.told.push(said.type === 'copy' ? said.type : said);
+		if (said.type !== 'copy' || this.serviceWorker === 'old') return;
+		const answer = (text = '') => ports![0]!.postMessage(text);
+		void this.database()
+			.putCopy(said.tab, said.name, said.blob, () => void setTimeout(answer, 250))
+			.then(
+				() => answer(),
+				(error: Error) => answer(error.name)
+			);
 	}
 
 	/** A page of this tab, once the one before has gone. */
@@ -81,10 +134,14 @@ class Browser {
 		vi.stubGlobal('document', {});
 		vi.stubGlobal('window', this.page);
 		vi.stubGlobal('navigator', {
+			userAgent: this.userAgent,
 			storage: { getDirectory: () => Promise.resolve(this.folder(this.root)) },
-			serviceWorker: { controller: { postMessage: (said: unknown) => this.told.push(said) } },
+			serviceWorker: {
+				controller: this.serviceWorker === 'none' ? null : { postMessage: this.tell.bind(this) }
+			},
 			locks: {
-				query: () => Promise.resolve({ held: [...this.held].map((name) => ({ name })) }),
+				query: () =>
+					Promise.resolve({ held: [...this.held].map((name) => ({ name })), pending: [] }),
 				request: async (name: string, a: unknown, b: unknown) => {
 					const use = (b ?? a) as (lock: object | null) => unknown;
 					const { signal, ifAvailable } = (b ? a : {}) as LockOptions;
@@ -101,6 +158,10 @@ class Browser {
 				}
 			}
 		});
+		vi.doMock('./copies.js', async (original) => ({
+			...(await original<object>()),
+			...this.database()
+		}));
 		await this.worker();
 		const [kept, work, folder] = await Promise.all([
 			import('./kept-tasks.js'),
@@ -109,12 +170,12 @@ class Browser {
 		]);
 		return { ...kept, ...folder, work };
 	}
-	/** Its worker for copies, on the same thread. */
+	/** Its worker that looks for room, on the same thread. */
 	private async worker() {
 		const scope: { onmessage?: (e: object) => void; postMessage?: (data: unknown) => void } = {};
 		vi.stubGlobal('self', scope);
-		await import('./keep.worker.js');
-		class KeepWorker {
+		await import('@tiffin/tools/lib/room.worker');
+		class RoomWorker {
 			onmessage?: (e: object) => void;
 			postMessage(data: unknown) {
 				scope.postMessage = (reply) => this.onmessage?.({ data: reply });
@@ -122,7 +183,7 @@ class Browser {
 			}
 			terminate() {}
 		}
-		vi.stubGlobal('Worker', KeepWorker);
+		vi.stubGlobal('Worker', RoomWorker);
 	}
 	leave() {
 		this.page.dispatchEvent(new Event('pagehide'));
@@ -135,28 +196,51 @@ class Browser {
 	/** The files of each tab. */
 	get files() {
 		const work = (this.root.get('work') ?? new Map()) as Map<string, Folder>;
-		return [...work.values()].map((files) => [...files.keys()]);
+		const tabs = new Set([...work.keys(), ...this.copies.keys()]);
+		const names = (of?: ReadonlyMap<string, unknown>) => [...(of?.keys() ?? [])];
+		return [...tabs].map((tab) => [...names(this.copies.get(tab)), ...names(work.get(tab))]);
 	}
+}
+/** Lets so much time go by, messages included. */
+async function pass(ms = 0) {
+	await vi.advanceTimersByTimeAsync(ms);
+	await new Promise((done) => setImmediate(done));
+	await vi.advanceTimersByTimeAsync(0);
+}
+/** What a promise brings while so much time goes by. */
+async function within<T>(promise: Promise<T>, ms = 1000): Promise<T> {
+	let over = false;
+	const end = () => void (over = true);
+	promise.then(end, end);
+	for (let at = 0; !over && at < ms; at += 50) await pass(50);
+	if (!over) throw new Error(`Not within ${ms} ms`);
+	return promise;
 }
 
 const video = () => new Blob(['a long video'], { type: 'video/mp4' });
+const large = (megabytes: number) =>
+	Object.defineProperty(video(), 'size', { value: megabytes * 2 ** 20 });
 let browser: Browser;
 beforeEach(() => {
-	vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 	browser = new Browser();
 });
 afterEach(() => {
 	vi.useRealTimers();
+	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
+const kept = (page: Awaited<ReturnType<Browser['open']>>, blob = video()) =>
+	within(page.keep(blob));
 
 it('gives a tab its tasks and their files back after a refresh, and deletes the rest', async () => {
 	let page = await browser.open();
 	expect(await page.reopen()).toBeUndefined();
 	const input = video();
-	const name = await page.keep(input);
+	const name = await kept(page, input);
 	// The same again isn't copied again.
 	expect(await page.keep(input)).toBe(name);
+	expect(browser.told).toEqual(['copy']);
 	const disk = page.jobDisk(page.work.tab, 1, page.work.begun);
 	const [result, private_] = [await disk.create('mp4'), await disk.create('mp4')];
 	expect(page.describe([{ title: 'One' }], [name, result.name])).toBe(true);
@@ -176,9 +260,11 @@ it('gives a tab its tasks and their files back after a refresh, and deletes the 
 	// Without tasks, nothing comes back.
 	expect(page.describe([], [])).toBe(true);
 	browser.leave();
+	await pass(3000);
 	page = await browser.open();
 	expect(await page.reopen()).toBeUndefined();
-	expect(browser.files).toEqual([]);
+	await vi.advanceTimersByTimeAsync(0);
+	expect(browser.files.flat()).toEqual([]);
 });
 
 it('works as before when something else is written there', async () => {
@@ -186,14 +272,14 @@ it('works as before when something else is written there', async () => {
 		browser.session = new Map([['tiffin:tasks', text]]);
 		const page = await browser.open();
 		expect(await page.reopen()).toBeUndefined();
-		expect(await page.keep(video())).toMatch(/^copy-/);
+		expect(await kept(page)).toMatch(/^copy-/);
 		browser.leave();
 	}
 });
 
 it('tells a crash from a refresh, and a duplicate from both', async () => {
 	let page = await browser.open();
-	const name = await page.keep(video());
+	const name = await kept(page);
 	page.describe(['a task'], [name]);
 	const { tab } = page.work;
 	const copied = new Map(browser.session);
@@ -209,61 +295,122 @@ it('tells a crash from a refresh, and a duplicate from both', async () => {
 	expect(browser.files).toEqual([[name]]);
 });
 
+it('counts a file as soon as the browser copies it, which goes on when the page goes', async () => {
+	let page = await browser.open();
+	browser.copying = 2000;
+	const both = Promise.all([page.keep(video()), page.keep(new Blob(['another one']))]);
+	const [a, b] = await within(both, 500);
+	page.describe(['a', 'b'], [a, b]);
+	expect(browser.files.flat()).toEqual([]);
+	browser.leave();
+	page = await browser.open();
+	expect(await within(page.reopen(), 5000)).toEqual({ tasks: ['a', 'b'], left: true });
+	expect(await (await page.file(b))!.text()).toBe('another one');
+});
+
+it('copies by itself without a service worker, beside an old one, and in Safari', async () => {
+	const ways = [
+		['none', 0],
+		['old', 3000],
+		// Its service worker could do nothing else meanwhile.
+		['new', 0]
+	] as const;
+	browser.copying = 2000;
+	for (const [serviceWorker, wait] of ways) {
+		browser.serviceWorker = serviceWorker;
+		if (serviceWorker === 'new')
+			browser.userAgent =
+				'Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15';
+		const page = await browser.open();
+		const keeping = page.keep(video());
+		// It would end with the page.
+		await expect(within(keeping, wait + 1500)).rejects.toThrow('Not within');
+		const name = await within(keeping);
+		expect(browser.files.flat()).toContain(name);
+		browser.leave();
+	}
+	expect(browser.told.filter((said) => said === 'copy')).toHaveLength(1);
+});
+
+it('keeps nothing where the browser refuses it, as in a private window', async () => {
+	browser.refuses = 'QuotaExceededError';
+	for (browser.serviceWorker of ['new', 'none'] as const)
+		await expect(kept(await browser.open())).rejects.toThrow('QuotaExceededError');
+	expect(browser.files.flat()).toEqual([]);
+});
+
+it('looks for room after the copies, and deletes them if the disk is full, but not if it is slow', async () => {
+	const page = await browser.open();
+	const first = await kept(page, large(300));
+	await pass();
+	browser.free = 0;
+	// Too little to look.
+	const second = await kept(page, large(200));
+	await pass();
+	expect(browser.files).toEqual([[first, second]]);
+	const third = await kept(page, large(100));
+	await pass(1000);
+	expect(browser.files).toEqual([[first]]);
+	expect([...page.gone]).toEqual([second, third]);
+	expect(browser.opened).toBe(0);
+
+	browser.free = Infinity;
+	let time = 0;
+	vi.spyOn(performance, 'now').mockImplementation(() => (time += 4000));
+	const fourth = await kept(page, large(300));
+	await pass(1000);
+	expect(time).toBeGreaterThan(10_000);
+	expect(browser.files).toEqual([[first, fourth]]);
+});
+
 it('deletes a file once no task needs it and nothing uses it', async () => {
 	const page = await browser.open();
-	const [a, b] = await Promise.all([page.keep(video()), page.keep(video())]);
+	const [a, b] = await within(Promise.all([page.keep(video()), page.keep(video())]));
 	page.describe(['a', 'b'], [a, b]);
 	const release = page.work.hold([{ blob: (await page.file(b))! }]);
 	page.describe(['none'], []);
-	await vi.advanceTimersByTimeAsync(4000);
+	await pass(4000);
 	expect(browser.files).toEqual([[b]]);
 	release();
-	await vi.advanceTimersByTimeAsync(4000);
-	expect(browser.files).toEqual([[]]);
+	await pass(4000);
+	expect(browser.files.flat()).toEqual([]);
 });
 
-it('stops copying before everything is erased', async () => {
+it('erases what is still being copied, too', async () => {
 	const page = await browser.open();
-	const { Worker } = globalThis;
-	const slow = { postMessage() {}, terminate: vi.fn() };
-	vi.stubGlobal('Worker', function () {
-		return slow;
-	});
-	const copies = ['a', 'b'].map((text) => page.keep(new Blob([text])));
-	const ends = Promise.allSettled(copies);
-	await vi.advanceTimersByTimeAsync(0);
-	const later = page.keep(new Blob(['c'])).catch((error: Error) => error.name);
-	await vi.advanceTimersByTimeAsync(0);
-	await page.work.eraseWork();
-	expect((await ends).map(({ status }) => status)).toEqual(['rejected', 'rejected']);
-	expect(await later).toBe('AbortError');
-	expect(slow.terminate).toHaveBeenCalledOnce();
+	browser.copying = 2000;
+	page.describe(['a'], [await kept(page)]);
+	const late = expect(page.keep(video())).rejects.toMatchObject({ name: 'AbortError' });
+	await pass(100);
+	await within(page.work.eraseWork(), 5000);
+	await pass(1000);
+	await late;
+	await pass(2000);
 	expect(browser.files).toEqual([]);
-	vi.stubGlobal('Worker', Worker);
-	expect(await page.keep(video())).toMatch(/^copy-/);
+	expect(browser.session.size).toBe(0);
+	browser.copying = 0;
+	expect(await kept(page)).toMatch(/^copy-/);
 });
 
-it('keeps nothing without room for it, and a result takes the room of copies', async () => {
-	const page = await browser.open();
-	const name = await page.keep(video());
-	// A private window.
-	browser.quota = 5;
-	await expect(page.keep(video())).rejects.toThrow('QuotaExceededError');
-	browser.quota = Infinity;
-	browser.free = 5;
-	await expect(page.keep(video())).rejects.toThrow('No room');
-	expect(browser.files).toEqual([[name]]);
-	const disk = page.jobDisk(page.work.tab, 1, page.work.begun);
-	expect([await disk.makeRoom!(), await disk.makeRoom!(), browser.files]).toEqual([
-		true,
-		false,
-		[[]]
-	]);
+it('gives results the room of copies, but not of what a task works on since a refresh', async () => {
+	let page = await browser.open();
+	const before = await kept(page);
+	page.describe(['a'], [before]);
+	browser.leave();
+	await pass(100);
+	const job = Date.now();
+	page = await browser.open();
+	await page.reopen();
+	await pass(100);
+	await kept(page);
+	const disk = page.jobDisk(page.work.tab, job, page.work.begun);
+	expect([await disk.makeRoom!(), await disk.makeRoom!()]).toEqual([true, false]);
+	expect(browser.files).toEqual([[before]]);
 });
 
 it('tidies up after closed tabs, but not after one that may come back', async () => {
 	let page = await browser.open();
-	page.describe(['a task'], [await page.keep(video())]);
+	page.describe(['a task'], [await kept(page)]);
 	browser.leave();
 	// Another tab looks at once, and again later.
 	browser.session = new Map();
@@ -275,7 +422,7 @@ it('tidies up after closed tabs, but not after one that may come back', async ()
 	expect(browser.files).toHaveLength(0);
 	expect(browser.local.has('tiffin:work')).toBe(false);
 
-	page.describe(['a task'], [await page.keep(video())]);
+	page.describe(['a task'], [await kept(page)]);
 	browser.crash();
 	browser.session = new Map();
 	page = await browser.open();

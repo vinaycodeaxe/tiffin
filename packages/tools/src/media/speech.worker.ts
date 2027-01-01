@@ -6,7 +6,7 @@ import type * as Ort from 'onnxruntime-web';
 import { newVideoSize, openMedia, samplePlanes } from '../lib/media';
 import { startOrt } from '../lib/ort';
 import { SincResampler } from '../lib/resample';
-import { expectSpeech, lengthOf, PLACE_LENGTH, placesIn, SPEECH_FRAME, SPEECH_RATE, speechIn, speechParts, speechWindows, type Place, type Window } from '../lib/speech';
+import { cutSpeech, expectSpeech, hearSpeech, lengthOf, PLACE_LENGTH, placesIn, SPEECH_FRAME, SPEECH_RATE, speechIn, speechWindows, type Ear, type Place, type Window } from '../lib/speech';
 import { answerCalls, tell } from '../lib/worker-calls';
 
 export interface FindSpeech {
@@ -42,12 +42,13 @@ export interface Piece {
 
 /** What it takes to go on after a window so that all later ones come out as if nobody had stopped. Plain data, as in JSON. */
 export interface Mark {
-	/** Speech that begins before this second is done, and so many seconds of speech that was. */
+	/** Everything up to this second is done, and so many seconds of speech that was. */
 	done: number;
 	found: number;
-	/** The finder goes on with this block of the recording, and with what it remembered then. */
+	/** Reading goes on with this block of the recording. What the finder remembered then, and whether somebody was speaking. */
 	block: number;
 	memory: number[];
+	ear?: Ear;
 	/** Something from a moment before that block. Not if the sound was decoded on the page. */
 	sample?: Placed;
 }
@@ -209,7 +210,6 @@ class SpeechFinder {
 
 /** Samples that are scored and kept together, about a minute. */
 const BLOCK = 2048 * SPEECH_FRAME;
-const blockOf = (second: number) => Math.floor((second * SPEECH_RATE) / BLOCK);
 
 /** What's found and not fetched yet. */
 const pieces: Piece[] = [];
@@ -234,8 +234,8 @@ async function listenIn(soundAt: (start: number) => Promise<Float32Array>, lengt
 async function find(sound: AsyncIterable<Float32Array>, length: number, finder: SpeechFinder, places: Place[], placed: Placed[], from?: Mark) {
 	/** The recording in blocks of 16-bit numbers, as long as windows can still need them. */
 	const blocks = new Map<number, Int16Array>();
-	/** What the finder remembers at the start of each block. */
-	const memories = new Map([[from?.block ?? 0, finder.memory]]);
+	/** How it was at the start of each block. */
+	const starts = new Map<number, Pick<Mark, 'memory' | 'ear'>>([[from?.block ?? 0, { memory: finder.memory, ear: from?.ear }]]);
 	const scores: number[] = new Array<number>(((from?.block ?? 0) * BLOCK) / SPEECH_FRAME).fill(0);
 	/** Speech that is done. */
 	const before = { start: 0, end: from?.found ?? 0 };
@@ -261,18 +261,19 @@ async function find(sound: AsyncIterable<Float32Array>, length: number, finder: 
 		return new Blob([out]);
 	};
 	const markAfter = ({ parts }: Window): Mark => {
-		const { end, whole = end } = parts.at(-1)!;
-		const block = blockOf(whole);
+		const done = parts.at(-1)!.end;
+		const block = Math.floor((done * SPEECH_RATE) / BLOCK);
 		const sample = placed.findLast(({ position, rate }) => position / rate <= (block * BLOCK) / SPEECH_RATE - RUN_UP);
 		found += lengthOf(parts);
-		return { done: end, found, block, memory: memories.get(block)!, sample };
+		return { done, found, block, ...starts.get(block)!, sample };
 	};
 	const use = async (last: boolean) => {
 		const number = (scores.length * SPEECH_FRAME) / BLOCK;
 		blocks.set(number, Int16Array.from(block.subarray(0, filled), (value) => Math.max(-1, Math.min(1, value)) * 32767));
 		if (filled) scores.push(...(await finder.score(block.subarray(0, filled))));
-		memories.set(number + 1, finder.memory);
-		const parts = speechParts(scores).filter(({ start }) => start >= (from?.done ?? 0));
+		const heard = hearSpeech(scores, from?.ear);
+		starts.set(number + 1, { memory: finder.memory, ear: heard.ear });
+		const parts = cutSpeech(heard.parts, scores, from?.done);
 		const windows = speechWindows(parts);
 		// More speech can still go into the last one.
 		const ready = last ? windows.length : windows.length - 1;

@@ -4,7 +4,7 @@ import * as M from 'mediabunny';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Disk, RunContext } from '@tiffin/core';
 import { levelBitrate, likeSource, sameLook, transcode } from '../src/lib/media';
-import { checkRoom, fileFor, fromMemory } from '../src/lib/result-file';
+import { checkRoom, claim, fileFor, fromMemory } from '../src/lib/result-file';
 import { makeFile } from '../src/lib/util';
 import { readProtectedZip, zipLimits } from '../src/lib/zip';
 import { run as makeProtectedZip } from '../src/archive/zip-encrypt.run';
@@ -185,6 +185,21 @@ describe('large results', () => {
 		await expect(ask({ quota: 20_000_000 })).rejects.toThrow(/too large for this browser window/);
 		// Blobs will do for it.
 		await ask({ quota: 20_000_000 }, 60_000_000);
+	});
+
+	it('needn’t wait while a copy for after a refresh looks whether the disk has enough left', async () => {
+		const pending: { name: string }[] = [];
+		const query = vi.fn(async () => ({ pending }));
+		vi.stubGlobal('navigator', { locks: { request: (_: string, look: () => unknown) => look(), query } });
+		const look = async (polite: boolean) => {
+			const { disk, taken } = storage();
+			const found = await claim(await disk.create('room'), 0, 2 ** 28, Infinity, polite);
+			return [typeof found === 'string' ? found : 'enough', taken[0]];
+		};
+		expect(await look(true)).toEqual(['enough', 2 ** 28]);
+		pending.push({ name: 'tiffin-room' });
+		expect(await look(false)).toEqual(['enough', 2 ** 28]);
+		expect(await look(true)).toEqual(['none', 2 ** 24]);
 	});
 
 	it('can be archives and encrypted files', async () => {

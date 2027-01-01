@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { media } from './clips';
 import { downloaded, expect, stubWorkers, test } from './fixtures';
+import { copies } from './storage';
 
 /**
  * Results too large for memory are files in the browser's private storage (src/lib/storage/work-files.ts). Here a clip
@@ -137,24 +138,51 @@ test('says before the work when there’s no room for the result', async ({ page
 test.describe('once a tab has left', () => {
 	test.use({ serviceWorkers: 'allow' });
 
-	test('the service worker deletes its files a while later, unless it’s back by then', async ({
+	test('the service worker finishes its copies, and deletes its files later unless it’s back by then', async ({
 		page,
+		context,
 		browserName
 	}) => {
 		test.skip(browserName !== 'chromium', 'needs private storage');
 		await page.goto('tools');
 		await page.waitForFunction(() => navigator.serviceWorker.controller);
+		// It's still on its way out when the others are deleted.
+		const slow = await context.newPage();
+		await slow.goto('tools');
+		await slow.evaluate(async () => {
+			const folder = await (
+				await navigator.storage.getDirectory()
+			).getDirectoryHandle('work', { create: true });
+			await folder.getDirectoryHandle('slow', { create: true });
+			void navigator.locks.request('tiffin-work-slow', () => new Promise(() => {}));
+			navigator.serviceWorker.controller!.postMessage({ type: 'left', tab: 'slow' });
+		});
 		await page.evaluate(async () => {
 			const root = await navigator.storage.getDirectory();
 			const work = await root.getDirectoryHandle('work', { create: true });
+			const blob = new Blob(new Array(40).fill(new Uint8Array(2 ** 20)));
+			const name = `copy-1-1-${blob.size}`;
 			for (const tab of ['closed', 'refreshed']) {
 				const folder = await work.getDirectoryHandle(tab, { create: true });
-				await folder.getFileHandle('copy-1', { create: true });
-				navigator.serviceWorker.controller!.postMessage({ type: 'left', tab });
+				await folder.getFileHandle('1-1.mp4', { create: true });
+				const worker = navigator.serviceWorker.controller!;
+				const copy = { type: 'copy', tab, name, blob };
+				worker.postMessage(copy, [new MessageChannel().port2]);
+				worker.postMessage({ type: 'left', tab });
 			}
-			void navigator.locks.request('tiffin-work-refreshed', () => new Promise(() => {}));
+			// Before the browser can have copied anything.
+			location.reload();
 		});
-		expect(await stored(page)).toEqual({ closed: 1, refreshed: 1 });
-		await expect.poll(() => stored(page), { timeout: 60_000 }).toEqual({ refreshed: 1 });
+		await page.waitForFunction(() => navigator.serviceWorker.controller);
+		await page.evaluate(
+			() => void navigator.locks.request('tiffin-work-refreshed', () => new Promise(() => {}))
+		);
+		const both = ['copy-1-1-41943040'];
+		await expect.poll(() => copies(page)).toEqual({ closed: both, refreshed: both });
+		expect(await stored(page)).toEqual({ closed: 1, refreshed: 1, slow: 0 });
+		await expect.poll(() => stored(page), { timeout: 60_000 }).toEqual({ refreshed: 1, slow: 0 });
+		await slow.close();
+		await expect.poll(() => stored(page), { timeout: 30_000 }).toEqual({ refreshed: 1 });
+		await expect.poll(() => copies(page)).toEqual({ refreshed: both });
 	});
 });

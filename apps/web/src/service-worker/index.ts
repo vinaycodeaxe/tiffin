@@ -18,6 +18,7 @@ import {
 	sitePath,
 	unversionedData
 } from '../lib/cache-names';
+import { putCopy, type CopyOrder } from '../lib/storage/copies';
 import { removeTab } from '../lib/storage/work-folder';
 
 /** securityHeaders(connectOrigins) from security.config.js, set at build time by vite.config.ts. */
@@ -295,10 +296,23 @@ self.addEventListener('message', (event) => {
 	else if (type === 'offline-all') event.waitUntil(saveAllTools());
 	else if (type === 'offline-status') event.waitUntil(status(source));
 	else if (type === 'adopt') event.waitUntil(adopt());
-	else if (type === 'left') event.waitUntil(tidyUp((event.data as { tab: string }).tab));
+	else if (type === 'copy') event.waitUntil(copy(event.data as CopyOrder, event.ports[0]));
+	else if (type === 'left')
+		event.waitUntil(tidyUp((event.data as { tab: string }).tab, source?.id));
 });
 
 const seconds = (n: number) => new Promise((done) => setTimeout(done, n * 1000));
+
+/** Copies a file that a task needs after a refresh (lib/storage/kept-tasks.ts). The page takes the first answer. */
+async function copy({ tab, name, blob }: CopyOrder, page: MessagePort) {
+	// A private window says in a moment that it has no room. Otherwise the browser is at it, even if the page goes now.
+	const begun = () => void seconds(0.25).then(() => page.postMessage(''));
+	await putCopy(tab, name, blob, begun).then(
+		() => page.postMessage(''),
+		(error: unknown) => page.postMessage(String(error) || 'failed')
+	);
+}
+
 /** The last time that each tab has left. */
 const leaves = new Map<string, symbol>();
 
@@ -306,18 +320,27 @@ const leaves = new Map<string, symbol>();
  * A tab was closed or refreshed (lib/storage/work-files.ts). Nobody can tell which, so its files stay until it has had time
  * to come back.
  */
-async function tidyUp(tab: string) {
+async function tidyUp(tab: string, page?: string) {
 	const leave = Symbol();
 	leaves.set(tab, leave);
 	// Safari ends this worker 9 seconds after its last page. A page that comes back is there from the start.
 	if (!/Chrome\/|Firefox\//.test(navigator.userAgent)) {
 		await seconds(6);
 		const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-		if (!pages.length) return removeTab(tab);
+		if (!pages.length) return void (await removeTab(tab));
 	}
 	// Firefox ends it after 59.
 	await seconds(45);
-	if (leaves.get(tab) === leave) await removeTab(tab);
+	// Chrome does after 5 minutes. On a busy computer, the page that went can take a while until it's really gone.
+	for (let tries = 0; tries < 12 && leaves.get(tab) === leave; tries++) {
+		try {
+			// Otherwise somebody has the tab's lock. If it isn't the page that went, the tab is back.
+			if ((await removeTab(tab)) || !page || !(await self.clients.get(page))) return;
+		} catch {
+			// A worker of it still has a file open.
+		}
+		await seconds(15);
+	}
 }
 
 // The message that a task is over (lib/run/bell.ts). A click on it brings its tab to the front, which opens the task.

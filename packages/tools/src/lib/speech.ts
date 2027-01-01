@@ -28,18 +28,20 @@ export interface Span {
 	end: number;
 }
 
-/** Somebody speaks from `start` to `end`. Where nobody pauses, it's a piece of something longer, which began at `whole`. */
-export interface Speech extends Span {
-	whole?: number;
+/** Where the search for speech is: somebody speaks since frame `start`, and has paused since frame `quiet`, or -1. */
+export interface Ear {
+	at: number;
+	start: number;
+	quiet: number;
 }
 
-/** The parts of a recording with speech, from the finder's score for each frame. None is longer than a window. */
-export function speechParts(scores: ArrayLike<number>): Speech[] {
+/** Finds speech in the finder's scores for each frame, from `ear` on. Returns how it is at the end as well, to go on from there. */
+export function hearSpeech(scores: ArrayLike<number>, { at, start, quiet }: Ear = { at: 0, start: -1, quiet: -1 }): { parts: Span[]; ear: Ear } {
 	const parts: Span[] = [];
-	let start = -1;
-	let quiet = -1;
-	for (let i = 0; i <= scores.length; i++) {
+	let ear: Ear = { at, start, quiet };
+	for (let i = at; i <= scores.length; i++) {
 		const last = i === scores.length;
+		if (last) ear = { at: i, start, quiet };
 		const score = last ? 0 : scores[i]!;
 		if (start < 0) {
 			if (score >= ON) [start, quiet] = [i, -1];
@@ -60,25 +62,31 @@ export function speechParts(scores: ArrayLike<number>): Speech[] {
 		}
 		start = -1;
 	}
-	return parts.flatMap((part) => cut(part, scores));
+	return { parts, ear };
 }
 
-/** Cuts a long part where the voice is weakest, so that no word is lost or heard twice. */
-function cut({ start, end }: Span, scores: ArrayLike<number>): Speech[] {
-	const out: Speech[] = [];
-	const whole = end - start > WINDOW - 1 ? { whole: start } : {};
+/** The same after this second, in parts of which none is longer than a window. */
+export const cutSpeech = (parts: Span[], scores: ArrayLike<number>, done = 0): Span[] =>
+	parts.filter(({ end }) => end > done).flatMap(({ start, end }) => cut({ start: Math.max(start, done), end }, scores));
+
+/** The parts of a recording with speech, from the finder's score for each frame. */
+export const speechParts = (scores: ArrayLike<number>): Span[] => cutSpeech(hearSpeech(scores).parts, scores);
+
+/** Cuts a long part where the voice is weakest, so that no word is lost or heard twice. Goes on the same from any cut. */
+function cut({ start, end }: Span, scores: ArrayLike<number>): Span[] {
+	const out: Span[] = [];
 	while (end - start > WINDOW - 1) {
 		let weakest = Math.floor((start + WINDOW * 0.6) / FRAME);
 		for (let i = weakest; i < Math.floor((start + WINDOW - 1) / FRAME); i++) if (scores[i]! < scores[weakest]!) weakest = i;
 		const at = (weakest + 0.5) * FRAME;
-		out.push({ start, end: at, ...whole });
+		out.push({ start, end: at });
 		start = at;
 	}
-	return [...out, { start, end, ...whole }];
+	return [...out, { start, end }];
 }
 
 /** A part of the recording, and where it is in the window. */
-export interface Part extends Speech {
+export interface Part extends Span {
 	at: number;
 }
 
@@ -88,7 +96,7 @@ export interface Window {
 }
 
 /** Puts parts together into windows. */
-export function speechWindows(parts: Speech[]): Window[] {
+export function speechWindows(parts: Span[]): Window[] {
 	const windows: Window[] = [];
 	for (const part of parts) {
 		const length = part.end - part.start;

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { eraseWork } from './work-files';
 
+vi.mock('./copies.js', () => ({ eraseCopies: () => Promise.resolve() }));
+
 /** The private storage, with a file that a worker holds for so many milliseconds. */
 function storage(held: number) {
 	const until = Date.now() + held;

@@ -59,18 +59,23 @@ const diskFull = (bytes: number) =>
 /** What claim() finds: a file with its room taken, a disk without enough, or no way to tell or to store one that large. */
 type Claim = SyncAccess | 'full' | 'none';
 
+/** One after another looks for room, or each would take the other's spare room for missing. */
+const TURN = 'tiffin-room';
+/** Whether somebody waits for that. */
+const wanted = async () => !!(await navigator.locks?.query())?.pending?.some(({ name }) => name === TURN);
+
 /**
  * Opens a stored file and takes the room for it. A browser promises more than the disk has left, and only what's written
- * is really there, so this writes. It stops with `none` when that takes more than `patience` milliseconds. Only a worker
- * can do this. When a write from the page (createWritable) finds the disk full, Chrome deletes all the site has stored.
+ * is really there, so this writes. It stops with `none` when that takes more than `patience` milliseconds, or when it's
+ * `polite` and somebody else wants to look. Only a worker can do this. When a write from the page (createWritable) finds
+ * the disk full, Chrome deletes all the site has stored.
  */
-export async function claim(handle: FileSystemFileHandle, bytes: number, extra = spare(bytes), patience = Infinity): Promise<Claim> {
-	const look = () => take(handle, bytes, bytes + extra, patience);
-	// One after another, or each would take the other's spare room for missing.
-	return navigator.locks ? navigator.locks.request('tiffin-room', look) : look();
+export async function claim(handle: FileSystemFileHandle, bytes: number, extra = spare(bytes), patience = Infinity, polite = false): Promise<Claim> {
+	const look = () => take(handle, bytes, bytes + extra, patience, polite);
+	return navigator.locks ? navigator.locks.request(TURN, look) : look();
 }
 
-async function take(handle: FileSystemFileHandle, bytes: number, all: number, patience: number): Promise<Claim> {
+async function take(handle: FileSystemFileHandle, bytes: number, all: number, patience: number, polite: boolean): Promise<Claim> {
 	let access: SyncAccess | undefined;
 	try {
 		access = await (handle as unknown as { createSyncAccessHandle(): Promise<SyncAccess> }).createSyncAccessHandle();
@@ -87,6 +92,7 @@ async function take(handle: FileSystemFileHandle, bytes: number, all: number, pa
 			const part = zeros.subarray(0, all - at);
 			if (access.write(part, { at }) < part.length) found = 'full';
 			else if (performance.now() - start > patience) found = 'none';
+			else if (polite && at % (8 * PIECE) === 0 && (await wanted())) found = 'none';
 		}
 		access.truncate(found === access ? bytes : 0);
 	} catch {
@@ -225,8 +231,25 @@ export async function placeFor(bytes: number, ext: string, ctx: RunContext): Pro
 	return file?.place ?? 'memory';
 }
 
-/** What room.worker.ts tells the page. */
+/** What a page asks room.worker.ts, as in claim(), and what that answers. */
+export interface Look {
+	handle: FileSystemFileHandle;
+	bytes: number;
+	extra?: number;
+	patience?: number;
+	polite?: boolean;
+}
 export type Room = 'enough' | 'full' | 'none';
+
+export function lookForRoom(look: Look, signal?: AbortSignal): Promise<Room> {
+	const worker = new Worker(new URL('./room.worker.ts', import.meta.url), { type: 'module' });
+	return new Promise<Room>((resolve, reject) => {
+		worker.onmessage = ({ data }) => resolve(data);
+		worker.onerror = reject;
+		signal?.addEventListener('abort', () => resolve('none'));
+		worker.postMessage(look);
+	}).finally(() => worker.terminate());
+}
 
 /**
  * Fails when a result of about `bytes` will find no room, for a tool on the page that comes long before the one that makes
@@ -235,16 +258,7 @@ export type Room = 'enough' | 'full' | 'none';
 export async function checkRoom(bytes: number, ext: string, ctx: RunContext): Promise<void> {
 	if (bytes <= blobLimit(ctx)) return;
 	const handle = await ctx.disk?.create(ext).catch(() => undefined);
-	const look = () =>
-		new Promise<Room>((resolve, reject) => {
-			const worker = new Worker(new URL('./room.worker.ts', import.meta.url), { type: 'module' });
-			worker.onmessage = ({ data }) => {
-				worker.terminate();
-				resolve(data);
-			};
-			worker.onerror = reject;
-			worker.postMessage({ handle, bytes: Math.ceil(bytes) });
-		}).catch(() => 'enough' as const);
+	const look = () => lookForRoom({ handle: handle!, bytes: Math.ceil(bytes) }).catch(() => 'enough' as const);
 	let room: Room = handle ? await look() : 'none';
 	if (room === 'full' && (await ctx.disk!.makeRoom?.())) room = await look();
 	if (handle) await ctx.disk!.remove(handle.name);
