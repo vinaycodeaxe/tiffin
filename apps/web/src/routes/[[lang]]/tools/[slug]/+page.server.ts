@@ -62,9 +62,18 @@ const related: Record<string, string[]> = {
 	],
 	'security.cipher': [
 		'security.practice-lab',
+		'text.morse',
 		'dev.codec',
 		'security.note',
 		'security.privacy-ctf'
+	],
+	'text.morse': [
+		'security.cipher',
+		'dev.codec',
+		'media.tone',
+		'media.visualiser',
+		'media.metronome',
+		'security.practice-lab'
 	],
 	'security.privacy-ctf': [
 		'security.practice-lab',

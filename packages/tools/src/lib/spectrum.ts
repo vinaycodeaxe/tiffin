@@ -9,8 +9,11 @@ export interface Spectrum {
 	peak: { column: number; bin: number; estimateHz?: number } | null;
 }
 
-/** Reuse the Hann window, bit reversal, twiddles and scratch space for every frame. */
-function analyser(size: number) {
+/**
+ * Reuse the Hann window, bit reversal, twiddles and scratch space for every frame. Each power goes into `powers` if it's
+ * larger than what's there.
+ */
+export function analyser(size: number) {
 	const half = size / 2;
 	const real = new Float64Array(size);
 	const imag = new Float64Array(size);

@@ -75,7 +75,7 @@ export const readSignals = (text: string): string[][] =>
 
 const everything = new Map<string, string>([...LETTERS, ...DIGITS, ...SIGNS, ...MORE_SIGNS, ...PROCEDURES, ...MARKED, ...CYRILLIC, ...GREEK, ...ARABIC, ...HEBREW, ...DEVANAGARI]);
 /** Written in another way, but the same when it's sent. */
-const SAME: Record<string, string> = { ß: 'SS', Œ: 'OE', '’': "'", '‘': "'", '“': '"', '”': '"', '„': '"', '«': '"', '»': '"', '–': '-', '—': '-', '−': '-', '…': '...', '×': 'X', '؟': '?', '،': ',', '؛': ';', '।': '.', ς: 'Σ', ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ', ى: 'ي' };
+const SAME: Record<string, string> = { ß: 'SS', Œ: 'OE', '’': "'", '‘': "'", '“': '"', '”': '"', '„': '"', '«': '"', '»': '"', '–': '-', '—': '-', '−': '-', '…': '...', '×': 'X', '؟': '?', '،': ',', '؛': ';', '।': '.', ς: 'Σ', ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ', ى: 'ي', ی: 'ي', ک: 'ك', ہ: 'ه' };
 const LONGEST = Math.max(...Array.from(everything.keys(), (sign) => sign.length));
 
 export interface Sent {

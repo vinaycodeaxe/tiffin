@@ -58,3 +58,34 @@ export const cipherDecoder = defineTool({
 		]
 	}
 });
+
+export const morseTranslator = defineTool({
+	id: 'text.morse',
+	version: 1,
+	title: 'Morse code translator',
+	summary: 'Turn text into Morse code and back, hear it, read it from a sound, and practise tapping it.',
+	category: 'text',
+	keywords: ['morse code', 'morse decoder', 'morse alphabet', 'morse code to text', 'text to morse code', 'morse code audio', 'morse code sound', 'sos', 'dots and dashes', 'telegraph', 'learn morse code', 'hindi morse code', 'cw', 'amateur radio', 'ham radio'],
+	icon: 'radio-tower',
+	kind: 'studio',
+	accepts: ['audio/*', 'video/*'],
+	maxFiles: 1,
+	produces: ['audio/wav'],
+	batch: 'none',
+	env: 'main',
+	ui: 'morse',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Morse code translator — text, sound and microphone',
+		answer: 'Type a text to get its Morse code, or type dots and dashes to read them. Hear the code at any speed, save it as a WAV file or see it as a light. This also reads Morse code from a recording or your microphone, and finds the speed by itself. It knows Latin, Cyrillic, Greek, Arabic, Hebrew and Devanagari letters. Nothing leaves your device.',
+		steps: ['Type a text on one side, or Morse code on the other. The other side follows.', 'Press “Play” to hear it. Set the speed and the pitch, or save it as a WAV file.', 'To read a sound, open “From a sound”, then choose a recording or use the microphone. To learn, open “Practise” and tap.'],
+		limits: ['Reading a sound works best with one clear tone. Voices, music or two senders at once confuse it.', 'The same signal is another letter in each alphabet, so choose the alphabet before you read Morse code.', 'Chinese, Japanese and Korean have codes of their own, which this tool doesn’t know.'],
+		faq: [
+			{ q: 'What is SOS in Morse code?', a: 'Three short, three long and three short signals: ...---... They’re sent as a single sign, without gaps between the letters.' },
+			{ q: 'How do I write Morse code with a keyboard?', a: 'Type a dot for a short signal and a hyphen for a long one. Put a space between letters and a slash between words: .... .. / - .... . .-. . means HI THERE.' },
+			{ q: 'Is there a Morse code for Hindi?', a: 'Yes. India’s telegraph service had one for Hindi and Marathi, in which each sign is one Latin letter or two. This tool uses it as A. R. Kelkar printed it in 1967.' }
+		]
+	}
+});
