@@ -9,17 +9,22 @@ import * as data from './data/meta';
 import * as dev from './dev/meta';
 import * as security from './security/meta';
 import * as insideFiles from './security/files';
+import * as network from './security/network';
+import * as received from './security/received';
+import * as website from './security/website';
+import * as everydaySecurity from './security/everyday';
 import * as archive from './archive/meta';
 import * as utility from './utility/meta';
 import * as calculators from './utility/calculators';
 import * as business from './utility/business';
 import * as classroom from './utility/classroom';
 import * as ai from './ai/meta';
+import * as learning from './security/learning';
 
 // Preserve native module namespace order even in Vite's build-time evaluator, which enumerates
 // exports in declaration order. This order also breaks ties in search and related-tool suggestions.
 const groups: Record<string, ToolDefinition>[] = [
-	pdf, office, documents, image, media, text, ai, data, dev, security, insideFiles, archive, utility, calculators, business, classroom
+	pdf, office, documents, image, media, text, ai, data, dev, security, everydaySecurity, website, received, network, insideFiles, archive, utility, calculators, business, classroom, learning
 ];
 export const tools = groups.flatMap((group) => Object.keys(group).sort().map((key) => group[key]!));
 

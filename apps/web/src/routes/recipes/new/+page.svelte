@@ -19,7 +19,8 @@
 	} from '@tiffin/core';
 
 	import { link, pageUrl } from '#lib/paths.js';
-	import { CATEGORIES, FEATURED, registry, searchTools } from '#lib/registry.js';
+	import { catalogue } from '#lib/catalogue.js';
+	import { CATEGORIES, FEATURED, searchSteps, stepTools } from '#lib/steps.js';
 	import { pageTitle } from '#lib/site.js';
 	import { recipeIcon, recipeIconChoices } from '#lib/recipes/icons.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
@@ -44,6 +45,8 @@
 	let addButton = $state<HTMLButtonElement>();
 	const stepTitles: HTMLButtonElement[] = [];
 
+	/** What a recipe's steps can be looked up in. One from a link can name other tools, too: see know(). */
+	let registry = $state.raw(stepTools);
 	const first = $derived(registry.get(steps[0]?.tool ?? ''));
 	const last = $derived(registry.get(steps.at(-1)?.tool ?? ''));
 	const displayName = $derived(name ?? (first ? tr(first.title) : tr('My recipe')));
@@ -61,21 +64,22 @@
 	const errors = $derived(
 		issues.filter((i) => i.level === 'error' && !(i.step === -1 && !steps.length))
 	);
-	const tools = [...new Set([...FEATURED.map((id) => registry.require(id)), ...registry.all()])];
-	const transforms = tools.filter((t) => t.kind === 'transform');
+	const tools = [
+		...new Set([...FEATURED.flatMap((id) => stepTools.get(id) ?? []), ...stepTools.all()])
+	];
 	const previous = $derived(last?.kind === 'transform' ? last : undefined);
-	const fits = $derived(previous ? registry.nextSteps(previous) : transforms);
-	const candidates = $derived(new Set(showAll ? transforms : fits));
-	// A compatible result can rank below many studios or tools for other file types.
+	const fits = $derived(previous ? stepTools.nextSteps(previous) : tools);
+	const candidates = $derived(new Set(showAll ? tools : fits));
+	// A compatible result can rank below many tools for other file types.
 	const matches = $derived(
 		query.trim()
-			? searchTools(query, tools.length, language.messages?.lookup).filter((t) => candidates.has(t))
+			? searchSteps(query, language.messages?.lookup).filter((t) => candidates.has(t))
 			: null
 	);
 	const grouped = $derived(
 		CATEGORIES.map((c) => ({
 			...c,
-			tools: transforms.filter((t) => t.category === c.id && candidates.has(t))
+			tools: tools.filter((t) => t.category === c.id && candidates.has(t))
 		})).filter((g) => g.tools.length)
 	);
 
@@ -103,22 +107,28 @@
 		return `${types} · ${max ? count : tr('at least {lo}', { lo: count })}`;
 	}
 
+	/** An interactive tool can't be a step. To say so by its name takes the whole catalogue. */
+	async function know(ids: string[]) {
+		if (ids.some((id) => !registry.get(id))) ({ registry } = await catalogue());
+	}
+
 	onMount(async () => {
 		const params = new URLSearchParams(location.search);
 		const id = params.get('id');
 		const tool = params.get('tool');
 		try {
 			if (location.hash.length > 1) {
-				load(normalizeRecipe(await decodeRecipe(location.hash.slice(1)), registry));
+				await load(normalizeRecipe(await decodeRecipe(location.hash.slice(1)), registry));
 			} else if (id) {
 				const saved = recipes.get(id);
 				if (!saved)
 					throw new Error(
 						"This recipe isn't saved in this browser. Recipes live on the device where they were made — ask for a share link instead."
 					);
-				load(saved);
+				await load(saved);
 				editingId = id;
 			} else if (tool) {
+				await know([tool]);
 				const t = registry.get(tool);
 				if (!t) throw new Error('Tool not found');
 				if (t.kind !== 'transform')
@@ -138,7 +148,8 @@
 		}
 	});
 
-	function load(r: Recipe) {
+	async function load(r: Recipe) {
+		await know(r.steps.map((step) => step.tool));
 		steps = r.steps.map((s) => ({ ...s, params: { ...s.params } }));
 		name = r.name;
 		emoji = r.emoji ?? '🍱';
@@ -434,7 +445,7 @@
 											title: tr(previous.title)
 										})}
 							</p>
-							{#if fits.length < transforms.length - 1}
+							{#if fits.length < tools.length - 1}
 								<label class="check">
 									<input type="checkbox" bind:checked={showAll} />
 									{tr('Show every tool')}

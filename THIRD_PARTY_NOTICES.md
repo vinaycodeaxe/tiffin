@@ -97,6 +97,7 @@ the full licence texts and every package's licence files and copyright notices a
 | color-name | 1.1.4 | MIT | <https://github.com/colorjs/color-name> |
 | commander | 2.20.3 | MIT | <https://github.com/tj/commander.js#readme> |
 | core-util-is | 1.0.3 | MIT | <https://github.com/isaacs/core-util-is#readme> |
+| csp_evaluator | 1.1.8 | Apache-2.0 | <https://csp-evaluator.withgoogle.com/> |
 | css-tree | 2.2.1 | MIT | <https://github.com/csstree/csstree#readme> |
 | csso | 5.0.5 | MIT | <https://github.com/css/csso#readme> |
 | culori | 4.0.2 | MIT | <https://github.com/Evercoder/culori#readme> |

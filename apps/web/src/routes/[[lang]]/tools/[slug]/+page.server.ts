@@ -81,7 +81,9 @@ const related: Record<string, string[]> = {
 		'security.yara',
 		'security.scrub',
 		'security.spreadsheet',
-		'image.exif'
+		'image.exif',
+		'security.apk',
+		'security.macros'
 	],
 	'security.text-redactor': [
 		'security.mask',
@@ -92,16 +94,42 @@ const related: Record<string, string[]> = {
 		'security.privacy-ctf'
 	],
 	'security.privacy-ctf': [
+		'security.practice-lab',
+		'security.cipher',
 		'image.screenshot',
 		'security.spreadsheet',
 		'security.text-redactor',
 		'media.visualiser',
 		'data.ctf-results'
 	],
-	'security.clean-link': ['dev.url', 'security.har', 'security.text-redactor', 'security.mask'],
-	'security.har': ['security.clean-link', 'security.text-redactor', 'dev.curl', 'security.mask'],
-	'security.certificate': ['security.checksum', 'security.file-type', 'dev.jwt', 'dev.base64'],
-	'dev.curl': ['security.har', 'dev.query', 'dev.format', 'dev.jwt', 'dev.url'],
+	'security.clean-link': [
+		'security.link-check',
+		'dev.url',
+		'security.har',
+		'security.text-redactor',
+		'security.mask'
+	],
+	'security.har': [
+		'security.headers',
+		'security.secrets',
+		'security.clean-link',
+		'security.text-redactor',
+		'dev.curl',
+		'security.mask'
+	],
+	'security.pcap': ['security.nmap', 'security.evtx', 'security.har', 'security.certificate'],
+	'security.nmap': ['security.pcap', 'security.server-log', 'security.certificate', 'dev.format'],
+	'security.server-log': ['security.evtx', 'security.nmap', 'security.pcap', 'data.csv-studio'],
+	'security.evtx': ['security.server-log', 'security.pcap', 'data.csv-studio', 'data.sqlite'],
+	'security.certificate': [
+		'security.make-certificate',
+		'security.headers',
+		'security.checksum',
+		'security.file-type',
+		'dev.jwt',
+		'dev.base64'
+	],
+	'dev.curl': ['security.headers', 'security.har', 'dev.query', 'dev.format', 'dev.jwt', 'dev.url'],
 	'text.notepad': ['security.note', 'text.grammar', 'text.markdown', 'text.count'],
 	'text.grammar': ['text.count', 'text.repetition', 'text.clean', 'text.notepad'],
 	'utility.meeting': ['dev.timestamp', 'calc.duration', 'utility.timer'],
@@ -140,6 +168,30 @@ const related: Record<string, string[]> = {
 		'security.checksum'
 	],
 	'security.decrypt': ['security.encrypt', 'security.note', 'archive.unzip', 'pdf.unlock'],
+	'security.email-headers': [
+		'archive.email',
+		'security.macros',
+		'security.apk',
+		'security.clean-link',
+		'security.certificate'
+	],
+	'security.apk': [
+		'security.macros',
+		'security.email-headers',
+		'security.file-type',
+		'security.checksum',
+		'security.certificate',
+		'archive.unzip'
+	],
+	'security.macros': [
+		'security.apk',
+		'security.email-headers',
+		'security.file-type',
+		'security.checksum',
+		'security.spreadsheet',
+		'office.excel-to-pdf',
+		'office.word-to-pdf'
+	],
 	'security.note': ['security.encrypt', 'security.decrypt', 'text.notepad', 'archive.zip-encrypt'],
 	'pdf.split': ['pdf.pages', 'pdf.merge', 'pdf.compress', 'pdf.crop', 'pdf.layout'],
 	'pdf.to-powerpoint': [
@@ -258,6 +310,7 @@ const related: Record<string, string[]> = {
 		'data.merge-sheets'
 	],
 	'archive.email': [
+		'security.email-headers',
 		'data.contacts',
 		'utility.calendar',
 		'utility.email-signature',
@@ -398,6 +451,7 @@ const related: Record<string, string[]> = {
 	'utility.wheel': ['utility.draw', 'utility.timer', 'text.list', 'text.clean'],
 	'utility.qr': [
 		'utility.barcode',
+		'security.link-check',
 		'utility.invoice',
 		'image.to-svg',
 		'image.svg-to-png',
@@ -987,7 +1041,7 @@ const related: Record<string, string[]> = {
 	'dev.diff': ['office.compare-word', 'dev.change', 'dev.gitignore', 'dev.semver', 'dev.format'],
 	'dev.semver': ['dev.change', 'dev.diff', 'dev.gitignore', 'dev.json-types'],
 	'dev.change': ['dev.diff', 'dev.semver', 'dev.gitignore', 'text.case'],
-	'dev.gitignore': ['dev.diff', 'dev.change', 'dev.semver', 'text.clean'],
+	'dev.gitignore': ['security.secrets', 'dev.diff', 'dev.change', 'dev.semver', 'text.clean'],
 	'dev.url': ['dev.query', 'dev.codec', 'security.clean-link', 'dev.html'],
 	'dev.query': ['dev.url', 'dev.curl', 'security.clean-link', 'dev.codec', 'dev.browser'],
 	'dev.codec': ['dev.query', 'dev.base', 'dev.format', 'dev.uuid', 'text.unicode'],
@@ -1036,7 +1090,13 @@ const related: Record<string, string[]> = {
 	],
 	'text.caption': ['text.thread', 'text.styled', 'text.count', 'text.list'],
 	'text.placeholder': ['text.count', 'text.styled', 'text.markdown', 'data.sample-data'],
-	'text.list': ['text.repetition', 'text.clean', 'text.caption', 'text.markdown'],
+	'text.list': [
+		'text.clean',
+		'security.link-check',
+		'text.repetition',
+		'text.caption',
+		'text.markdown'
+	],
 	'text.clean': ['text.case', 'text.list', 'text.repetition', 'text.unicode'],
 	'text.case': ['text.styled', 'text.clean', 'text.unicode', 'text.caption'],
 	'text.markdown': [
@@ -1087,7 +1147,75 @@ const related: Record<string, string[]> = {
 		'pdf.compress',
 		'pdf.merge',
 		'pdf.edit-sign'
-	]
+	],
+	'security.secrets': [
+		'dev.gitignore',
+		'security.har',
+		'security.headers',
+		'security.ssh-key',
+		'dev.jwt'
+	],
+	'security.headers': [
+		'security.make-certificate',
+		'security.certificate',
+		'security.har',
+		'dev.curl',
+		'dev.jwt'
+	],
+	'security.make-certificate': [
+		'security.certificate',
+		'security.ssh-key',
+		'security.headers',
+		'security.password',
+		'security.note'
+	],
+	'security.ssh-key': [
+		'security.make-certificate',
+		'security.secrets',
+		'security.password',
+		'security.note'
+	],
+	'security.practice-lab': [
+		'security.cipher',
+		'security.privacy-ctf',
+		'dev.jwt',
+		'data.sql',
+		'security.certificate',
+		'security.har'
+	],
+	'security.cipher': [
+		'security.practice-lab',
+		'dev.codec',
+		'security.note',
+		'security.privacy-ctf'
+	],
+	'dev.chmod': ['dev.cron', 'dev.regex', 'dev.curl', 'dev.gitignore', 'security.certificate'],
+	'security.fingerprint': [
+		'dev.browser',
+		'security.clean-link',
+		'utility.screen-test',
+		'security.har'
+	],
+	'security.cvss': [
+		'security.certificate',
+		'security.har',
+		'security.link-check',
+		'security.subnet'
+	],
+	'security.subnet': ['dev.base', 'dev.curl', 'security.certificate', 'dev.url'],
+	'security.password': [
+		'security.password-check',
+		'security.totp',
+		'security.note',
+		'security.encrypt'
+	],
+	'security.password-check': [
+		'security.password',
+		'security.totp',
+		'security.link-check',
+		'security.encrypt'
+	],
+	'security.link-check': ['utility.qr', 'archive.email', 'security.clean-link', 'image.ocr']
 };
 
 function guideLink(id: string, locale?: ToolLocale) {
@@ -1119,6 +1247,11 @@ function guideLink(id: string, locale?: ToolLocale) {
 			return {
 				href: toolHref('media.info'),
 				label: 'Check the recording’s video and audio tracks before editing'
+			};
+		case 'security.privacy-ctf':
+			return {
+				href: toolHref('security.practice-lab'),
+				label: 'Next, find and repair ten mistakes in a made-up online shop'
 			};
 		case 'media.visualiser':
 			return {

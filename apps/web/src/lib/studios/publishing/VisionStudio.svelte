@@ -166,7 +166,7 @@
 			</p>
 		{:else if colours.length}
 			<div class="swatches">
-				<span class="visually-hidden">{tr('Number')}</span>
+				<span class="visually-hidden">{tr('Row number')}</span>
 				<span aria-hidden="true"></span>
 				<strong>{tr('Original')}</strong><strong>{tr(modes[mode])}</strong>
 				{#each colours as { from, to }, i (i)}

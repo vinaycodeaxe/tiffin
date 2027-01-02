@@ -464,7 +464,7 @@ test('reads Parquet rows from later row groups and saves only the chosen columns
 	await settled(page);
 	await tab(page, 'Storage').click();
 	await expect(page.getByRole('region', { name: 'Stored columns' })).toContainText('ZSTD');
-	await button(page, 'None').click();
+	await button(page, 'Select none').click();
 	await expect(button(page, 'Save as CSV')).toBeDisabled();
 	await page.getByRole('checkbox', { name: 'label', exact: true }).check();
 	await page.getByRole('checkbox', { name: 'pair', exact: true }).check();

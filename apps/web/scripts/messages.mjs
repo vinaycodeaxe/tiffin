@@ -250,7 +250,9 @@ try {
 		const extra = placeholderTools(Number(process.env.BUDGET_EXTRA_TOOLS) || 0);
 		const metadata = catalogueTools([...tools, ...extra]);
 		const { packDownloads } = await server.ssrLoadModule('@tiffin/tools/catalogue');
+		const steps = metadata.filter(({ kind }) => kind === 'transform');
 		mkdirSync(output, { recursive: true });
+		writeFileSync(`${output}/steps.json`, JSON.stringify({ tools: steps, CATEGORIES }));
 		writeFileSync(
 			`${output}/catalogue.json`,
 			JSON.stringify({ tools: metadata, CATEGORIES, starterRecipes, packDownloads })
@@ -290,7 +292,8 @@ try {
 	const catalog = (name) => server.ssrLoadModule(`@tiffin/tools/lib/${name}`);
 	const { WEEKDAYS, MONTHS } = await catalog('dates');
 	const { roleNames, presets, formats } = await catalog('application');
-	const { alphabetNames, noteCategories } = await catalog('writing');
+	const { alphabetNames } = await catalog('writing');
+	const { KINDS } = await catalog('text-kinds');
 	const { harmonies } = await catalog('design-palette');
 	const { stateNames } = await catalog('component-css');
 	const { CURRENCIES, STATES } = await catalog('invoice');
@@ -304,7 +307,7 @@ try {
 		...Object.values(presets),
 		...Object.values(formats),
 		...alphabetNames,
-		...noteCategories,
+		...KINDS,
 		...Object.keys(harmonies),
 		...Object.values(stateNames),
 		...CURRENCIES.map((c) => c.major[1]),

@@ -24,6 +24,8 @@
 		limitInput = false,
 		inspect = false,
 		example,
+		exampleLabel = 'Try a practice puzzle',
+		readLinks,
 		onvalue
 	}: Intake & {
 		label: string;
@@ -32,6 +34,9 @@
 		limitInput?: boolean;
 		inspect?: boolean;
 		example?: string;
+		exampleLabel?: UiMessage;
+		/** Turns pasted HTML into a text that also names the addresses behind its links. */
+		readLinks?: (html: string) => string;
 		onvalue: (content: string) => void;
 	} = $props();
 	let loading = $state(false);
@@ -92,6 +97,21 @@
 		}
 	}
 
+	function paste(event: ClipboardEvent) {
+		const data = event.clipboardData;
+		const html = data?.getData('text/html') ?? '';
+		if (readLinks && /<a\s[^>]*href/i.test(html)) {
+			event.preventDefault();
+			const box = event.currentTarget as HTMLTextAreaElement;
+			box.setRangeText(readLinks(html), box.selectionStart, box.selectionEnd, 'end');
+			edit(box);
+			return;
+		}
+		// Cells copied from a spreadsheet bring a picture of themselves along. The text is what counts.
+		const picture = [...(data?.files ?? [])].every((file) => file.type.startsWith('image/'));
+		if (!picture || !data?.getData('text/plain')) filesFromEditor(event);
+	}
+
 	function filesFromEditor(event: ClipboardEvent | DragEvent) {
 		const transfer = 'clipboardData' in event ? event.clipboardData : event.dataTransfer;
 		if (!transfer?.files.length) return;
@@ -125,7 +145,7 @@
 				if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
 			}}
 			ondrop={filesFromEditor}
-			onpaste={filesFromEditor}></textarea>
+			onpaste={paste}></textarea>
 	</label>
 	<DropZone
 		{accept}
@@ -144,7 +164,7 @@
 				<Button icon="file-text" onclick={choose}>{tr('Open text file')}</Button>
 				{#if example}
 					<Button icon="play" onclick={() => change(example)}>
-						{tr('Try a practice puzzle')}
+						{tr(exampleLabel)}
 					</Button>
 				{/if}
 				<Button variant="ghost" icon="x" onclick={() => change('')}>

@@ -183,8 +183,8 @@
 				</label>
 			{/if}
 			<div class="actions">
-				<Button size="sm" onclick={() => pick(listed, true)}>{tr('All')}</Button>
-				<Button size="sm" onclick={() => pick(listed, false)}>{tr('None')}</Button>
+				<Button size="sm" onclick={() => pick(listed, true)}>{tr('Select all')}</Button>
+				<Button size="sm" onclick={() => pick(listed, false)}>{tr('Select none')}</Button>
 				<span class="hint muted" aria-live="polite">
 					{tr('{count} of {total}', {
 						count: chosen.length.toLocaleString(),

@@ -238,14 +238,12 @@ export default defineConfig(({ command }) => ({
 		conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
 		alias: [
 			...(command === 'build'
-				? [
-						{
-							find: /^@tiffin\/tools\/catalogue$/,
-							replacement: fileURLToPath(
-								new URL('./.svelte-kit/tiffin/catalogue.json', import.meta.url)
-							)
-						}
-					]
+				? ['catalogue', 'steps'].map((name) => ({
+						find: new RegExp(`^@tiffin/tools/${name}$`),
+						replacement: fileURLToPath(
+							new URL(`./.svelte-kit/tiffin/${name}.json`, import.meta.url)
+						)
+					}))
 				: []),
 			...(extraTools
 				? [

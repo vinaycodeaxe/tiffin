@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { base64ToUtf8, decodeJwt, hashText, htmlDecode, htmlEncode, parseTimestamp, utf8ToBase64, uuidv7, verifyJwtHmac } from '../src/lib/codec';
-import { generatePassphrase, generatePassword, randomInt, WORDLIST_SIZE } from '../src/lib/passwords';
+import { generatePassphrase, generatePassword, WORDLIST_SIZE } from '../src/lib/passwords';
+import { randomInt } from '../src/lib/random';
 import { tableName } from '../src/lib/sqlite';
 import { vcardPayload, wifiPayload } from '../src/lib/qr';
 
@@ -102,17 +103,6 @@ describe('helpers', () => {
 		expect(wifiPayload('Cafe;Wifi', 'p:ss', 'WPA', false)).toBe('WIFI:T:WPA;S:Cafe\\;Wifi;P:p\\:ss;;');
 		expect(wifiPayload('Open', '', 'nopass', true)).toBe('WIFI:T:nopass;S:Open;H:true;;');
 		expect(vcardPayload({ name: 'Ana B', phone: '+1 555', email: '', org: '', url: '' })).toBe('BEGIN:VCARD\nVERSION:3.0\nFN:Ana B\nTEL:+1 555\nEND:VCARD');
-	});
-});
-
-describe('strength', () => {
-	it('scores weak and strong passwords', async () => {
-		const { strength } = await import('../src/lib/passwords');
-		const weak = await strength('password123');
-		const strong = await strength('correct-Horse-battery-staple-91');
-		expect(weak.score).toBeLessThanOrEqual(1);
-		expect(strong.score).toBe(4);
-		expect(strong.crackTime).toMatch(/centuries|years/);
 	});
 });
 

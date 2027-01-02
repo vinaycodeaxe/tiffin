@@ -66,8 +66,9 @@ export class SqlClient {
 		await this.call({ type: 'drop', name });
 	}
 
-	query(sql: string, limit = 5000): Promise<QueryOutput> {
-		return this.call({ type: 'query', sql, limit }) as Promise<QueryOutput>;
+	/** `values` are for the placeholders in `sql`. */
+	query(sql: string, limit = 5000, values?: string[]): Promise<QueryOutput> {
+		return this.call({ type: 'query', sql, limit, values }) as Promise<QueryOutput>;
 	}
 
 	schema(): Promise<{ version: string; tables: SchemaTable[] }> {

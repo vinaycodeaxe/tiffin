@@ -1,0 +1,62 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { renderMessage } from '@tiffin/core';
+import { generatePassphrase, generatePassword } from '../src/lib/passwords';
+import { INDIA_WORDS } from '../src/security/india-words';
+import { passwordChecker, type Checker } from '../src/security/password-check';
+
+let check: Checker;
+beforeAll(async () => {
+	check = await passwordChecker();
+});
+/** "Rahul: Name, @: Symbol, 1995: Year" */
+const madeOf = (password: string) =>
+	check(password).parts.map((part) => `${password.slice(part.from, part.to)}: ${[part.what, ...part.how].map((text) => renderMessage(text)).join(' + ')}`).join(', ');
+const full = { lower: true, upper: true, digits: true, symbols: true, avoidAmbiguous: false };
+
+describe('password check', () => {
+	it('finds names, places and words from India, with what people add to them', () => {
+		const words = Object.entries(INDIA_WORDS).flatMap(([kind, list]) => (kind === 'passwords' ? [] : list.split(' ').slice(0, 100)));
+		const strong = words.flatMap((word) => ['@123', '@1995', '123', '#1', '@2024', '143'].map((tail) => word[0]!.toUpperCase() + word.slice(1) + tail)).filter((password) => check(password).score > 0);
+		expect(strong).toEqual([]);
+		for (const password of ['jaimatadi', 'omsairam', 'Pass@123', 'iloveindia', '15081947', '1qaz2wsx', 'P@ssw0rd', 'abcabcabc']) expect(check(password).score, password).toBe(0);
+	});
+
+	it('says what each part is', () => {
+		expect(madeOf('Rahul@1995')).toBe('Rahul: A name, @: A symbol, 1995: A year');
+		expect(madeOf('Mumbai#47')).toBe('Mumbai: A place, #: A symbol, 47: A number');
+		expect(madeOf('P@ssw0rd')).toBe('P@ssw0rd: Often used password + Symbols instead of letters');
+		expect(madeOf('nimda')).toBe('nimda: Often used password + Backwards');
+		expect(madeOf('zxcvbnm,./')).toMatch(/Neighbouring keys|Often used password/);
+		expect(madeOf('15081947')).toBe('15081947: A date');
+		expect(madeOf('Tr0ub4dor&3')).toBe('Tr0ub4dor: No pattern found, &: A symbol, 3: A number');
+		expect(madeOf('k9$Vx!2mQp')).toBe('k9$Vx!2mQp: Random');
+		expect(madeOf('नमस्तेजी!')).toBe('नमस्तेजी: No pattern found, !: A symbol');
+	});
+
+	it('takes random characters for what they are', () => {
+		const made = Array.from({ length: 300 }, () => check(generatePassword({ ...full, length: 16 }).value));
+		expect(made.filter((result) => result.score === 4).length).toBeGreaterThan(290);
+		// About 94¹⁶ tries, give or take the words of three letters that chance puts in.
+		expect(Math.log10(made.map((result) => result.guesses).sort((a, b) => a - b)[150]!)).toBeCloseTo(31.5, -1);
+		const short = Array.from({ length: 300 }, () => check(generatePassword({ ...full, length: 8 }).value).score);
+		expect(short.filter((score) => score === 3).length).toBeGreaterThan(240);
+	});
+
+	it('counts words drawn by lot as words', () => {
+		const scores = (words: number) => new Set(Array.from({ length: 60 }, () => check(generatePassphrase({ words, separator: '-', capitalize: true, number: false }).value).score));
+		expect([...scores(5)]).toEqual([4]);
+		expect([...scores(4)].every((score) => score >= 3)).toBe(true);
+		expect(check('correct horse battery staple').score).toBe(3);
+		expect(check('tiger-coffee-monday').score).toBe(2);
+	});
+
+	it('copes with odd and very long ones', () => {
+		for (const password of ['a', ' ', '😀'.repeat(60), 'ab'.repeat(5000), '@$4!'.repeat(500), '0'.repeat(9999), '\0\n\t']) {
+			const { score, guesses, parts } = check(password);
+			expect(score).toBeLessThan(3);
+			expect(guesses).toBeGreaterThan(0);
+			expect(parts.at(-1)!.to).toBeLessThanOrEqual(password.length);
+		}
+		expect(check(generatePassword({ ...full, length: 256 }).value)).toMatchObject({ score: 4 });
+	});
+});

@@ -21,7 +21,7 @@
 		document: uiLabel('Document'),
 		archive: uiLabel('Archive'),
 		program: uiLabel('Program'),
-		sound: uiLabel('Sound'),
+		sound: uiLabel('Audio'),
 		video: uiLabel('Video'),
 		font: uiLabel('Font'),
 		data: uiLabel('Data'),

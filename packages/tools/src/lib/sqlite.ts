@@ -93,13 +93,15 @@ export class SqlSession {
 		}
 	}
 
-	query(sql: string, limit = 5000): QueryResult & { truncated: boolean } {
+	/** `values` are for the placeholders in `sql`. */
+	query(sql: string, limit = 5000, values?: string[]): QueryResult & { truncated: boolean } {
 		const t0 = performance.now();
 		const columns: string[] = [];
 		const rows: unknown[][] = [];
 		let truncated = false;
 		this.db.exec({
 			sql,
+			...(values && { bind: values }),
 			rowMode: 'array',
 			columnNames: columns,
 			callback: (row) => {

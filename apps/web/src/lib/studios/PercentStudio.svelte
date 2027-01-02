@@ -156,22 +156,14 @@
 	<section class="card q" aria-labelledby="p-ch">
 		<h2 id="p-ch" class="h">{tr('Percentage change')}</h2>
 		<p class="sentence">
-			{tr('From')}
-			<input
-				dir="ltr"
-				class="inl mono"
-				inputmode="decimal"
-				bind:value={ch[0]}
-				aria-label={tr('Old value')}
-			/>
-			{tr('to')}
-			<input
-				dir="ltr"
-				class="inl mono"
-				inputmode="decimal"
-				bind:value={ch[1]}
-				aria-label={tr('New value')}
-			/>
+			<label>
+				{tr('Old value')}
+				<input dir="ltr" class="inl mono" inputmode="decimal" bind:value={ch[0]} />
+			</label>
+			<label>
+				{tr('New value')}
+				<input dir="ltr" class="inl mono" inputmode="decimal" bind:value={ch[1]} />
+			</label>
 		</p>
 		<p class="answer" aria-live="polite">
 			= <output class="mono" data-testid="pct-change">
@@ -309,12 +301,16 @@
 	.h {
 		font-size: var(--fs-16);
 	}
-	.sentence {
+	.sentence,
+	.sentence label {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 		font-size: var(--fs-16);
+	}
+	.sentence:has(label) {
+		column-gap: var(--s-4);
 	}
 	.inl {
 		width: 7.5em;
