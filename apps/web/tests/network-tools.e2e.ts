@@ -276,25 +276,34 @@ test.describe('Nmap XML viewer', () => {
 		await expect(paper.locator('script')).toHaveCount(0);
 	});
 
-	test('two real scans at once, and help for a scan that isn’t XML', async ({ page }) => {
+	test('two real scans at once show the later one, and help for a scan that isn’t XML', async ({
+		page
+	}) => {
 		await page.goto('tools/nmap-xml-viewer');
 		const scan = fixture('scans/dionaea_scan.xml');
+		const before = scan
+			.toString()
+			.replace(/<port protocol="tcp" portid="23">.*?<\/port>/s, '')
+			.replace('start="1606064907"', 'start="1600000000"');
 		await page
 			.locator('input[type=file]')
 			.first()
 			.setInputFiles([
-				{ name: 'now.xml', mimeType: 'text/xml', buffer: scan },
-				{
-					name: 'before.xml.gz',
-					mimeType: 'application/gzip',
-					buffer: gzipSync(
-						scan.toString().replace(/<port protocol="tcp" portid="23">.*?<\/port>/s, '')
-					)
-				}
+				{ name: 'before.xml.gz', mimeType: 'application/gzip', buffer: gzipSync(before) },
+				{ name: 'now.xml', mimeType: 'text/xml', buffer: scan }
 			]);
 		await expect(page.getByRole('region', { name: /^Changes 1$/ })).toContainText(
 			'172.28.1.3:23/tcp'
 		);
+		await expect(page.getByRole('region', { name: 'now.xml' })).toBeVisible();
+		await view(page, 'Overview').click();
+		await expect(page.getByRole('region', { name: 'Worth a look' })).toContainText(
+			'172.28.1.3:23/tcp · telnet'
+		);
+		await view(page, 'Scan report').click();
+		const table = await save(page, 'Save as CSV');
+		expect(table.name).toBe('now.csv');
+		expect(table.bytes.toString()).toMatch(/,23,tcp,open,telnet,/);
 		await button(page, 'Close').click();
 		await choose(
 			page,
@@ -303,4 +312,51 @@ test.describe('Nmap XML viewer', () => {
 		);
 		await expect(page.getByRole('alert')).toContainText('-oX scan.xml');
 	});
+});
+
+test('once used, each of them does the rest of its work offline too', async ({
+	page,
+	context,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+	let last = 0;
+	context.on('request', () => (last = Date.now()));
+	/** The rest of a tool's code has come, too. */
+	const loaded = () =>
+		expect.poll(() => Date.now() - last, { intervals: [500] }).toBeGreaterThan(1500);
+	await page.goto('tools/pcap-viewer');
+	await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+	for (const slug of ['pcap-viewer', 'evtx-viewer', 'server-log-analyser', 'nmap-xml-viewer']) {
+		await page.goto(`tools/${slug}`);
+		await button(page, 'Try a sample').click();
+		await expect(page.getByRole('region', { name: 'Worth a look' })).toBeVisible();
+		await loaded();
+	}
+	// Only what the service worker saved is left, not the browser's own cache.
+	const cdp = await context.newCDPSession(page);
+	await cdp.send('Network.clearBrowserCache');
+	await cdp.detach();
+	await context.setOffline(true);
+
+	// Browsers unpack only the first part of a joined file, so these need our own code for it.
+	const joined = (bytes: Buffer) =>
+		Buffer.concat([bytes.subarray(0, 100), bytes.subarray(100)].map((part) => gzipSync(part)));
+	await page.goto('tools/pcap-viewer');
+	await choose(page, 'web.pcap.gz', joined(fixture('captures/ipv4_tcp_http_xml.pcap')));
+	await view(page, 'Data packets').click();
+	expect((await save(page, 'Save as CSV')).bytes.toString()).toContain('HTTP');
+	await page.goto('tools/evtx-viewer');
+	await choose(page, 'new-user.evtx', fixture('event-logs/new-user-security.evtx'));
+	await view(page, 'Log entries').click();
+	expect((await save(page, 'Save for Excel')).bytes.subarray(0, 2).toString()).toBe('PK');
+	await page.goto('tools/server-log-analyser');
+	const line = '198.51.100.9 - - [16/Nov/2026:10:00:00 +0000] "GET /a HTTP/1.1" 200 5 "-" "x"\n';
+	await choose(page, 'access.log.gz', joined(Buffer.from(line.repeat(3))));
+	await expect(page.getByRole('region', { name: /^Web pages/ })).toContainText('× 3');
+	await page.goto('tools/nmap-xml-viewer');
+	await choose(page, 'scan.xml.gz', joined(fixture('scans/dionaea_scan.xml')));
+	await view(page, 'Scan report').click();
+	expect((await save(page, 'Save for Excel')).bytes.subarray(0, 2).toString()).toBe('PK');
+	await context.setOffline(false);
 });

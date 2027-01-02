@@ -46,8 +46,6 @@ export interface ScanLists {
 export interface Changes extends Omit<Comparison, 'changes'> {
 	counts: Partial<Record<Change['kind'], number>>;
 	start: [older: number, newer: number];
-	/** The newer one is the file that was added, so the two were swapped. */
-	swapped: boolean;
 }
 
 const portText = (port: Port) => `${port.number}/${port.protocol}`;
@@ -84,12 +82,19 @@ function servicesOf(scan: Scan): ServiceRow[] {
 }
 
 export class Scans {
-	readonly lists: ScanLists;
-	readonly overview: ScanOverview;
+	/** The scan that the overview and the lists are about. */
+	scan!: Scan;
+	lists!: ScanLists;
+	overview!: ScanOverview;
+	/** An earlier one to compare it with. */
 	other?: Scan;
 	changes: Change[] = [];
 	changeList?: Listing<Change>;
-	private constructor(readonly scan: Scan) {
+	private constructor(scan: Scan) {
+		this.show(scan);
+	}
+	private show(scan: Scan): void {
+		this.scan = scan;
 		const up = scan.hosts.filter(({ state }) => state !== 'down');
 		const services = servicesOf(scan);
 		const hostRow = (host: Host): HostRow => {
@@ -107,21 +112,22 @@ export class Scans {
 	static async open(blob: Blob, name: string, hooks?: Hooks): Promise<Scans> {
 		return new Scans(await readScan(blob, name, hooks));
 	}
+	/** Whichever was opened first, the later scan is shown: it says how things are now. */
 	async add(blob: Blob, name: string, by: MatchBy, hooks?: Hooks): Promise<Changes> {
-		this.other = await readScan(blob, name, hooks);
+		const [shown, added] = [this.scan, await readScan(blob, name, hooks)];
+		const later = !!shown.start && added.start > shown.start;
+		this.other = later ? shown : added;
+		if (later) this.show(added);
 		return this.match(by);
 	}
-	/** Compares with the other scan. The one that was made first counts as the older one. */
 	match(by: MatchBy): Changes {
-		const { scan, other } = this;
-		const swapped = !!other!.start && !!scan.start && other!.start > scan.start;
-		const [older, newer] = swapped ? [scan, other!] : [other!, scan];
+		const [older, newer] = [this.other!, this.scan];
 		const { changes, ...rest } = compare(older, newer, by);
 		this.changes = changes;
 		this.changeList = new Listing(sourceOf(changes, (row) => `${row.host} ${row.name} ${row.port} ${row.before} ${row.after}`, (row, sort) => (sort === 'host' ? changes.length - changes.findIndex((one) => one.host === row.host) : changes.length - changes.indexOf(row))), ['Change', 'Address', 'Name', 'Port', 'Before', 'After'], (row) => [CHANGES[row.kind], row.host, row.name, row.port, row.before, row.after]);
 		const counts: Changes['counts'] = {};
 		for (const { kind } of changes) counts[kind] = (counts[kind] ?? 0) + 1;
-		return { ...rest, counts, start: [older.start, newer.start], swapped };
+		return { ...rest, counts, start: [older.start, newer.start] };
 	}
 }
 /** In tables that other programs read. */

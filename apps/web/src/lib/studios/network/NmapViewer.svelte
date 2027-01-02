@@ -30,7 +30,7 @@
 	});
 	onDestroy(() => desk.close());
 
-	/** Two files are one scan and the other to compare it with. */
+	/** Two files are compared, and the page shows the later one. */
 	async function open(files: TFile[]) {
 		refused = '';
 		if (files.length > 2) return void (refused = uiLabel('Choose one scan, or two to compare.'));
