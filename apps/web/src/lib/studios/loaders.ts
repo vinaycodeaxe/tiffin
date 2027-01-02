@@ -19,6 +19,7 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	'file-type': () => import('./FileInspectorStudio.svelte'),
 	'text-redactor': () => import('./TextRedactorStudio.svelte'),
 	'privacy-ctf': () => import('./competition/PrivacyPractice.svelte'),
+	'practice-lab': () => import('./learning/Lab.svelte'),
 	'clean-link': () => import('./LinkCleanerStudio.svelte'),
 	har: () => import('./inspect/Har.svelte'),
 	certificate: () => import('./inspect/Certificate.svelte'),

@@ -52,7 +52,16 @@ const related: Record<string, string[]> = {
 		'image.screenshot',
 		'security.privacy-ctf'
 	],
+	'security.practice-lab': [
+		'security.privacy-ctf',
+		'dev.jwt',
+		'data.sql',
+		'security.certificate',
+		'security.har',
+		'security.password'
+	],
 	'security.privacy-ctf': [
+		'security.practice-lab',
 		'image.screenshot',
 		'security.spreadsheet',
 		'security.text-redactor',
@@ -1079,6 +1088,11 @@ function guideLink(id: string, locale?: ToolLocale) {
 			return {
 				href: toolHref('media.info'),
 				label: 'Check the recording’s video and audio tracks before editing'
+			};
+		case 'security.privacy-ctf':
+			return {
+				href: toolHref('security.practice-lab'),
+				label: 'Next, find and repair ten mistakes in a made-up online shop'
 			};
 		case 'media.visualiser':
 			return {
