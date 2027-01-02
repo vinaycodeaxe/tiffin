@@ -1,7 +1,8 @@
+import { isoTime } from '@tiffin/tools/security/when';
 import { language } from '#lib/i18n/messages.svelte.js';
 
 const shown = (options: Intl.DateTimeFormatOptions) => (ms: number) =>
-	Number.isFinite(ms) ? new Intl.DateTimeFormat(language.intl, options).format(ms) : '–';
+	isoTime(ms) ? new Intl.DateTimeFormat(language.intl, options).format(ms) : '–';
 
 /** In the visitor's language and time zone. */
 export const day = shown({ dateStyle: 'medium' });
@@ -20,4 +21,4 @@ export const exact = shown({
 });
 /** The same as others can read it anywhere. */
 export const utc = (ms: number): string =>
-	Number.isFinite(ms) ? new Date(ms).toISOString().replace('T', ' ').replace('Z', ' UTC') : '–';
+	isoTime(ms).replace('T', ' ').replace('Z', ' UTC') || '–';

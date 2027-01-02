@@ -16,6 +16,7 @@
 	import { LogDesk } from './log-desk.svelte.js';
 	import { tellLog } from './log-findings.js';
 	import { moment } from './time.js';
+	import { endOf } from './told.js';
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 	const desk = new LogDesk();
@@ -68,21 +69,19 @@
 
 	/** The overview as text, for a ticket or an email. */
 	function summary(): string {
-		const { files, start, end, events, findings, computers } = overview!;
+		const { files, start, end, events, findings, computers, unseen } = overview!;
 		return [
 			files.map(({ name }) => name).join(', '),
 			`${moment(start)} – ${moment(end)}`,
 			tr('Log entries: {count}', { count: events.toLocaleString(language.intl) }),
-			`${tr('Computer')}: ${computers.slice(0, 10).join(', ')}`,
+			...(computers.length ? [`${tr('Computer')}: ${computers.slice(0, 10).join(', ')}`] : []),
 			'',
 			tr('Worth a look'),
 			...findings.map((one) => {
 				const { title, evidence } = tellLog(one);
 				return `- ${[tr(title), ...evidence].join('\n  ')}`;
 			}),
-			...(findings.length
-				? []
-				: [tr('No warning signs found. That doesn’t prove that everything is fine.')])
+			...(unseen || !findings.length ? [tr(endOf(unseen))] : [])
 		].join('\n');
 	}
 </script>
@@ -107,15 +106,17 @@
 						<bdi>{formatBytes(overview.files.reduce((sum, { size }) => sum + size, 0))}</bdi>
 					</dd>
 				</div>
-				<div>
-					<dt>{tr('Computer')}</dt>
-					<dd>
-						<bdi>{overview.computers.slice(0, 3).join(', ')}</bdi>
-						{#if overview.computers.length > 3}<bdi dir="ltr">
-								+{overview.computers.length - 3}
-							</bdi>{/if}
-					</dd>
-				</div>
+				{#if overview.computers.length}
+					<div>
+						<dt>{tr('Computer')}</dt>
+						<dd>
+							<bdi>{overview.computers.slice(0, 3).join(', ')}</bdi>
+							{#if overview.computers.length > 3}<bdi dir="ltr">
+									+{overview.computers.length - 3}
+								</bdi>{/if}
+						</dd>
+					</div>
+				{/if}
 			</dl>
 			{#each notes as note, i (i)}
 				<p class="hint warning">{tr(note)}</p>

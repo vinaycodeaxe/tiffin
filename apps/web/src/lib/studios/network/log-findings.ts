@@ -2,14 +2,13 @@ import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
 import type { Wanted } from '@tiffin/tools/security/evtx/find';
 import type { ActRow, Finding } from '@tiffin/tools/security/evtx/overview';
 import type { Guessed } from '@tiffin/tools/security/tries';
+import { isoTime } from '@tiffin/tools/security/when';
 import { language, tr } from '#lib/i18n/messages.svelte.js';
 import type { Told } from './told.js';
 
 /** The same in every language, like everything else that's evidence. */
 const stamp = (ms: number) =>
-	Number.isFinite(ms)
-		? new Date(ms).toISOString().slice(0, 19).replace('T', ' ').replace(/$/, ' UTC')
-		: '–';
+	isoTime(ms).slice(0, 19).replace('T', ' ').replace(/.$/, '$& UTC') || '–';
 const act = ({ what, detail, by, time }: ActRow) =>
 	[detail ? `${what} → ${detail}` : what, by && tr('by {user}', { user: by }), stamp(time)]
 		.filter(Boolean)

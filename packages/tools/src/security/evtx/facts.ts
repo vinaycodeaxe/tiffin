@@ -14,6 +14,8 @@ export interface Act {
 	what: string;
 	/** The group an account was put into, or the program behind a service or task. */
 	detail: string;
+	/** The group's number. Its name depends on the language of Windows. */
+	group?: string;
 }
 
 /** How a sign-in came in. Numbers are Windows' own logon types. */
@@ -95,10 +97,11 @@ export class LogFacts {
 	}
 
 	private signIn(row: number, user: string, from: string, via: number, worked: boolean, code: number): void {
-		if (!user || (worked && MACHINE.test(user))) return;
+		if (worked && (!user || MACHINE.test(user))) return;
 		const { words } = this.log;
 		this.row.push(row);
-		this.user.push(words.number(user));
+		// Programs that guess also try it without a name.
+		this.user.push(words.number(user || '–'));
 		this.from.push(words.number(plainAddress(from)));
 		this.via.push(via);
 		this.worked.push(worked ? 1 : 0);
@@ -122,13 +125,14 @@ export class LogFacts {
 				this.signIn(row, user, look('IpAddress'), VIA.domain, false, codeOf(look('Status')));
 				break;
 			case 4768: {
-				const code = codeOf(look('Status'));
-				if (code) this.signIn(row, user, look('IpAddress'), VIA.domain, false, code);
+				const status = look('Status');
+				// Linux asks without the password first and is told to send it, which is no failure.
+				if (status && codeOf(status) !== 0x19) this.signIn(row, user, look('IpAddress'), VIA.domain, !codeOf(status), codeOf(status));
 				break;
 			}
 			case 4776: {
-				const code = codeOf(look('Status'));
-				if (code) this.signIn(row, user, look('Workstation'), VIA.check, false, code);
+				const status = look('Status');
+				if (status) this.signIn(row, user, look('Workstation'), VIA.check, !codeOf(status), codeOf(status));
 				break;
 			}
 		}
@@ -136,12 +140,14 @@ export class LogFacts {
 	private act(event: Opened, row: number, kind: string, id: number, part: Act['part'], look: Look): void {
 		let what = look('TargetUserName', 'ServiceName', 'TaskName');
 		let detail = look('ServiceFileName', 'ImagePath');
+		let group: string | undefined;
 		const by = look('SubjectUserName', 'UserContext', 'User', 'Detection User');
 		if (kind === 'security' && [4728, 4729, 4732, 4733, 4756, 4757].includes(id)) {
 			// The target is the group here. A name like CN=Anna Berg,OU=Office is longer than what people call her.
 			const member = look('MemberName');
 			const sid = look('MemberSid');
 			detail = what;
+			group = look('TargetSid');
 			what = /^CN=((?:\\.|[^,])+)/i.exec(member)?.[1]?.replace(/\\(.)/g, '$1') || this.nameOf(sid) || member || sid;
 		} else if (kind === 'security' && id === 4781) {
 			what = look('OldTargetUserName');
@@ -166,7 +172,7 @@ export class LogFacts {
 				.map(([, value]) => worded(value))
 				.join(' · ');
 		}
-		this.acts.push({ row, part, by, what, detail });
+		this.acts.push({ row, part, by, what, detail, group });
 	}
 }
 

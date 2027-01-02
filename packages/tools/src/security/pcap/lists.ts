@@ -4,9 +4,11 @@ import { keyText } from './addresses';
 import { dnsType, DNS_CODES } from './dns';
 import type { Leaf } from './leaf';
 import { readLeaf } from './leaf';
-import { ends, nameOf, pairsOf, placeOf, type Pair, type Place } from './overview';
+import { couplesOf, ends, nameOf, pairOf, placeOf, type Pair, type Place } from './overview';
 import { protocols } from './protocols';
 import { KIND, STATE, type Index } from './scan';
+import { hideSecrets } from './signin';
+import { isoTime } from '../when';
 import { suiteName, TLS_ALERTS, versionName } from './tls';
 
 export type ListKind = 'talks' | 'pairs' | 'names' | 'web' | 'tls' | 'signIns';
@@ -138,6 +140,19 @@ function stateOf({ talks }: Index, id: number): TalkState {
 }
 
 const placeText = (place: Place) => `${place.address} ${place.name}`;
+function pairSource(index: Index): Source<Pair> {
+	const couples = couplesOf(index);
+	const row = (i: number) => pairOf(index, couples[i]!);
+	return {
+		length: couples.length,
+		row,
+		text: (i) => {
+			const { a, b, protocols } = row(i);
+			return `${placeText(a)} ${placeText(b)} ${protocols.join(' ')}`;
+		},
+		key: (i, sort) => (sort === 'packets' ? couples[i]!.packets : couples[i]!.bytes)
+	};
+}
 /** Everything of one kind, ready to be searched and sorted. */
 function rowsOf(index: Index, kind: ListKind): Source<Rows[ListKind]> {
 	const { facts, talks } = index;
@@ -158,7 +173,7 @@ function rowsOf(index: Index, kind: ListKind): Source<Rows[ListKind]> {
 				key: (i, sort) => (sort === 'packets' ? talks.packets.get(2 * i) + talks.packets.get(2 * i + 1) : sort === 'bytes' ? talks.bytes.get(2 * i) + talks.bytes.get(2 * i + 1) : sort === 'length' ? index.time.get(talks.span.get(2 * i + 1)) - index.time.get(talks.span.get(2 * i)) : i)
 			};
 		case 'pairs':
-			return from<'pairs'>(pairsOf(index), (p) => `${placeText(p.a)} ${placeText(p.b)} ${p.protocols.join(' ')}`, (p, sort) => (sort === 'packets' ? p.packets : p.bytes));
+			return pairSource(index);
 		case 'names':
 			return from<'names'>(
 				[...facts.dns.values()].map((fact) => ({
@@ -179,7 +194,7 @@ function rowsOf(index: Index, kind: ListKind): Source<Rows[ListKind]> {
 			return from<'web'>(
 				facts.web.map((fact, id) => {
 					const [client, server] = ends(index, fact.talk);
-					return { id, method: fact.method, host: fact.host || nameOf(index, server) || keyText(server), target: fact.target, status: fact.status, type: fact.type, length: fact.length, sent: fact.sent, client: keyText(client), server: keyText(server), agent: fact.agent, name: fact.name, program: fact.program, packet: fact.packet, talk: fact.talk, answered: fact.answer >= 0 };
+					return { id, method: fact.method, host: fact.host || nameOf(index, server) || keyText(server), target: hideSecrets(fact.target), status: fact.status, type: fact.type, length: fact.length, sent: fact.sent, client: keyText(client), server: keyText(server), agent: fact.agent, name: fact.name, program: fact.program, packet: fact.packet, talk: fact.talk, answered: fact.answer >= 0 };
 				}),
 				(row) => `${row.method} ${row.host}${row.target} ${row.status} ${row.type} ${row.client} ${row.server} ${row.agent}`,
 				(row, sort) => (sort === 'size' ? row.length : sort === 'status' ? row.status : row.packet)
@@ -240,7 +255,7 @@ export class Lists {
 }
 
 const seconds = (value: number) => value.toFixed(3);
-const day = (ms: number | undefined) => (ms !== undefined && Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : '');
+const day = (ms = NaN) => isoTime(ms).slice(0, 10);
 const port = (n: number) => (n < 0 ? '' : n);
 /** In English everywhere, because other programs read these tables. */
 const COLUMNS: Record<ListKind, string[]> = {

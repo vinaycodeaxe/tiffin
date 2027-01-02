@@ -3,12 +3,13 @@
  * Names of fields are those of the protocols, and `keys` are Wireshark's names for them in filters.
  */
 import { key4, key6, keyMac, type Key } from './addresses';
-import { hex, hex16, hex32, ipv4Text, ipv6Text, le16, le32, macText, plain, startsWith, u16, u24, u32, words } from './bytes';
+import { bare, hex, hex16, hex32, ipv4Text, ipv6Text, le16, le32, macText, plain, startsWith, u16, u24, u32, words } from './bytes';
 import { DHCP_MESSAGES, DHCP_OPTIONS, DHCPV6_MESSAGES, dnsType, DNS_CODES, DNS_OPCODES, isDns, looksLikeDns, NETBIOS_OPCODES, readDhcp, readDhcpv6, readDns } from './dns';
 import { headEnd, looksLikeRequest, looksLikeResponse, readHead } from './http';
 import { ETHERTYPES, filterWord, guessByPort, IP_PROTOCOLS, LINKS, P, protocols } from './protocols';
 import { framesIn, initialKeys, looksLikeQuic, openInitial, QUIC_FRAMES, quicVersion, readQuic, Crypto } from './quic';
-import { snmp } from './signin';
+import { hideInLine, hideSecrets, snmp } from './signin';
+import { isoTime } from '../when';
 import { certificatesIn, isGrease, ja3, ja4, looksLikeDtls, looksLikeTls, readHello, suiteName, TLS_ALERTS, TLS_EXTENSIONS, TLS_GROUPS, TLS_HANDSHAKES, TLS_RECORDS, TLS_SIGNATURES, versionName } from './tls';
 
 export type Raw = number | string;
@@ -30,6 +31,8 @@ export interface Context {
 	ack?: number;
 	/** What the conversation is, which one packet doesn't always tell. */
 	proto: number;
+	/** It's from the side that asks. */
+	asks?: boolean;
 	/** Bytes of the next packets, when a message goes on there. */
 	more?: Uint8Array;
 	/** QUIC: the address the client chose first, and whether it sent this. */
@@ -655,7 +658,7 @@ class Reader {
 				else if (b[p] === 3) inside.push(item('Prefix', `${ipv6Text(b, p + 16)}/${b[p + 2]}`, p, size, 'icmpv6.opt.prefix', key6(b, p + 16)));
 				else if (b[p] === 5) inside.push(item('MTU', u32(b, p + 4), p, size, 'icmpv6.opt.mtu'));
 				else if (b[p] === 25) inside.push(item('DNS server', ipv6Text(b, p + 8), p, size, 'icmpv6.opt.rdnss', key6(b, p + 8)));
-				else if (b[p] === 31) inside.push(item('DNS search list', words(b, p + 9, p + size).replace(/·+$/, ''), p, size));
+				else if (b[p] === 31) inside.push(item('DNS search list', bare(words(b, p + 9, p + size)), p, size));
 			}
 		}
 		this.layer('ICMP for IPv6', name, at, type < 128 ? Math.min(end, at + 8) : end, 'icmpv6', inside);
@@ -856,15 +859,13 @@ class Reader {
 		for (let p = at; p < end && inside.length < 200; ) {
 			const line = b.indexOf(10, p);
 			const next = line < 0 || line >= end ? end : line + 1;
-			const text = words(b, p, next).replace(/·+$/, '').slice(0, 2000);
+			const text = bare(words(b, p, Math.min(next, p + 2000)));
 			if (text) inside.push(item('Line', text, p, next - p, `${filterWord(proto)}.line`));
 			p = next;
 		}
-		const first = inside[0]?.value ?? '';
-		// What's typed after PASS is the last thing that should be in a table or in a list somebody copies.
-		const hidden = /^(PASS|AUTH)\b\s*\S/i.test(first) ? first.replace(/^(\S+).*/, '$1 ••••') : first;
 		this.layer(name, '', at, end, filterWord(proto), inside);
-		this.info = hidden.slice(0, 300) || `${name}, ${end - at} bytes`;
+		// A password is the last thing that should be in a table or in a list somebody copies.
+		this.info = hideInLine(proto, this.context.asks !== false, inside[0]?.value ?? '').slice(0, 300) || `${name}, ${end - at} bytes`;
 	}
 
 	private dns(at: number, end: number, netbios: boolean, tcp: boolean, name: string, key: string): void {
@@ -963,11 +964,11 @@ class Reader {
 			? [item('Method', head.method, at, head.method.length, 'http.request.method'), item('Address', head.target, at + head.method.length + 1, head.target.length, 'http.request.uri'), item('Version', head.version, at + size - 2 - head.version.length, head.version.length, 'http.request.version'), item('Request', '', -1, 0, 'http.request', 1)]
 			: [item('Version', head.version, at, head.version.length, 'http.response.version'), item('Status', head.status, at + head.version.length + 1, 3, 'http.response.code'), item('Reason', head.reason, at + head.version.length + 5, head.reason.length, 'http.response.phrase'), item('Response', '', -1, 0, 'http.response', 1)];
 		if (head.request && host) inside.push(item('Full address', /^https?:/i.test(head.target) ? head.target : `http://${host}${head.target}`, -1, 0, 'http.request.full_uri'));
-		const keys: Record<string, string> = { host: 'http.host', 'user-agent': 'http.user_agent', 'content-type': 'http.content_type', 'content-length': 'http.content_length', server: 'http.server', referer: 'http.referer', cookie: 'http.cookie', 'set-cookie': 'http.set_cookie', location: 'http.location', authorization: 'http.authorization', 'transfer-encoding': 'http.transfer_encoding', connection: 'http.connection', accept: 'http.accept', date: 'http.date' };
-		for (const h of head.headers) inside.push(item(h.name, h.value, h.at, h.end - h.at, keys[h.name.toLowerCase()] ?? `http.header.${h.name.toLowerCase()}`, h.name.toLowerCase() === 'content-length' ? Number(h.value) : h.value));
+		const keys = new Map(Object.entries({ host: 'http.host', 'user-agent': 'http.user_agent', 'content-type': 'http.content_type', 'content-length': 'http.content_length', server: 'http.server', referer: 'http.referer', cookie: 'http.cookie', 'set-cookie': 'http.set_cookie', location: 'http.location', authorization: 'http.authorization', 'transfer-encoding': 'http.transfer_encoding', connection: 'http.connection', accept: 'http.accept', date: 'http.date' }));
+		for (const h of head.headers) inside.push(item(h.name, h.value, h.at, h.end - h.at, keys.get(h.name.toLowerCase()) ?? `http.header.${h.name.toLowerCase()}`, h.name.toLowerCase() === 'content-length' ? Number(h.value) : h.value));
 		this.layer('Hypertext Transfer Protocol', head.request ? 'request' : 'response', at, stop < 0 ? end : stop, 'http', inside);
 		const type = head.headers.find((h) => h.name.toLowerCase() === 'content-type')?.value.split(';')[0];
-		this.info = head.request ? `${head.method} ${head.target.slice(0, 300)} ${head.version}` : `${head.version} ${head.status} ${head.reason}${type ? ` (${type})` : ''}`;
+		this.info = head.request ? `${head.method} ${hideSecrets(head.target).slice(0, 300)} ${head.version}` : `${head.version} ${head.status} ${head.reason}${type ? ` (${type})` : ''}`;
 		if (stop >= 0 && stop < own) this.rest(stop, own, 'Content');
 	}
 
@@ -1150,7 +1151,7 @@ class Reader {
 		this.layer('Network Time Protocol', modes[mode]!, at, end, 'ntp', [
 			item('Version', (b[at]! >> 3) & 7, at, 1, 'ntp.flags.vn'),
 			item('Mode', modes[mode]!, at, 1, 'ntp.flags.mode', mode),
-			...(end - at >= 48 && mode < 6 ? [item('Stratum', b[at + 1]!, at + 1, 1, 'ntp.stratum'), item('Transmit timestamp', seconds ? new Date((seconds - 2_208_988_800) * 1000).toISOString() : '–', at + 40, 8)] : [])
+			...(end - at >= 48 && mode < 6 ? [item('Stratum', b[at + 1]!, at + 1, 1, 'ntp.stratum'), item('Transmit timestamp', seconds ? isoTime((seconds - 2_208_988_800) * 1000) : '–', at + 40, 8)] : [])
 		]);
 		this.info = `NTP version ${(b[at]! >> 3) & 7}, ${modes[mode]}`;
 	}

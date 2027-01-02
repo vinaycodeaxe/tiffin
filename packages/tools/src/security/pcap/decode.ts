@@ -220,6 +220,11 @@ function ethernet(f: Frame, at: number, depth: number): void {
 }
 
 function cooked(f: Frame, at: number, type: number, depth: number): void {
+	for (let tags = 0; (type === 0x8100 || type === 0x88a8 || type === 0x9100) && tags < 8; tags++, at += 4) {
+		if (lacks(f, at, 4)) return;
+		f.vlan = u16(f.b, at) & 0xfff;
+		type = u16(f.b, at + 2);
+	}
 	f.type = type;
 	if (type === 4) return llc(f, at, depth);
 	network(f, at, type, depth);

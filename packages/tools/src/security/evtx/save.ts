@@ -5,6 +5,7 @@ import type { LogFacts } from './facts';
 import { LEVELS } from './codes';
 import { known, worded } from './known';
 import { RESULT, UNREADABLE, type EventLog, type Field } from './log';
+import { isoTime } from '../when';
 
 export type SavedAs = 'csv' | 'json' | 'xlsx';
 interface Hooks {
@@ -18,7 +19,7 @@ const MOST_ROWS = 200_000;
 const CELL = 32_000;
 const HEAD = ['Time (UTC)', 'Level', 'Event ID', 'Source', 'Log', 'Computer', 'User', 'Record', 'What happened'];
 
-const iso = (ms: number) => (Number.isFinite(ms) ? new Date(ms).toISOString().replace('T', ' ').replace('Z', '') : '');
+const iso = (ms: number) => isoTime(ms).replace('T', ' ').replace('Z', '');
 export const levelText = (level: number, result: number): string => (result === RESULT.failure ? 'Audit failure' : result === RESULT.success ? 'Audit success' : (LEVELS[level] ?? LEVELS[4]!));
 
 /** One value for each name. Old programs give theirs no names, so those are counted. */

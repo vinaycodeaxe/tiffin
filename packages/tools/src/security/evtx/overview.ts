@@ -5,6 +5,7 @@ import { VIA, type Act, type LogFacts } from './facts';
 import { LEVELS, LOGON_TYPES, reason } from './codes';
 import { known } from './known';
 import { RESULT, UNREADABLE, type EventLog, type LogFile } from './log';
+import { isoTime, sane } from '../when';
 
 /** One account from one address, with all its tries. */
 export interface SignInRow {
@@ -56,13 +57,21 @@ export interface LogOverview {
 	levels: number[];
 	timeline: { step: number; all: number[]; bad: number[] };
 	findings: Finding[];
+	/** Something couldn't be read, so nobody can say that it's harmless. */
+	unseen: boolean;
 	counts: { signIns: number; account: number; program: number; protection: number; kinds: number };
 }
 
 /** Accounts that one address tried, and failures, that are more than a typing mistake. */
 const FEW = 5;
 const MANY = 10;
-/** Groups whose members can do everything, or sign in from far away. */
+/**
+ * Groups whose members can do everything, or sign in from far away. By number, those of a computer are administrators,
+ * those who look after accounts, servers, printers and backups, Remote Desktop, Hyper-V and remote management, and those of
+ * a domain are administrators, of its schema and of all domains, and those who look after policies and keys. By name for
+ * groups without a number of their own.
+ */
+const STRONG_ID = /^S-1-5-32-(?:544|548|549|550|551|555|578|580)$|^S-1-5-21-[\d-]+-(?:512|518|519|520|526|527)$/;
 const STRONG = /^(?:Administrat|Domain Admins|Domänen-Admins|Enterprise Admins|Schema Admins|Organisations-Admins|Remote Desktop Users|Remotedesktopbenutzer|Backup Operators|DnsAdmins|Account Operators|Server Operators)/i;
 
 interface SignIn {
@@ -78,20 +87,20 @@ interface SignIn {
 function signIns(log: EventLog, facts: LogFacts): SignIn[] {
 	const list: SignIn[] = [];
 	const signed = new Set<string>();
-	const failed = new Set<string>();
+	const known = new Set<string>();
 	for (let i = 0; i < facts.row.length; i++) {
 		const row = facts.row.get(i);
 		const one = { row, time: log.time.get(row), user: log.words.text(facts.user.get(i)), from: log.words.text(facts.from.get(i)), via: facts.via.get(i), worked: !!facts.worked.get(i), code: facts.code.get(i) };
 		list.push(one);
 		const computer = log.computer.get(row);
 		if (one.via < VIA.domain) signed.add(String(computer));
-		if (one.via < VIA.domain && !one.worked) for (const nearby of [0, 1]) failed.add(`${computer} ${one.user.toLowerCase()} ${Math.floor(one.time / 2000) + nearby}`);
+		if (one.via < VIA.domain) for (const nearby of [0, 1]) known.add(`${one.worked} ${computer} ${one.user.toLowerCase()} ${Math.floor(one.time / 2000) + nearby}`);
 	}
 	return list
-		.filter(({ via, row, user, time }) => {
+		.filter(({ via, row, user, time, worked }) => {
 			const computer = log.computer.get(row);
 			if (via === VIA.session) return !signed.has(String(computer));
-			return via !== VIA.check || ![0, 1].some((nearby) => failed.has(`${computer} ${user.toLowerCase()} ${Math.floor(time / 2000) + nearby}`));
+			return via !== VIA.check || ![0, 1].some((nearby) => known.has(`${worked} ${computer} ${user.toLowerCase()} ${Math.floor(time / 2000) + nearby}`));
 		})
 		.sort((a, b) => a.time - b.time || a.row - b.row);
 }
@@ -119,10 +128,6 @@ export interface LogLists {
 	kinds: Listing<KindRow>;
 }
 export type LogListKind = keyof LogLists;
-
-/** Times that a wrong clock or a damaged event can bring. They'd make the rest of a timeline invisible. */
-const sane = (ms: number) => ms > Date.UTC(1995, 0) && ms < Date.UTC(2100, 0);
-const iso = (ms: number) => (Number.isFinite(ms) ? new Date(ms).toISOString() : '');
 
 export function overview(log: EventLog, facts: LogFacts): { overview: LogOverview; lists: LogLists } {
 	const { length, words } = log;
@@ -178,7 +183,7 @@ export function overview(log: EventLog, facts: LogFacts): { overview: LogOvervie
 		})
 		.sort((a, b) => a.time - b.time);
 	const of = (part: Act['part']) => acts.filter((act) => act.part === part);
-	const list = (rows: ActRow[]) => new Listing(sourceOf(rows, actText, (act, sort) => (sort === 'time' ? act.time : act.id)), ['Time (UTC)', 'Event ID', 'What happened', 'What', 'Detail', 'By', 'Computer'], (act) => [iso(act.time), act.id, act.means, act.what, act.detail, act.by, act.computer]);
+	const list = (rows: ActRow[]) => new Listing(sourceOf(rows, actText, (act, sort) => (sort === 'time' ? act.time : act.id)), ['Time (UTC)', 'Event ID', 'What happened', 'What', 'Detail', 'By', 'Computer'], (act) => [isoTime(act.time), act.id, act.means, act.what, act.detail, act.by, act.computer]);
 	const kindList = [...kinds.values()].sort((a, b) => b.count - a.count);
 	const named = [...computers].sort((a, b) => b[1] - a[1]).map(([n]) => words.text(n));
 	return {
@@ -192,13 +197,14 @@ export function overview(log: EventLog, facts: LogFacts): { overview: LogOvervie
 			levels,
 			timeline: { step, all, bad },
 			findings: findings(log, acts, tries, pairs),
+			unseen: log.files.some(({ damaged, cut, more }) => damaged || cut || more),
 			counts: { signIns: pairs.length, account: of('account').length, program: of('program').length, protection: of('protection').length, kinds: kindList.length }
 		},
 		lists: {
 			signIns: new Listing(
 				sourceOf(pairs, (pair) => `${pair.user} ${pair.from}`, (pair, sort) => (sort === 'last' ? pair.last : sort === 'worked' ? pair.worked : pair.failed)),
 				['User', 'Address', 'Failed', 'Succeeded', 'First (UTC)', 'Last (UTC)', 'How', 'Reasons'],
-				(pair) => [pair.user, pair.from, pair.failed, pair.worked, iso(pair.first), iso(pair.last), pair.via.map((via) => LOGON_TYPES[via] ?? '').filter(Boolean).join(', '), pair.codes.map((code) => reason(code) ?? reason(code, true) ?? `0x${code.toString(16)}`).join(', ')]
+				(pair) => [pair.user, pair.from, pair.failed, pair.worked, isoTime(pair.first), isoTime(pair.last), pair.via.map((via) => LOGON_TYPES[via] ?? '').filter(Boolean).join(', '), pair.codes.map((code) => reason(code) ?? reason(code, true) ?? `0x${code.toString(16)}`).join(', ')]
 			),
 			account: list(of('account')),
 			program: list(of('program')),
@@ -206,7 +212,7 @@ export function overview(log: EventLog, facts: LogFacts): { overview: LogOvervie
 			kinds: new Listing(
 				sourceOf(kindList, (kind) => `${kind.id} ${kind.source} ${kind.means}`, (kind, sort) => (sort === 'id' ? kind.id : kind.count)),
 				['Event ID', 'Source', 'Events', 'First (UTC)', 'Last (UTC)', 'What happened'],
-				(kind) => [kind.id, kind.source, kind.count, iso(kind.first), iso(kind.last), kind.means]
+				(kind) => [kind.id, kind.source, kind.count, isoTime(kind.first), isoTime(kind.last), kind.means]
 			)
 		}
 	};
@@ -228,7 +234,7 @@ function findings(log: EventLog, acts: ActRow[], tries: SignIn[], pairs: SignInR
 	add('off', [5001, 5010, 5012, 4719]);
 	const locked = acts.filter(({ id }) => id === 4740);
 	// Strong groups come first, because most others are everyday work.
-	add('groups', [4728, 4732, 4756], (act) => STRONG.test(act.detail));
+	add('groups', [4728, 4732, 4756], (act) => STRONG_ID.test(act.group ?? '') || STRONG.test(act.detail));
 	add('accounts', [4720]);
 	add('services', [4697, 7045]);
 	add('tasks', [4698, 106]);

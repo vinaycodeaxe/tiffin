@@ -37,6 +37,8 @@ export interface ScanOverview {
 	total: number;
 	open: number;
 	findings: Finding[];
+	/** There was more in it than was read, so nobody can say that it's harmless. */
+	unseen: boolean;
 	counts: { hosts: number; services: number };
 }
 export interface ScanLists {
@@ -107,7 +109,7 @@ export class Scans {
 			services: new Listing(sourceOf(services, (row) => `${row.service} ${row.software} ${row.ports.join(' ')} ${row.where.join(' ')}`, (row, sort) => (sort === 'name' ? `${row.service} ${row.software}`.toLowerCase() : row.hosts)), ['Service', 'Software', 'Ports', 'Hosts', 'Addresses'], (row) => [row.service, row.software, row.ports.join(' '), row.hosts, row.where.join(' ') + (row.hosts > row.where.length ? ' …' : '')])
 		};
 		const { name, program, version, command, start, end, complete, down, total } = scan;
-		this.overview = { name, program, version, command, start, end, complete, up: Math.max(scan.up, up.length), down, total: Math.max(total, scan.hosts.length), open: scan.hosts.reduce((sum, host) => sum + host.ports.filter(isOpen).length, 0), findings: findingsOf(scan), counts: { hosts: up.length, services: services.length } };
+		this.overview = { name, program, version, command, start, end, complete, up: Math.max(scan.up, up.length), down, total: Math.max(total, scan.hosts.length), open: scan.hosts.reduce((sum, host) => sum + host.ports.filter(isOpen).length, 0), findings: findingsOf(scan), unseen: scan.cut, counts: { hosts: up.length, services: services.length } };
 	}
 	static async open(blob: Blob, name: string, hooks?: Hooks): Promise<Scans> {
 		return new Scans(await readScan(blob, name, hooks));

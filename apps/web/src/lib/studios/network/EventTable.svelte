@@ -2,6 +2,7 @@
 	import { uiLabel } from '@tiffin/core';
 	import { UNREADABLE } from '@tiffin/tools/security/evtx/codes';
 	import type { LogOverview } from '@tiffin/tools/security/evtx/overview';
+	import { isoTime } from '@tiffin/tools/security/when';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
@@ -10,7 +11,7 @@
 	import Pager from '../data/Pager.svelte';
 	import TaskStatus from '../data/TaskStatus.svelte';
 	import { PAGE, type LogDesk } from './log-desk.svelte.js';
-	import { levelText } from './log-words.js';
+	import { levelText, sought } from './log-words.js';
 	import { exact, utc } from './time.js';
 
 	let { desk, overview }: { desk: LogDesk; overview: LogOverview } = $props();
@@ -29,8 +30,8 @@
 	const two = (n: number) => String(n).padStart(2, '0');
 	/** One form in every language, so that times can be compared with other logs. */
 	const stamp = (ms: number, universal = desk.utc) => {
-		if (!Number.isFinite(ms)) return '–';
-		if (universal) return new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+		const exact = isoTime(ms);
+		if (!exact || universal) return exact.slice(0, 19).replace('T', ' ') || '–';
 		const d = new Date(ms);
 		return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 	};
@@ -56,7 +57,7 @@
 		void desk.look(desk.rows[all.indexOf(next)]!.row);
 	}
 	async function same(value: string) {
-		await desk.show({ text: `"${value.slice(0, 200)}"` });
+		await desk.show({ text: sought(value) });
 		await focusOn('evtx-events');
 	}
 	const system = $derived(

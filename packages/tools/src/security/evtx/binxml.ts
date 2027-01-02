@@ -34,6 +34,9 @@ export type Part =
 const MOST = { depth: 60, parts: 20_000, values: 4096 };
 /** Bytes that one event may unfold to. Values can hold others and be used many times, so a small file could ask for gigabytes. */
 const ROOM = 4_000_000;
+/** What writing out one part counts as, so that templates inside templates come to an end, too. */
+const STEP = 200;
+const ENTITIES = new Map([['lt', '<'], ['gt', '>'], ['amp', '&'], ['quot', '"'], ['apos', "'"]]);
 const wide = new TextDecoder('utf-16le');
 const narrow = new TextDecoder('windows-1252');
 
@@ -71,6 +74,14 @@ export class Chunk {
 		this.room = ROOM;
 		this.nested.clear();
 		return this.whole(at, end);
+	}
+	/** Whether there's room for one more part of the event. */
+	step(): boolean {
+		return (this.room -= STEP) >= 0;
+	}
+	/** The event had more in it than was read. */
+	get cut(): boolean {
+		return this.room < 0;
 	}
 	/** What a value brings along. */
 	inner({ at, end }: Value): Part[] {
@@ -176,7 +187,7 @@ export class Chunk {
 				case 0x09: {
 					const [name, next] = this.named(p);
 					p = next;
-					add({ kind: 'text', text: { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }[name] ?? '' });
+					add({ kind: 'text', text: ENTITIES.get(name) ?? '' });
 					break;
 				}
 				case 0x0a:
@@ -370,6 +381,7 @@ export function toXml(chunk: Chunk, parts: Part[], values: Value[] = [], deep = 
 	const pad = '\t'.repeat(deep);
 	let out = '';
 	for (const part of parts) {
+		if (!chunk.step()) return out;
 		if (part.kind === 'filled') {
 			out += toXml(chunk, part.parts, part.values, deep);
 			continue;
@@ -409,6 +421,7 @@ export function toXml(chunk: Chunk, parts: Part[], values: Value[] = [], deep = 
 /** Follows a path of element names, through whatever values bring along. */
 export function* elements(chunk: Chunk, parts: Part[], values: Value[] = []): Generator<{ element: Element; values: Value[] }> {
 	for (const part of parts) {
+		if (!chunk.step()) return;
 		if (part.kind === 'element') yield { element: part, values };
 		else if (part.kind === 'filled') yield* elements(chunk, part.parts, part.values);
 		else if (part.kind === 'slot' && values[part.index]?.type === 33) yield* elements(chunk, chunk.inner(values[part.index]!));

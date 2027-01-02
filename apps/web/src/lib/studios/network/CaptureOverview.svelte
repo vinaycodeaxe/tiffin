@@ -48,6 +48,7 @@
 <Findings
 	id="pcap-look"
 	{told}
+	unseen={overview.unseen}
 	leads={uiLabel('Data packets')}
 	onopen={(i: number) => desk.show(overview.findings[i]!.packets)}
 />

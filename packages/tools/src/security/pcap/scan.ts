@@ -3,7 +3,7 @@
  * and notes what's worth telling on the way. The packets themselves are read again when somebody looks at them.
  */
 import { key4, key6, keyMac, keyText, scopeOf, type Key } from './addresses';
-import { Datagrams, Flow, transfers, type Ends, type Side } from './apps';
+import { Datagrams, Flow, transfer, transfers, type Ends, type Side } from './apps';
 import { Column, hex, le16, u16, u32, words } from './bytes';
 import { decode, Frame } from './decode';
 import { Facts } from './facts';
@@ -34,7 +34,9 @@ export const STATE = {
 	openA: 4096,
 	openB: 8192,
 	/** Its packets travel inside others. */
-	tunnel: 16384
+	tunnel: 16384,
+	/** Given up for newer ones, and nothing came since. */
+	dropped: 32768
 } as const;
 
 /** Conversations: two addresses, two ports and a protocol. Columns with two values for each have both sides in turn. */
@@ -128,6 +130,8 @@ export class Index {
 	}
 }
 
+/** 00:00:00:00:00:00 */
+const NOBODY = -1;
 /** Map can't hold more than this, and no list of conversations is useful long before. */
 const MOST_TALKS = 2 ** 21;
 const MOST_FLOWS = 20_000;
@@ -144,7 +148,7 @@ export class Scanner implements PacketSink {
 	private readonly flows = new Map<number, Flow>();
 	private readonly datagrams = new Datagrams(this.index.facts);
 	private readonly pieces = new Pieces();
-	private readonly files = new Set<number>();
+	private readonly files = new Set<string>();
 	private held = 0;
 	private ends: [number, Ends] | undefined;
 
@@ -192,7 +196,8 @@ export class Scanner implements PacketSink {
 			else if (f.proto === P.icmp || f.proto === P.icmpv6) this.control(f);
 		} else if (f.macSrc >= 0) {
 			const src = this.id(keyMac(b, f.macSrc));
-			const dst = this.id(keyMac(b, f.macDst));
+			// Recordings of all interfaces of a Linux computer don't say who a packet was for.
+			const dst = this.id(f.macDst < 0 ? NOBODY : keyMac(b, f.macDst));
 			talk = this.talk(src, dst, f.proto, f.proto, KIND.mac, i, f);
 			const side = this.side(talk, src, -1);
 			if (side) notes |= NOTE.reply;
@@ -230,12 +235,13 @@ export class Scanner implements PacketSink {
 	}
 
 	private talk(src: number, dst: number, sport: number, dport: number, kind: number, packet: number, f: Frame): number {
-		const { talks } = this.index;
+		const { talks, facts } = this.index;
+		const none = () => (facts.unread++, -1);
 		const forward = src < dst || (src === dst && sport <= dport);
 		const pairKey = ((forward ? src * 2 ** 23 + dst : dst * 2 ** 23 + src) * 4) + kind;
 		let pair = this.pairs.get(pairKey);
 		if (pair === undefined) {
-			if (this.pairs.size >= MOST_TALKS) return -1;
+			if (this.pairs.size >= MOST_TALKS) return none();
 			this.pairs.set(pairKey, (pair = this.pairs.size));
 		}
 		const key = pair * 2 ** 32 + (forward ? sport * 65_536 + dport : dport * 65_536 + sport);
@@ -249,16 +255,19 @@ export class Scanner implements PacketSink {
 			if (!start || start === f.seq) return known;
 			this.close(known);
 		}
-		if (talks.length >= MOST_TALKS) return known ?? -1;
+		if (talks.length >= MOST_TALKS) return known ?? none();
 		const id = talks.add(src, dst, sport, dport, kind, packet);
 		this.talks.set(key, id);
 		if (kind === KIND.tcp || kind === KIND.udp) {
-			const guess = guessByPort(kind === KIND.udp, sport, dport);
-			const extra = kind === KIND.udp ? 65_536 : 0;
-			if (this.files.has(extra + sport) || this.files.has(extra + dport)) {
-				talks.proto.set(id, extra ? P.tftp : P.ftpData);
-				talks.set(id, STATE.sure | STATE.read);
-			} else talks.proto.set(id, guess ?? (kind === KIND.udp ? P.udp : P.tcp));
+			const udp = kind === KIND.udp;
+			const guess = guessByPort(udp, sport, dport);
+			const { addresses } = this.index;
+			const [from, to] = [addresses[src]!, addresses[dst]!];
+			// Each announcement is for one file. What comes is read all the same, because strangers can announce anything.
+			if (this.files.size && (this.files.delete(transfer(udp, dport, to, from)) || this.files.delete(transfer(udp, sport, from, to)))) {
+				talks.proto.set(id, udp ? P.tftp : P.ftpData);
+				talks.set(id, STATE.sure);
+			} else talks.proto.set(id, guess ?? (udp ? P.udp : P.tcp));
 			// Who opens a connection asks. Without that, it's whoever has the higher port.
 			const answers = kind === KIND.tcp && f.flags & 2 ? (f.flags & 0x12) === 0x12 : sport < dport && (guess !== undefined || sport < 1024);
 			if (answers) talks.set(id, STATE.swapped);
@@ -353,14 +362,18 @@ export class Scanner implements PacketSink {
 				flow = this.follow(talk);
 				if (talks.has(talk, STATE.openA)) flow.expect(0, talks.start.get(2 * talk) + 1);
 				if (talks.has(talk, STATE.openB)) flow.expect(1, talks.start.get(2 * talk + 1) + 1);
+			} else if (!flow && talks.has(talk, STATE.dropped)) {
+				index.facts.unread++;
+				talks.state.set(talk, talks.state.get(talk) & ~STATE.dropped);
 			}
 			if (flow) {
 				const before = flow.held;
-				flow.push(side, seq + (flags & 2 ? 1 : 0), f.b, f.data, to, packet, size);
+				// Only this packet, so that nobody looks for the end of a line in all that comes after it.
+				flow.push(side, seq + (flags & 2 ? 1 : 0), f.b.subarray(0, to), f.data, to, packet, size);
 				this.held += flow.held - before;
 				if (this.held > MOST_HELD) {
 					this.held -= flow.held;
-					flow.done();
+					flow.give();
 				}
 				if (flow.over) this.forget(talk);
 			}
@@ -387,7 +400,11 @@ export class Scanner implements PacketSink {
 	private follow(talk: number): Flow {
 		const { index } = this;
 		const { talks } = index;
-		if (this.flows.size >= MOST_FLOWS) this.forget(this.flows.keys().next().value!);
+		if (this.flows.size >= MOST_FLOWS) {
+			const oldest = this.flows.keys().next().value!;
+			this.forget(oldest);
+			talks.set(oldest, STATE.dropped);
+		}
 		const flow = new Flow(
 			{ ...this.endsOf(talk) },
 			talks.client(talk),

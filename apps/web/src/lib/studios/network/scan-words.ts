@@ -2,8 +2,9 @@ import { uiLabel, formatDuration } from '@tiffin/core';
 import type { ChangeKind } from '@tiffin/tools/security/nmap/compare';
 import type { ScanOverview } from '@tiffin/tools/security/nmap/open';
 import type { ReportWords } from '@tiffin/tools/security/nmap/report';
+import { UNSEEN } from '@tiffin/tools/security/unseen';
 import { language, tr } from '#lib/i18n/messages.svelte.js';
-import { direction } from '#lib/i18n/languages.js';
+import { direction, plain } from '#lib/i18n/languages.js';
 import { tellScan } from './scan-findings.js';
 import { moment } from './time.js';
 
@@ -40,7 +41,7 @@ export function factsOf(scan: ScanOverview): [name: string, value: string][] {
 
 /** Everything that a report says around the scan. */
 export function reportWords(scan: ScanOverview, title: string): ReportWords {
-	return {
+	const words: ReportWords = {
 		lang: language.current,
 		rtl: direction(language.current) === 'rtl',
 		title,
@@ -67,8 +68,13 @@ export function reportWords(scan: ScanOverview, title: string): ReportWords {
 			Object.entries(KINDS).map(([kind, text]) => [kind, tr(text)])
 		) as ReportWords['kinds'],
 		nothing: tr('No open ports were found.'),
-		note: tr(
-			'A scan shows what answered at that time. It doesn’t prove that nothing else is there.'
-		)
+		note: [
+			scan.unseen ? tr(UNSEEN) : '',
+			tr('A scan shows what answered at that time. It doesn’t prove that nothing else is there.')
+		]
+			.filter(Boolean)
+			.join(' ')
 	};
+	// Without the marks that keep numbers in order on the page. Nobody expects those in a file.
+	return JSON.parse(plain(JSON.stringify(words))) as ReportWords;
 }

@@ -1,5 +1,5 @@
 /** DNS messages, which mDNS, LLMNR and Windows' old NetBIOS names use too. */
-import { clean, hex, ipv4Text, ipv6Text, u16, u24, u32, words } from './bytes';
+import { bare, clean, hex, ipv4Text, ipv6Text, u16, u24, u32, words } from './bytes';
 
 export const DNS_TYPES: Record<number, string> = {
 	1: 'A', 2: 'NS', 5: 'CNAME', 6: 'SOA', 12: 'PTR', 13: 'HINFO', 15: 'MX', 16: 'TXT', 17: 'RP', 18: 'AFSDB', 24: 'SIG', 25: 'KEY', 28: 'AAAA', 29: 'LOC', 33: 'SRV', 35: 'NAPTR', 37: 'CERT', 39: 'DNAME', 41: 'OPT', 43: 'DS', 44: 'SSHFP', 45: 'IPSECKEY', 46: 'RRSIG', 47: 'NSEC', 48: 'DNSKEY', 50: 'NSEC3', 51: 'NSEC3PARAM',
@@ -116,6 +116,7 @@ class Names {
 		let jumped = false;
 		// A pointer must lead backwards, so no two of them can send each other round and round.
 		let lowest = at;
+		let jumps = 0;
 		for (;;) {
 			if (p >= end) return undefined;
 			const length = b[p]!;
@@ -124,7 +125,8 @@ class Names {
 				if (!jumped) this.after = p + 2;
 				jumped = true;
 				const to = start + (((length & 0x3f) << 8) | b[p + 1]!);
-				if (to >= lowest) return undefined;
+				// A name has at most 127 labels, and none needs a pointer of its own twice.
+				if (to >= lowest || ++jumps > 128) return undefined;
 				lowest = p = to;
 				continue;
 			}
@@ -312,7 +314,7 @@ export function readDhcp(b: Uint8Array, at: number, end: number): DhcpMessage | 
 		const stop = Math.min(end, from + b[p + 1]!);
 		const size = stop - from;
 		let text = '';
-		if ([12, 15, 56, 60, 66, 67, 77, 100, 101, 114, 252].includes(code)) text = words(b, from, stop).replace(/·+$/, '');
+		if ([12, 15, 56, 60, 66, 67, 77, 100, 101, 114, 252].includes(code)) text = bare(words(b, from, stop));
 		else if ([1, 3, 4, 5, 6, 7, 28, 42, 44, 50, 54, 118, 138, 150].includes(code)) text = addresses(b, from, stop).join(', ');
 		else if ([51, 58, 59, 2, 35, 108].includes(code)) text = size === 4 ? `${u32(b, from)} s` : '';
 		else if (code === 53) text = DHCP_MESSAGES[b[from]!] ?? String(b[from]);

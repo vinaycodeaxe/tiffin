@@ -35,20 +35,24 @@ abstract class App {
 	lost(_side: Side, _rest: Uint8Array | undefined, _packet: number): void {
 		this.flow.done();
 	}
+	/** Content that it doesn't read goes by. Undefined: some of it is missing. */
+	passing(_side: Side, _b: Uint8Array | undefined, _from = 0, _to = 0): void {}
 	finish(_side: Side): void {}
 	protected signIn(found: SignIn, packet: number): SignInFact {
 		return this.facts.signIn(found, this.flow.ends.server(this.flow.client), packet, this.flow.ends.talk);
 	}
 }
 
-/** The most bytes that wait for the rest of a message. */
+/** The most bytes that wait for the rest of a message, and the most pieces that it's put together from. Each piece costs as much time as all before it. */
 const WAITING = 256 * 1024;
+const PIECES = 1000;
 
 /** One TCP connection while it's being read. */
 export class Flow {
 	private readonly order: [Order, Order];
 	private readonly rest: [Uint8Array | undefined, Uint8Array | undefined] = [undefined, undefined];
 	private readonly restFrom = [0, 0];
+	private readonly pieces = [0, 0];
 	/** Bytes that don't matter and come next, such as the content of a download. */
 	readonly skip = [0, 0];
 	/** Bytes so far. */
@@ -94,6 +98,11 @@ export class Flow {
 		this.over = true;
 		this.rest[0] = this.rest[1] = undefined;
 	}
+	/** Ends before everything was read, so nobody can say what came then. */
+	give(): void {
+		this.facts.unread++;
+		this.done();
+	}
 	/** Goes on with another protocol, as after STARTTLS. */
 	become(proto: number, client: Side, app: App | undefined): void {
 		this.client = client;
@@ -105,6 +114,7 @@ export class Flow {
 	private gap(side: Side, bytes: number): void {
 		if (this.over) return;
 		if (this.skip[side]! >= bytes) {
+			this.app?.passing(side, undefined);
 			this.skip[side]! -= bytes;
 			this.count[side]! += bytes;
 			return;
@@ -121,6 +131,7 @@ export class Flow {
 		let packet = now;
 		const rest = this.rest[side];
 		if (rest) {
+			if (++this.pieces[side]! > PIECES) return this.give();
 			const joined = new Uint8Array(rest.length + to - from);
 			joined.set(rest);
 			joined.set(b.subarray(from, to), rest.length);
@@ -131,6 +142,7 @@ export class Flow {
 		while (from < to && !this.over) {
 			if (this.skip[side]) {
 				const n = Math.min(this.skip[side]!, to - from);
+				this.app?.passing(side, b, from, from + n);
 				this.skip[side]! -= n;
 				from += n;
 				packet = now;
@@ -147,11 +159,12 @@ export class Flow {
 			}
 			const used = this.app.data(side, b, from, to, packet);
 			if (!used) break;
+			this.pieces[side] = 0;
 			from += used;
 			packet = now;
 		}
 		if (from >= to || this.over) return;
-		if (to - from > WAITING) return this.done();
+		if (to - from > WAITING) return this.give();
 		this.rest[side] = b.slice(from, to);
 		this.restFrom[side] = packet;
 	}
@@ -233,6 +246,7 @@ class Once extends App {
 class Tls extends App {
 	private readonly hand: [Uint8Array, Uint8Array] = [new Uint8Array(), new Uint8Array()];
 	private readonly since = [0, 0];
+	private readonly pieces = [0, 0];
 	private fact: TlsFact | undefined;
 
 	override lost(side: Side, rest: Uint8Array | undefined, packet: number): void {
@@ -256,7 +270,11 @@ class Tls extends App {
 		const kind = b[from];
 		if (kind === 22) {
 			const old = this.hand[side];
-			if (!old.length) this.since[side] = packet;
+			if (!old.length) [this.since[side], this.pieces[side]] = [packet, 0];
+			else if (++this.pieces[side]! > PIECES) {
+				this.flow.give();
+				return 5 + size;
+			}
 			const joined = new Uint8Array(old.length + size);
 			joined.set(old);
 			joined.set(b.subarray(from + 5, from + 5 + size), old.length);
@@ -295,7 +313,9 @@ class Tls extends App {
 					.filter((n) => n >= 0);
 			p = end;
 		}
-		return b.length - p > WAITING ? new Uint8Array() : b.slice(p);
+		if (b.length - p <= WAITING) return b.slice(p);
+		this.flow.give();
+		return new Uint8Array();
 	}
 }
 const emptyTls = (packet: number, talk: number): TlsFact => ({ packet, talk, name: '', offered: 0, version: 0, cipher: -1, alpn: '', ja3: '', ja3s: '', ja4: '', certificates: [], alert: -1, quic: false });
@@ -319,11 +339,26 @@ class Http extends App {
 	private readonly login = new Map<WebFact, SignInFact>();
 	/** What each side is in the middle of. */
 	private readonly state: [State, State] = [{ step: 'head' }, { step: 'head' }];
+	/** An answer's content that's about to start: the first bytes so far, and how many come before something else does. */
+	private readonly fresh: ({ fact: WebFact; start: number[]; left: number } | undefined)[] = [];
+	/** Something of the server is missing, so an answer can be, too. */
+	private gone = false;
 
+	override passing(side: Side, b: Uint8Array | undefined, from = 0, to = 0): void {
+		const fresh = this.fresh[side];
+		if (!fresh) return;
+		for (; b && from < to && fresh.left > 0 && fresh.start.length < 4; from++, fresh.left--) fresh.start.push(b[from]!);
+		if (b && fresh.start.length < 4) return;
+		this.fresh[side] = undefined;
+		const start = Uint8Array.from(fresh.start);
+		if (b && PROGRAMS.some((one) => startsWith(start, 0, one))) this.facts.program(fresh.fact);
+	}
 	override lost(side: Side, rest: Uint8Array | undefined, packet: number): void {
 		const head = rest && (this.state[side].step === 'head' || this.state[side].step === 'lost') ? readHead(rest, 0, rest.length, WANTED) : undefined;
-		if (head) this.message(side, head, packet, rest!, rest!.length, rest!.length);
+		if (head) this.message(side, head, packet, 0);
 		this.flow.skip[side] = 0;
+		this.fresh[side] = undefined;
+		if (side !== this.flow.client) this.gone = true;
 		// The next message is recognised by how it starts.
 		this.state[side] = { step: 'lost' };
 	}
@@ -344,7 +379,8 @@ class Http extends App {
 				state.fact.length = state.total;
 				this.state[side] = { step: 'after' };
 			} else {
-				if (!state.total) this.peek(state.fact, b, line + 1, Math.min(to, line + 1 + size));
+				const fresh = this.fresh[side];
+				if (fresh) fresh.left = size;
 				state.total += size;
 				this.flow.skip[side] = size + 2;
 			}
@@ -364,21 +400,26 @@ class Http extends App {
 			this.flow.skip[side] = state.fact.sent - state.size;
 			return state.size;
 		}
-		if (state.step === 'close') return to - from;
+		if (state.step === 'close') {
+			this.passing(side, b, from, to);
+			return to - from;
+		}
 		const starts = looksLikeRequest(b, from, to) || looksLikeResponse(b, from);
 		if (!starts) return to - from < 16 && state.step === 'head' ? 0 : this.stray(side, to - from);
 		const end = headEnd(b, from, to);
 		if (end < 0) return 0;
 		const head = readHead(b, from, end, WANTED);
 		if (!head) return this.stray(side, end - from);
-		this.message(side, head, packet, b, end, to);
+		this.message(side, head, packet, to - end);
 		return end - from;
 	}
-	private message(side: Side, head: NonNullable<ReturnType<typeof readHead>>, packet: number, b: Uint8Array, end: number, to: number): void {
+	/** `after`: how many bytes of what follows are here already. */
+	private message(side: Side, head: NonNullable<ReturnType<typeof readHead>>, packet: number, after: number): void {
 		this.flow.mark(packet);
 		this.state[side] = { step: 'head' };
+		this.fresh[side] = undefined;
 		if (head.request) this.request(side, head, packet);
-		else this.response(side, head, packet, b, end, to);
+		else this.response(side, head, packet, after);
 	}
 
 	/** Bytes that don't belong to any message that can be recognised. */
@@ -412,15 +453,18 @@ class Http extends App {
 		if (inAddress) this.signIn({ how: 'HTTP', user: inAddress.user, clear: true }, packet);
 		if (length === 'chunked') this.state[side] = { step: 'chunk', total: 0, fact };
 		else if (typeof length === 'number' && length) {
-			if (/x-www-form-urlencoded/i.test(headerOf(head, 'content-type'))) this.state[side] = { step: 'form', size: Math.min(length, 8192), fact };
+			if (/x-www-form-urlencoded|[/+]json|multipart\/form-data/i.test(headerOf(head, 'content-type'))) this.state[side] = { step: 'form', size: Math.min(length, 8192), fact };
 			else this.flow.skip[side] = length;
 		}
 	}
 
-	private response(side: Side, head: NonNullable<ReturnType<typeof readHead>>, packet: number, b: Uint8Array, end: number, to: number): void {
+	private response(side: Side, head: NonNullable<ReturnType<typeof readHead>>, packet: number, after: number): void {
 		this.flow.client = (1 - side) as Side;
 		if (head.status >= 100 && head.status < 200 && head.status !== 101) return;
 		const { ends } = this.flow;
+		// This one belongs to the last question before it, and not to one whose answer is missing.
+		if (this.gone) while (this.asked.length > 1 && this.asked[1]!.packet < packet) this.asked.shift();
+		this.gone = false;
 		const fact = this.asked.shift() ?? this.facts.request({ packet, talk: ends.talk, method: '', host: '', target: '', agent: '', status: 0, type: '', length: 0, answer: -1, name: '', sent: 0, program: false });
 		fact.status = head.status;
 		fact.answer = packet;
@@ -433,18 +477,13 @@ class Http extends App {
 		}
 		if (head.status === 101) return this.flow.become(/websocket/i.test(headerOf(head, 'upgrade')) ? P.websocket : P.http2, this.flow.client, undefined);
 		const length = bodyOf(head, fact.method);
+		this.fresh[side] = { fact, start: [], left: length === 'chunked' ? 0 : length === 'close' ? Infinity : length };
 		if (length === 'chunked') this.state[side] = { step: 'chunk', total: 0, fact };
-		else if (length === 'close') {
-			this.state[side] = { step: 'close', from: this.flow.count[side]! - (to - end), fact };
-			this.peek(fact, b, end, to);
-		} else {
+		else if (length === 'close') this.state[side] = { step: 'close', from: this.flow.count[side]! - after, fact };
+		else {
 			fact.length = length;
 			this.flow.skip[side] = length;
-			this.peek(fact, b, end, Math.min(to, end + length));
 		}
-	}
-	private peek(fact: WebFact, b: Uint8Array, at: number, end: number): void {
-		if (end - at >= 4 && PROGRAMS.some((start) => startsWith(b, at, start))) fact.program = true;
 	}
 }
 type State = { step: 'head' | 'lost' | 'after' } | { step: 'chunk'; total: number; fact: WebFact } | { step: 'form'; size: number; fact: WebFact } | { step: 'close'; from: number; fact: WebFact };
@@ -488,21 +527,29 @@ class Lines extends App {
 			this.last.worked = this.last.worked || found;
 			this.last = undefined;
 		}
-		if (this.kind === 'FTP') this.transfer(client, text);
+		if (this.kind === 'FTP') this.transfer(client, text.slice(0, 300));
 		// Long mails and lists aren't about signing in.
 		if (++this.count > 20_000) this.flow.done();
 		return line + 1 - from;
 	}
 	/** FTP agrees on another connection for each file. */
 	private transfer(client: boolean, text: string): void {
-		const passive = client ? /^PORT (\d+,\d+,\d+,\d+),(\d+),(\d+)/i.exec(text) : /^227 .*?(\d+,\d+,\d+,\d+),(\d+),(\d+)/.exec(text);
+		const classic = (client ? /^PORT (\d{1,3}(?:,\d{1,3}){5})/i : /^227 [^\d]*(\d{1,3}(?:,\d{1,3}){5})/).exec(text)?.[1]!.split(',').map(Number);
 		const extended = client ? /^EPRT \|\d\|[^|]+\|(\d+)\|/i.exec(text) : /^229 .*\(\|\|\|(\d+)\|\)/.exec(text);
-		const port = passive ? Number(passive[2]) * 256 + Number(passive[3]) : extended ? Number(extended[1]) : 0;
-		if (port) this.flow.ends.port && transfers.get(this.facts)?.add(port);
+		const port = classic ? classic[4]! * 256 + classic[5]! : Number(extended?.[1] ?? 0);
+		const list = transfers.get(this.facts);
+		if (!port || !list) return;
+		const { key } = this.flow.ends;
+		const waits = client ? this.flow.client : ((1 - this.flow.client) as Side);
+		if (list.size > 10_000) list.clear();
+		list.add(transfer(false, port, key[waits], key[(1 - waits) as Side]));
+		// A server can send the file from another computer.
+		if (classic) list.add(transfer(false, port, key4(Uint8Array.from(classic), 0), key[(1 - waits) as Side]));
 	}
 }
-/** Ports that FTP announced, and with 65,536 added those of TFTP, for each capture. */
-export const transfers = new WeakMap<Facts, Set<number>>();
+/** Files that FTP and TFTP announced, for each capture: on which port somebody waits, who that is, and who will come. */
+export const transfers = new WeakMap<Facts, Set<string>>();
+export const transfer = (udp: boolean, port: number, waits: Key, comes: Key): string => `${udp ? 'u' : 't'}${port}|${waits}|${comes}`;
 
 class Telnet extends App {
 	private said = '';
@@ -849,7 +896,7 @@ export class Datagrams {
 		if (known && known !== P.stun && known !== P.rtp) return known;
 		if (port(4500)) return end - at > 8 && u32(b, at) ? P.esp : P.ipsec;
 		// A file goes over another port of the server than the question for it.
-		if (to === 69) transfers.get(facts)?.add(65_536 + from);
+		if (to === 69) transfers.get(facts)?.add(transfer(true, from, ends.key[side], ends.key[(1 - side) as Side]));
 		if (u32(b, at + 4) === 0x2112a442 && end - at >= 20 && b[at]! < 4) return P.stun;
 		if (looksLikeDtls(b, at, end)) {
 			if (b[at] === 22 && b[at + 13] === 1 && !u24(b, at + 19) && u24(b, at + 14) === u24(b, at + 22)) {

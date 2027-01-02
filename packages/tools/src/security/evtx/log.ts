@@ -17,6 +17,8 @@ export interface LogFile {
 	events: number;
 	/** Places in the file that couldn't be read. */
 	damaged: number;
+	/** Events with more in them than was read. */
+	cut: number;
 	/** There are more events than were read. */
 	more: boolean;
 }
@@ -258,7 +260,7 @@ export class EventLog {
 			throw startsWith(head, 4, 'LfLe')
 				? new ToolError(phrase('“{name}” is a log of Windows XP or 2003 (.evt).', { name }), 'Open it in the Event Viewer of Windows and save it as .evtx.')
 				: new ToolError(phrase('“{name}” isn’t a Windows event log (.evtx).', { name }), 'In the Event Viewer of Windows, open a log and choose “Save All Events As”. Or copy a file from C:\\Windows\\System32\\winevt\\Logs.');
-		const file: LogFile = { name, size: blob.size, events: 0, damaged: startsWith(head, 0, 'ElfFile') ? 0 : 1, more: false };
+		const file: LogFile = { name, size: blob.size, events: 0, damaged: startsWith(head, 0, 'ElfFile') ? 0 : 1, cut: 0, more: false };
 		const number = this.files.push(file) - 1;
 		this.blobs.push({ blob, first });
 		for (let at = first; at < blob.size && !file.more; at += SLICE * CHUNK) {
@@ -311,6 +313,7 @@ export class EventLog {
 		const row = this.user.push(event ? this.words.number(text(event, 'user')) : 0);
 		if (event) watch(event, row);
 		else file.damaged++;
+		if (event?.chunk.cut) file.cut++;
 	}
 
 	/** The chunk that an event is in, and where in it. The last few stay in memory, because neighbours are asked for next. */

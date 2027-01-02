@@ -24,7 +24,7 @@ export const plain = (text: string): string =>
 				return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '\ufffd';
 			})
 		: text;
-const ATTRIBUTE = /([^\s=/"'<>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+const ATTRIBUTE = /([^\s=/"'<>]{1,100})\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
 /** Where a tag ends that starts at `at`. A > inside quotes doesn't end it. */
 function tagEnd(text: string, at: number): number {
@@ -79,9 +79,9 @@ export async function readXml(blob: Blob, sink: XmlSink, { progress, signal }: H
 				} else if (rest.length < tag + 9) end = -1;
 				else {
 					// A document type, whose rules are left out as a whole.
-					const inside = rest.indexOf('[', tag);
 					const first = rest.indexOf('>', tag);
-					end = inside >= 0 && inside < first ? until(']>', inside) : first < 0 ? -1 : first + 1;
+					const inside = rest.slice(tag, first < 0 ? undefined : first).indexOf('[');
+					end = inside >= 0 ? until(']>', tag + inside) : first < 0 ? -1 : first + 1;
 				}
 			} else {
 				const last = tagEnd(rest, tag);
