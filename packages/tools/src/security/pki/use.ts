@@ -40,7 +40,7 @@ export function devices(file: string, isAuthority: boolean, sha1: string): Devic
 	if (!isAuthority) return all;
 	return [
 		...all,
-		{ id: 'firefox', name: 'Firefox', how: phrase('Open Settings, Privacy & Security, View Certificates, Authorities, and import {name}. On Windows and a Mac, Firefox also takes what the system trusts.', { name: file }) },
+		{ id: 'firefox', name: 'Firefox', how: phrase('Open Settings, Privacy and security, Manage certificates (“View Certificates” in old versions), Authorities, and import {name}. On Windows and a Mac, Firefox also takes what the system trusts.', { name: file }) },
 		{ id: 'iphone', name: 'iPhone, iPad', how: phrase('Send {name} to the device and open it. Install the profile in Settings, then switch it on under General, About, Certificate Trust Settings.', { name: file }) },
 		{ id: 'android', name: 'Android', how: phrase('Copy {name} to the device. In Settings, search for “CA certificate” and install it. Browsers accept it then, but most other apps don’t.', { name: file }) }
 	];
