@@ -6,8 +6,10 @@ import { baseName, extOf, ToolError, uiLabel } from '@tiffin/core';
 import { deflateSync } from 'fflate';
 import { crc32 } from '../../lib/office-package';
 import { openArchive, viewOf, type Archive, type Part } from '../archive';
-import { attributes, isAway, plain, textOf } from './links';
-import { folderOf, mainPart, openOfficeFile, partName, type Office } from './open';
+import { isAway } from './links';
+import { openOfficeFile, type Office } from './open';
+import { folderOf, mainPart, Pack, partName } from './pack';
+import { attributes, plain, textOf } from './xml';
 
 /** What the document is called in the list of types, with macros and without, and how such files end. */
 const KINDS: [macros: string, without: string, ending: string][] = [
@@ -25,7 +27,7 @@ const KINDS: [macros: string, without: string, ending: string][] = [
 const MACRO_LINK = /\/(?:vbaProject(?:Signature\w*)?|wordVbaData|xl(?:Intl)?Macrosheet|ui\/(?:extensibility|userCustomization))$/i;
 const SHEET_LINK = /\/xl(?:Intl)?Macrosheet$/i;
 const SIGNED = /\/digital-signature\/origin$/i;
-const RELATIONSHIP = /<(?:[\w.-]+:)?Relationship\b[^>]*?(?:\/>|>\s*<\/(?:[\w.-]+:)?Relationship>)/g;
+const RELATIONSHIP = /<(?:[\w.-]+:)?Relationship\b[^<>]*?(?:\/>|>\s*<\/(?:[\w.-]+:)?Relationship>)/g;
 const MAX_PART = 64 * 1024 * 1024;
 
 export interface Clean {
@@ -39,8 +41,8 @@ export interface Clean {
 
 const cannot = () => new ToolError(uiLabel('No copy without macros can be made of this file here.'), uiLabel('You can still read its code and save it.'));
 /** Whether there's anything to leave out. Files from before 2007 are built in another way. */
-export const canClean = ({ newer, modules, auto, links }: Pick<Office, 'newer' | 'modules' | 'auto' | 'links'>): boolean =>
-	newer && (modules.some(({ inside }) => !inside) || auto.length > 0 || links.some(({ id }) => id === 'template'));
+export const canClean = ({ newer, modules, auto, links, differs }: Pick<Office, 'newer' | 'modules' | 'auto' | 'links' | 'differs'>): boolean =>
+	newer && (modules.some(({ inside, code }) => !inside && code.trim()) || differs.length > 0 || auto.length > 0 || links.some(({ id }) => id === 'template'));
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -56,7 +58,7 @@ export async function withoutMacros(office: Office, name: string): Promise<Clean
 
 async function copyOf(office: Office, name: string): Promise<Clean> {
 	const archive = (await openArchive(office.blob))!;
-	const main = await mainPart(archive);
+	const main = (await mainPart(new Pack(archive)))?.name ?? '';
 	const changed = new Map<string, string>();
 	const text = async (part: string): Promise<string> => {
 		const own = changed.get(part);
@@ -86,7 +88,7 @@ async function copyOf(office: Office, name: string): Promise<Clean> {
 		const owner = part.replace(/_rels\/([^/]+)\.rels$/i, '$1');
 		for (const id of templates) {
 			const settings = await text(owner);
-			changed.set(owner, settings.replace(new RegExp(`<(?:\\w+:)?attachedTemplate\\b[^>]*?["']${escaped(id)}["'][^>]*?(?:/>|>\\s*</(?:\\w+:)?attachedTemplate>)`, 'g'), ''));
+			changed.set(owner, settings.replace(new RegExp(`<(?:\\w+:)?attachedTemplate\\b[^<>]*?["']${escaped(id)}["'][^<>]*?(?:/>|>\\s*</(?:\\w+:)?attachedTemplate>)`, 'g'), ''));
 		}
 	}
 	const before = await reachable(archive, async (part) => textOf(await archive.read(archive.byName.get(part)!, MAX_PART)));
@@ -115,7 +117,7 @@ async function copyOf(office: Office, name: string): Promise<Clean> {
 	// 3. The list of what each part is.
 	const types = '[Content_Types].xml';
 	let ending = '';
-	let list = (await text(types)).replace(/<(?:\w+:)?Override\b[^>]*?(?:\/>|>\s*<\/(?:\w+:)?Override>)/g, (tag) => {
+	let list = (await text(types)).replace(/<(?:\w+:)?Override\b[^<>]*?(?:\/>|>\s*<\/(?:\w+:)?Override>)/g, (tag) => {
 		const { partname = '', contenttype = '' } = attributes(tag);
 		const part = partName('', partname);
 		if (gone.has(part)) return '';
@@ -125,8 +127,8 @@ async function copyOf(office: Office, name: string): Promise<Clean> {
 		ending = kind[2];
 		return tag.replace(contenttype, `application/vnd.${kind[1]}.main+xml`);
 	});
-	const overridden = new Set(Array.from(list.matchAll(/<(?:\w+:)?Override\b[^>]*>/g), ([tag]) => partName('', attributes(tag).partname ?? '')));
-	list = list.replace(/<(?:\w+:)?Default\b[^>]*?(?:\/>|>\s*<\/(?:\w+:)?Default>)/g, (tag) => {
+	const overridden = new Set(Array.from(list.matchAll(/<(?:\w+:)?Override\b[^<>]*>/g), ([tag]) => partName('', attributes(tag).partname ?? '')));
+	list = list.replace(/<(?:\w+:)?Default\b[^<>]*?(?:\/>|>\s*<\/(?:\w+:)?Default>)/g, (tag) => {
 		const { extension = '', contenttype = '' } = attributes(tag);
 		if (!/vbaProject/i.test(contenttype)) return tag;
 		const others = archive.parts.some(({ name: part }) => !gone.has(part) && !overridden.has(part) && part.toLowerCase().endsWith(`.${extension.toLowerCase()}`));
@@ -144,7 +146,8 @@ async function copyOf(office: Office, name: string): Promise<Clean> {
 		const there = fresh.byName.get(part);
 		return gone.has(part) ? !there : changed.has(part) ? !!there : there?.sum === sum && there.size === size;
 	});
-	if (!whole || 'asks' in copy || copy.auto.length || copy.modules.some(({ inside }) => !inside) || copy.links.some(({ id }) => id === 'template')) throw cannot();
+	// What can't be read could have macros, too.
+	if (!whole || 'asks' in copy || copy.cut || copy.unread.length || copy.auto.length || copy.modules.some(({ inside }) => !inside) || copy.links.some(({ id }) => id === 'template')) throw cannot();
 	return { blob, name: file, left: [...new Set(copy.modules.map(({ inside }) => inside!))], signed };
 }
 
@@ -174,7 +177,7 @@ export function withoutSheets(xml: string, ids: ReadonlySet<string>): { xml: str
 	const names: string[] = [];
 	const dropped: boolean[] = [];
 	let shown = false;
-	let next = xml.replace(/<(?:\w+:)?sheet\b[^>]*?(?:\/>|>\s*<\/(?:\w+:)?sheet>)/g, (tag) => {
+	let next = xml.replace(/<(?:\w+:)?sheet\b[^<>]*?(?:\/>|>\s*<\/(?:\w+:)?sheet>)/g, (tag) => {
 		const id = /\b\w+:id\s*=\s*["']([^"']+)/.exec(tag)?.[1] ?? '';
 		const { name = '', state } = attributes(tag);
 		dropped.push(ids.has(id));
@@ -187,16 +190,16 @@ export function withoutSheets(xml: string, ids: ReadonlySet<string>): { xml: str
 	});
 	if (dropped.length && dropped.every(Boolean)) throw new ToolError(uiLabel('This file has nothing but macros, so there’s nothing left to save.'));
 	// Excel doesn't open a workbook that shows no sheet at all.
-	if (names.length && !shown) next = next.replace(/(<(?:\w+:)?sheet\b[^>]*?)\sstate\s*=\s*(?:"[^"]*"|'[^']*')/, '$1');
+	if (names.length && !shown) next = next.replace(/(<(?:\w+:)?sheet\b[^<>]*?)\sstate\s*=\s*(?:"[^"]*"|'[^']*')/, '$1');
 	const asks = mentioning(names);
 	const moved = (index: number) => index - dropped.slice(0, index).filter(Boolean).length;
-	next = next.replace(/<((?:\w+:)?definedName)\b([^>]*)>([^<]*)<\/\1>/g, (tag, _: string, own: string, place: string) => {
+	next = next.replace(/<((?:\w+:)?definedName)\b([^<>]*)>([^<]*)<\/\1>/g, (tag, _: string, own: string, place: string) => {
 		const { name = '', localsheetid, xlm } = attributes(own);
 		const index = localsheetid === undefined ? null : Number(localsheetid);
 		if (/^(?:_xlnm\.)?auto_(?:open|close|activate|deactivate)/i.test(name) || (index !== null && dropped[index]) || (names.length && (/^(?:1|true)$/.test(xlm ?? '') || asks.test(plain(place))))) return '';
 		return index === null ? tag : tag.replace(/(\blocalSheetId\s*=\s*["'])\d+/, (_all, start: string) => `${start}${moved(index)}`);
 	});
-	next = next.replace(/<((?:\w+:)?definedNames)\b[^>]*>\s*<\/\1>/g, '');
+	next = next.replace(/<((?:\w+:)?definedNames)\b[^<>]*>\s*<\/\1>/g, '');
 	if (names.length) next = next.replace(/\b(activeTab|firstSheet)(\s*=\s*["'])(\d+)/g, (_, attribute: string, between: string, index: string) => `${attribute}${between}${dropped[Number(index)] ? 0 : moved(Number(index))}`);
 	return { xml: next, names };
 }
@@ -207,12 +210,12 @@ const mentioning = (sheets: readonly string[]) => new RegExp(sheets.length ? `(?
 /** Cells that ask a macro sheet for something keep the last answer, and lose the question. */
 function withoutFormulas(xml: string, sheets: RegExp, cells: boolean): string {
 	const asks = (formula: string) => sheets.test(plain(formula));
-	const formula = /<((?:\w+:)?f)\b([^>]*?)(?:\/>|>([^<]*)<\/\1>)/g;
+	const formula = /<((?:\w+:)?f)\b([^<>]*?)(?:\/>|>([^<]*)<\/\1>)/g;
 	const shared = new Set<string>();
 	if (cells) for (const [, , own, text = ''] of xml.matchAll(formula)) if (asks(text)) shared.add(attributes(own!).si ?? '');
 	const next = shared.size ? xml.replace(formula, (tag, _: string, own: string, text = '') => (asks(text as string) || shared.has(attributes(own).si || '-') ? '' : tag)) : xml;
 	// Somewhere else, such as a chart or a rule for colours. Nobody can tell what it should say instead.
-	for (const [, text] of next.matchAll(/<(?:\w+:)?(?:f|formula\d?)\b[^>]*>([^<]*)</g)) if (asks(text!)) throw cannot();
+	for (const [, text] of next.matchAll(/<(?:\w+:)?(?:f|formula\d?)\b[^<>]*>([^<]*)</g)) if (asks(text!)) throw cannot();
 	return next;
 }
 

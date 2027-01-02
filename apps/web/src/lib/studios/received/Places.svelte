@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { readable } from '@tiffin/tools/security/macros/code';
 	import type { Place } from '@tiffin/tools/security/macros/meaning';
 
 	let {
@@ -25,7 +26,7 @@
 					<span>
 						{tr('{name}, line {line}', { name: names[place.module] ?? '', line: place.line })}
 					</span>
-					<code dir="ltr">{place.code}</code>
+					<code dir="ltr">{readable(place.code)}</code>
 				</button>
 			</li>
 		{/each}

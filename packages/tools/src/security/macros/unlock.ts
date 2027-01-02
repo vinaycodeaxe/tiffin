@@ -4,7 +4,7 @@
  */
 import type { CfbEntry } from '../../lib/cfb';
 import { Unreadable, viewOf } from '../archive';
-import { attributes, textOf } from './links';
+import { attributes, textOf } from './xml';
 
 interface Hash { (...parts: Uint8Array[]): Uint8Array }
 

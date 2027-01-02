@@ -7,6 +7,7 @@ import {
 	writeCode,
 	writeXml
 } from '../../../packages/tools/src/security/apk/sample';
+import { compound } from '../../../packages/tools/src/security/macros/sample';
 import { signedV2V3 } from '../../../packages/tools/test/apk-files';
 import { locked, oldSheets } from '../../../packages/tools/test/macro-files';
 import { msg } from '../../../packages/tools/test/make-files';
@@ -206,6 +207,21 @@ test('Macro viewer opens old and locked workbooks, and says what it can’t do',
 	await expect(page.getByRole('region', { name: /^Signs of a harmful file/ })).toContainText(
 		'No warning signs found. That doesn’t prove it’s safe.'
 	);
+
+	// Nobody can say what's in one whose contents are locked, or in a file of another kind.
+	const sheets = Uint8Array.from([9, 8, 4, 0, 0, 6, 5, 0, 0x2f, 0, 2, 0, 0, 0]);
+	await pick(page, 'sealed.xls', await compound({ Workbook: sheets }));
+	await expect(file).toContainText('Not everything in it could be checked');
+	await expect(file).toContainText('so old Excel 4 macros in it can’t be seen here.');
+	await expect(page.getByRole('region', { name: /^Signs of a harmful file/ })).toContainText(
+		'Part of it couldn’t be looked at.'
+	);
+	await layout(page);
+	await pick(page, 'invoice.doc', Buffer.from('{\\rtf1\\ansi Pay now}'));
+	await expect(page.getByRole('alert')).toContainText(
+		'“invoice.doc” is another kind of file, such as RTF or a web page.'
+	);
+	await expect(file).not.toContainText('could be checked');
 
 	await pick(page, 'photo.docm', readFileSync('static/favicon.ico'));
 	await expect(page.getByRole('alert')).toContainText('“photo.docm” isn’t a Word, Excel or');

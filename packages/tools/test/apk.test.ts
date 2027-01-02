@@ -104,6 +104,10 @@ describe('apps built with Google’s tools', () => {
 			expect(app.permissions).toContain('android.permission.CAMERA');
 			expect(intact).toBe(true);
 		}
+		// Two with the same name are both read. But nobody knows which of them a phone gets.
+		const twins = Uint8Array.from(strFromU8(pack({ 'base.apk': signedV2V3(), 'bas_.apk': part }), true).replaceAll('bas_.apk', 'base.apk'), (c) => c.charCodeAt(0));
+		const { app, signs } = await read(twins, 'app.xapk');
+		expect([app.permissions.includes('android.permission.CAMERA'), signs.map(({ id }) => id)]).toEqual([true, expect.arrayContaining(['odd'])]);
 		const google = { 'toc.pb': new Uint8Array(9), 'splits/base-hi.apk': part, 'splits/base-master.apk': signedV2V3(), 'standalones/standalone-hdpi.apk': signedV1() };
 		expect((await openApp(apk(pack(google)))).map(({ name }) => name)).toEqual(['splits/base-master.apk', 'splits/base-hi.apk', 'standalones/standalone-hdpi.apk']);
 	});

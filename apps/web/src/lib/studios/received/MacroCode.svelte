@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { readable } from '@tiffin/tools/security/macros/code';
 	import type { Place } from '@tiffin/tools/security/macros/meaning';
 	import { paint } from '@tiffin/tools/security/macros/paint';
 	import type { Module } from '@tiffin/tools/security/macros/vba';
@@ -27,6 +28,9 @@
 
 	const PAGE = 200;
 	const MANY = 100;
+	/** Letters of one line, and of all lines on a page. VBA has no line over 1023, and a page with millions would stand still. */
+	const WIDE = 2000;
+	const ROOM = 100_000;
 	const id = $props.id();
 
 	let chosen = $state(0);
@@ -36,7 +40,14 @@
 
 	const module = $derived(modules[chosen]);
 	const lines = $derived(module?.code.split('\n') ?? []);
-	const shown = $derived(lines.slice(first, first + PAGE));
+	const shown = $derived.by(() => {
+		let left = ROOM;
+		return lines.slice(first, first + PAGE).map((line) => {
+			const size = Math.min(line.length, WIDE, left);
+			left -= size;
+			return readable(line.slice(0, size)) + (size < line.length ? ' …' : '');
+		});
+	});
 	const painted = $derived(
 		module?.kind === 'texts'
 			? shown.map((text) => [{ kind: '' as const, text }])

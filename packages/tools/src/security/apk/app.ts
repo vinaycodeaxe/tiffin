@@ -134,7 +134,7 @@ async function apksIn(archive: Archive, progress: (fraction: number) => void): P
 	// The one that isn't a part of another comes first.
 	const main = (apk: Apk) => (attribute(apk.manifest, 'split') ? 2 : place(apk.name));
 	apks.sort((a, b) => main(a) - main(b));
-	if (apks[0]) apks[0].skipped = skipped;
+	if (apks[0]) [apks[0].skipped, apks[0].odd] = [skipped, apks[0].odd || archive.odd.size > 0];
 	return apks;
 }
 

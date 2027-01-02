@@ -42,6 +42,7 @@
 	const LINKS: [ids: Link['id'][], title: string][] = [
 		[['template'], uiLabel('Template')],
 		[['dde'], 'DDE'],
+		[['program'], uiLabel('Programs that it starts')],
 		[
 			['object', 'picture'],
 			uiLabel('From another computer, whose owner can see that you opened the file')
@@ -67,28 +68,45 @@
 	/** What was clicked to see that line. */
 	let from = $state.raw<HTMLElement | null>(null);
 
-	const has = $derived(!!office && (office.modules.length > 0 || office.starts.length > 0));
+	const CAUTION = uiLabel(
+		'That doesn’t prove it’s safe. Macros can hide what they do, or fetch it later.'
+	);
+
+	/** An ordinary workbook has modules with nothing in them. */
+	const has = $derived(
+		!!office &&
+			(office.modules.some(({ code }) => code.trim()) ||
+				office.starts.length > 0 ||
+				office.copies.length > 0)
+	);
+	/** Something in it can't be read, or says something else than what Office runs. */
+	const isUnsure = $derived(
+		!!office?.signs.some(({ id }) => id === 'unseen' || id === 'differs' || id === 'lost')
+	);
+	const UNSURE = uiLabel('Not everything in it could be checked');
 	const names = $derived(
 		office?.modules.map(({ name, kind, inside }, i, all) => {
-			const own = `${name || i + 1}${inside ? ` (${inside})` : ''}`;
+			const own = readable(`${name || i + 1}${inside ? ` (${inside})` : ''}`);
 			// A form has code, and texts on its buttons.
 			const twice = kind === 'texts' && all.some((other, n) => n !== i && other.name === name);
 			return twice ? tr('{name} (texts)', { name: own }) : own;
 		}) ?? []
 	);
 	const answer = $derived(
-		!has
-			? uiLabel('No macros found')
-			: office!.starts.length
-				? uiLabel('It has macros that run by themselves')
-				: uiLabel('It has macros. They only run when somebody starts them.')
+		office?.starts.length
+			? uiLabel('It has macros that run by themselves')
+			: isUnsure
+				? UNSURE
+				: has
+					? uiLabel('It has macros. They only run when somebody starts them.')
+					: uiLabel('No macros found')
 	);
 	const facts = $derived(
 		office && source
 			? ([
 					[uiLabel('Format'), `${PROGRAMS[office.program]} (.${extOf(source.name)})`],
 					[uiLabel('Size'), formatBytes(source.blob.size)],
-					[uiLabel('Modules'), office.modules.length ? String(office.modules.length) : '']
+					[uiLabel('Modules'), has && office.modules.length ? String(office.modules.length) : '']
 				].filter(([, value]) => value) as [string, string][])
 			: []
 	);
@@ -148,7 +166,7 @@
 		);
 	}
 
-	const text = ({ text: own }: Link) => (/^[a-z\d]+:\/\//i.test(own) ? defanged(own) : own);
+	const text = ({ text: own }: Link) => readable(/^[a-z\d]+:\/\//i.test(own) ? defanged(own) : own);
 	const visible = (own: string) => readable(defanged(own));
 	function jump(place: Place, button: HTMLElement) {
 		spot = { ...place };
@@ -200,8 +218,13 @@
 			`SHA-256: ${sha256}`,
 			...section(
 				tr('Signs of a harmful file'),
-				signs.length ? signs.map((sign) => tr(sign.text)) : [tr('No warning signs found.')]
+				signs.length
+					? signs.map((sign) => tr(sign.text))
+					: [`${tr('No warning signs found.')} ${tr(CAUTION)}`]
 			),
+			...(office.unread.length
+				? ['', tr('These parts can’t be read: {names}', { names: office.unread.join(', ') })]
+				: []),
 			...section(
 				tr('When its macros run by themselves'),
 				starts.map(
@@ -300,7 +323,11 @@
 			{/if}
 			{#if office.sealed}
 				<p class="hint">
-					{tr('Its contents are locked with a password, so only its macros can be seen.')}
+					{office.program === 'excel'
+						? tr(
+								'Its contents are locked with a password, so old Excel 4 macros in it can’t be seen here.'
+							)
+						: tr('Its contents are locked with a password, so only its macros can be seen.')}
 				</p>
 			{/if}
 			{#if office.unread.length}
@@ -316,7 +343,7 @@
 						{tr('Save a copy without macros')}
 					</Button>
 				{/if}
-				{#if office.modules.length}
+				{#if has && office.modules.length}
 					<Button icon="file-code" disabled={saving.busy} onclick={saveCode}>
 						{tr('Save the code')}
 					</Button>
@@ -338,6 +365,9 @@
 						{tr('{name} has no macros any more. Everything else is as it was.', {
 							name: saved.name
 						})}
+						{#if office.lockedWith === 'password'}
+							{tr('Only its password is gone, so anybody can open it.')}
+						{/if}
 						{#if saved.signed}
 							{tr('Its signature is gone, because it was for the file with macros.')}
 						{/if}
@@ -374,16 +404,18 @@
 				{:else}
 					<p>
 						<strong>{tr('No warning signs found.')}</strong>
-						{tr('That doesn’t prove it’s safe. Macros can hide what they do, or fetch it later.')}
+						{tr(CAUTION)}
 					</p>
 				{/if}
-				{#each office.copies as { module, texts } (module)}
-					<div>
-						<h3>{tr('Only in the compiled copy of {name}', { name: module })}</h3>
-						<ul class="names mono" dir="ltr">
-							{#each texts as own, i (i)}<li>{visible(own)}</li>{/each}
-						</ul>
-					</div>
+				{#each office.copies as { module, texts }, n (n)}
+					{#if texts.length}
+						<div>
+							<h3>{tr('Only in the compiled copy of {name}', { name: readable(module) })}</h3>
+							<ul class="names mono" dir="ltr">
+								{#each texts as own, i (i)}<li>{visible(own)}</li>{/each}
+							</ul>
+						</div>
+					{/if}
 				{/each}
 
 				<h3>{tr('What to do now')}</h3>
@@ -395,7 +427,7 @@
 							)}
 						</li>
 					{/if}
-					{#if office.links.some(({ id }) => id !== 'file')}
+					{#if office.links.some(({ id }) => id !== 'file' && id !== 'program')}
 						<li>{tr('If Office asks whether to update links, choose No.')}</li>
 					{/if}
 					<li>
@@ -445,12 +477,16 @@
 								places={start.names.flatMap(({ place }) => (place ? [place] : []))}
 								onpick={jump}
 							/>
-							{#each start.names.filter(({ place }) => !place) as { name } (name)}
-								<p class="mono place" dir="ltr">{name}</p>
+							{#each start.names.filter(({ place }) => !place) as { name }, i (i)}
+								<p class="mono place" dir="ltr">{readable(name)}</p>
 							{/each}
 						</div>
 					{:else}
-						<p>{tr('Never. Somebody has to start them, for example with a button.')}</p>
+						<p>
+							{isUnsure
+								? tr(UNSURE)
+								: tr('Never. Somebody has to start them, for example with a button.')}
+						</p>
 					{/each}
 				</section>
 
@@ -516,7 +552,7 @@
 				</section>
 			{/if}
 
-			{#if office.modules.length}
+			{#if has && office.modules.length}
 				<section class="card pane" aria-labelledby="macro-code">
 					<h2 id="macro-code">{tr('Code')}</h2>
 					<MacroCode modules={office.modules} {names} {spot} onback={from ? back : undefined} />

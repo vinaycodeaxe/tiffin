@@ -139,6 +139,12 @@ export class Archive {
 		if (left) throw new Unreadable('A part has another size than the list says');
 	}
 
+	/** How it begins: all of a small part, and the first piece of a larger one. */
+	async start(part: Part): Promise<Uint8Array> {
+		for await (const piece of this.pieces(part)) return piece;
+		return new Uint8Array();
+	}
+
 	/** A ZIP within this one, such as an app in a bundle. Null when it isn't a ZIP. */
 	async inside(part: Part): Promise<Archive | null> {
 		if (part.method !== 8) return openArchive(await this.stored(part));
