@@ -1,5 +1,5 @@
 /** What servers on the way wrote into a mail: the route it took, and what they found out about its sender. */
-import { all, companyOf, timeIn, withoutComments, type Header } from './headers';
+import { all, companyOf, isLargeProvider, timeIn, withoutComments, type Header } from './headers';
 
 // ── The route ─────────────────────────────────────────────────────
 
@@ -48,8 +48,9 @@ function hopIn(line: string): Omit<Hop, 'took' | 'trusted'> {
 	const source = between('from');
 	const said = (part('from').split(/\s/)[0] ?? '').replace(/^(?:by|via|with|id|for)$/i, '');
 	const inside = withoutComments(source).comments.join(' ');
-	const helo = /\bhelo[= ]+([^\s()]+)/i.exec(inside)?.[1] ?? '';
-	const name = HOST.exec(inside.replace(/\bhelo[= ]+[^\s()]+/gi, '').replace(/\S+@\S+/g, '').replace(IPV4, ''))?.[0] ?? '';
+	const helo = /\b(?:helo|ehlo)[= ]+([^\s()]+)/i.exec(inside)?.[1] ?? '';
+	// Anybody can give their address any name, and some servers only remark that it may be forged.
+	const name = /may be forged/i.test(inside) ? '' : (HOST.exec(inside.replace(/\b(?:helo|ehlo)[= ]+[^\s()]+/gi, '').replace(/\S+@\S+/g, '').replace(IPV4, ''))?.[0] ?? '');
 	const protocol = part('with').split(/\s/)[0] ?? '';
 	const tls = /\b(?:TLS|SSL)[ _]?v?\d(?:[._]\d)?/i.exec(own)?.[0] ?? '';
 	const ip = addressIn(inside) || addressIn(source);
@@ -66,9 +67,12 @@ function hopIn(line: string): Omit<Hop, 'took' | 'trusted'> {
 	};
 }
 
+const MICROSOFT = /^(?:2603:10|2a01:111:)/i;
+/** No mail passes that many servers. */
+export const MOST_HOPS = 200;
 /** From the first server to the last, which is the other way round in a mail. */
 export function routeOf(headers: readonly Header[]): Hop[] {
-	const hops = all(headers, 'received').slice(0, 200).map(({ value }) => hopIn(value));
+	const hops = all(headers, 'received').slice(0, MOST_HOPS).map(({ value }) => hopIn(value));
 	// The top lines are from the provider of the one who got it. Below the line where somebody else hands it over, all can be made up.
 	let provider = '';
 	let trusted = true;
@@ -79,7 +83,10 @@ export function routeOf(headers: readonly Header[]): Hop[] {
 			provider ||= companyOf(hop.by);
 			if (companyOf(hop.by) !== provider) own.trusted = trusted = false;
 		}
-		if (hop.ip && !isPrivate(hop.ip) && ![hop.name, hop.said].some((name) => provider && isHost(name) && companyOf(name) === provider)) trusted = false;
+		// Anybody can say the provider's own name, so only what the receiving server found out counts. Microsoft's servers find
+		// nothing out about each other, but have addresses of their own. Without any address, it could be anybody.
+		const name = hop.name || (MICROSOFT.test(hop.ip) ? hop.said : '');
+		if (hop.ip ? !isPrivate(hop.ip) && !(provider && isHost(name) && companyOf(name) === provider) : isPublic(hop.said) && !/^lmtp/i.test(hop.protocol)) trusted = false;
 		return own;
 	}).filter(({ by, said, ip }) => by || said || ip).reverse();
 	let before: number | null = null;
@@ -112,70 +119,93 @@ export interface Result {
 	link?: number;
 	/** Written by the provider of whoever received it. */
 	trusted: boolean;
+	/** In the provider's name, but at a place where the sender could have written it just as well. */
+	doubtful?: boolean;
+}
+
+/** A comment comes after a space, and ends. What a sender said is written there as it is, and can have brackets in it. */
+const COMMENT = /(^|[\s;])\(((?:[^()\\]|\\.|\((?:[^()\\]|\\.)*\))*)\)/g;
+/** Names with their values, such as smtp.mailfrom="a b"@x.example. Quotes only go if they're around all of it. */
+function factsIn(text: string): Record<string, string> {
+	const facts: Record<string, string> = {};
+	for (const [, key, value] of text.matchAll(/([\w.-]+)\s*=\s*((?:"(?:[^"\\]|\\.)*")?[^\s;"]*)/g)) facts[key!.toLowerCase()] ??= value!.replace(/^"([^"]*)"$/, '$1');
+	return facts;
 }
 
 /** Authentication-Results and the like: a server's name, and then method=result with what it looked at. */
 function resultsIn(line: string, link?: number): Omit<Result, 'trusted'>[] {
-	const value = line.slice(0, 5 * LONGEST);
-	// A semicolon in a comment separates nothing.
-	const parts: string[] = [];
-	let depth = 0;
-	let own = '';
-	for (const c of value) {
-		if (c === '(') depth++;
-		else if (c === ')') depth = Math.max(0, depth - 1);
-		if (c === ';' && !depth) {
-			parts.push(own);
-			own = '';
-		} else own += c;
-	}
-	parts.push(own);
+	const comments: { at: number; text: string }[] = [];
+	const plain = line.slice(0, 5 * LONGEST).replace(COMMENT, (found, before: string, text: string, at: number) => {
+		comments.push({ at, text });
+		return before + ' '.repeat(found.length - before.length);
+	});
+	// A semicolon in quotes or a comment separates nothing.
+	const list = Array.from(plain.matchAll(/(?:"(?:[^"\\]|\\.)*"|[^;])+/g), ({ 0: text, index }) => ({ text: text.trim(), comment: comments.filter(({ at }) => at >= index && at < index + text.length).map((own) => own.text).join(' ') })).filter(({ text }) => text);
 	// Microsoft leaves the server's name out.
 	let by = '';
-	const list = parts.map((part) => part.trim()).filter(Boolean);
-	if (list[0] && /^i=\d+$/.test(list[0])) list.shift();
-	if (list[0] && !/^[\w-]+(?:\/\d+)?\s*=/.test(list[0])) by = list.shift()!.split(/[\s/]/)[0]!;
-	return list.flatMap((part) => {
-		const { text, comments } = withoutComments(part);
-		const [, method, result, rest = ''] = /^([\w-]+)(?:\/\d+)?\s*=\s*"?([\w-]+)"?\s*(.*)$/.exec(text) ?? [];
+	if (list[0] && /^i=\d+$/.test(list[0].text)) list.shift();
+	if (list[0] && !/^[\w-]+(?:\/\d+)?\s*=/.test(list[0].text)) by = list.shift()!.text.split(/[\s/]/)[0]!;
+	return list.flatMap(({ text, comment }) => {
+		// Yahoo writes its comment right behind the result.
+		const [head, method, result, own = ''] = /^([\w-]+)(?:\/\d+)?\s*=\s*"?([\w-]+)"?\s*(?:\(([^()]*)\))?/.exec(text) ?? [];
 		if (!method || !result) return [];
-		const facts: Record<string, string> = {};
-		for (const [, key, quoted, plain] of rest.matchAll(/([\w.-]+)\s*=\s*(?:"([^"]*)"|([^\s;]+))/g)) facts[key!.toLowerCase()] ??= (quoted ?? plain ?? '').replace(/;$/, '');
 		// Yahoo says success, and some say how hard it failed.
-		const plain = result.toLowerCase().replace(/^success$/, 'pass').replace(/^hardfail$/, 'fail');
-		return [{ method: method.toLowerCase(), result: plain, by: by.toLowerCase(), facts, comment: comments.join(' ').slice(0, 300), ...(link === undefined ? {} : { link }) }];
+		const found = result.toLowerCase().replace(/^success$/, 'pass').replace(/^hardfail$/, 'fail');
+		return [{ method: method.toLowerCase(), result: found, by: by.toLowerCase(), facts: factsIn(text.slice(head!.length)), comment: `${own} ${comment}`.trim().slice(0, 300), ...(link === undefined ? {} : { link }) }];
 	});
 }
 
 /** Received-SPF: one result, in an older form. */
 function spfIn(value: string): Omit<Result, 'trusted'>[] {
-	const { text, comments } = withoutComments(value.slice(0, LONGEST));
-	const result = /^[\w-]+/.exec(text)?.[0].toLowerCase();
+	// pass (google.com: domain of a@x.example designates 192.0.2.1 as permitted sender) client-ip=192.0.2.1;
+	const [, result, comment = '', rest = ''] = /^\s*([\w-]+)\s*(?:\(([\s\S]*?)\)(?=\s*(?:[\w-]+\s*=|;|$)))?([\s\S]*)$/.exec(value.slice(0, LONGEST)) ?? [];
 	if (!result) return [];
-	const facts: Record<string, string> = {};
-	for (const [, key, quoted, plain] of text.matchAll(/([\w-]+)\s*=\s*(?:"([^"]*)"|([^\s;]+))/g)) facts[key!.toLowerCase()] ??= quoted ?? plain ?? '';
-	const by = facts.receiver ?? /^([\w.-]+):/.exec(comments[0] ?? '')?.[1] ?? '';
+	const facts = factsIn(rest);
+	const by = facts.receiver ?? /^([\w.-]+):/.exec(comment)?.[1] ?? '';
 	// Gmail names the sender only in its comment.
-	const sender = facts['envelope-from'] ?? /\bdomain of (?:transitioning )?([^\s()]+)/i.exec(comments[0] ?? '')?.[1] ?? '';
-	return [{ method: 'spf', result: result.replace(/^hardfail$/, 'fail'), by: by.toLowerCase(), facts: { 'smtp.mailfrom': sender.replace(/^<|>$/g, ''), 'smtp.helo': facts.helo ?? '', 'client-ip': facts['client-ip'] ?? '' }, comment: (comments[0] ?? '').slice(0, 300) }];
+	const sender = facts['envelope-from'] ?? /\bdomain of (?:transitioning )?(\S+)/i.exec(comment)?.[1] ?? '';
+	return [{ method: 'spf', result: result.toLowerCase().replace(/^hardfail$/, 'fail'), by: by.toLowerCase(), facts: { 'smtp.mailfrom': sender.replace(/^<|>$/g, ''), 'smtp.helo': facts.helo ?? '', 'client-ip': facts['client-ip'] ?? '' }, comment: comment.slice(0, 300) }];
 }
 
 /**
- * All results, the newest first. A sender can write such lines too, so only those count that the provider wrote. It puts them
- * above the line in which it took the mail over.
+ * All results, the newest first. A sender can write such lines too, and only some can't be theirs: those above the line in
+ * which the provider took the mail over. Gmail writes its own two right below that line, and many small servers do, too. But
+ * that's where the sender's lines begin, so in the name of a small one nobody can tell.
  */
 export function resultsOf(headers: readonly Header[], hops: readonly Hop[]): Result[] {
 	const provider = providerIn(hops);
 	const lines = all(headers, 'received');
 	const last = handover(hops) ?? hops.find(({ trusted }) => trusted);
-	// The provider writes its results above the line in which it took the mail over, or right below it.
-	const taken = lines.findIndex(({ value }) => last !== undefined && hopIn(value).time === last.time && hopIn(value).by === last.by);
-	const border = headers.indexOf(lines[taken + 1] ?? headers.at(-1)!);
+	const taken = last ? lines.find(({ value }) => hopIn(value).time === last.time && hopIn(value).by === last.by) : undefined;
+	const line = taken ? headers.indexOf(taken) : -1;
+	let after = line;
+	while (/^(?:received-spf|authentication-results)$/i.test(headers[after + 1]?.name ?? '')) after++;
+	// Behind how many servers the newest results are. Large providers carry mail from one customer to the next, and older ones
+	// can come from there.
+	const isLarge = isLargeProvider(provider);
+	let newest: number | undefined;
+	let passed = 0;
+	const here = headers.slice(0, line + 1).filter(({ name }) => name.toLowerCase() === 'received').length;
+	const once = new Set<string>();
 	return headers.flatMap(({ name, value }, i): Result[] => {
 		const kind = name.toLowerCase();
+		if (kind === 'received') passed++;
 		const link = /^arc-/.test(kind) ? Number(/\bi=(\d+)/.exec(value)?.[1] ?? 0) : undefined;
 		const list = kind === 'received-spf' ? spfIn(value) : /^(?:arc-|x-original-)?authentication-results(?:-original)?$/.test(kind) ? resultsIn(value, link) : [];
-		const moved = /original/.test(kind);
-		return list.map((own) => ({ ...own, trusted: !moved && i <= border && (!provider || !isPublic(own.by) || companyOf(own.by) === provider) }));
+		if (!list.length) return [];
+		const inName = list.every(({ by }) => provider !== '' && companyOf(by) === provider);
+		let trusted = false;
+		let doubtful = false;
+		if (i < line && !/original/.test(kind)) {
+			trusted = inName || !provider || !isPublic(list[0]!.by);
+			if (trusted && link === undefined) newest ??= passed;
+			if (trusted && link === undefined && isLarge && newest !== passed) return [];
+		} else if (line < 0) doubtful = true;
+		else if (i > line && passed === here && inName) {
+			trusted = provider === 'google.com' && newest === undefined && i <= after && !once.has(kind);
+			once.add(kind);
+			doubtful = !isLarge;
+		}
+		return list.map((own) => ({ ...own, trusted, ...(doubtful ? { doubtful } : {}) }));
 	});
 }

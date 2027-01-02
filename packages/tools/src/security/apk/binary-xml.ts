@@ -3,6 +3,7 @@
  * the file, and an attribute is known by its number. The names beside the numbers can say anything.
  */
 import { Unreadable, viewOf } from '../archive';
+import { visible } from '../certificate';
 
 export interface Attribute {
 	name: string;
@@ -12,6 +13,8 @@ export interface Attribute {
 	data: number;
 	/** Its text, when it is one. */
 	text: string | null;
+	/** Where Android looks for it: under its number, or under its name alone if it has none. */
+	found: boolean;
 }
 export interface Element {
 	name: string;
@@ -39,6 +42,9 @@ export const NAMES: Record<number, string> = {
 	0x01010407: 'strokeWidth', 0x0101040b: 'strokeLineCap', 0x0101040c: 'strokeLineJoin', 0x0101045a: 'translateX', 0x0101045b: 'translateY', 0x010104b5: 'inset',
 	0x010104cb: 'strokeAlpha', 0x010104cc: 'fillAlpha', 0x01010510: 'startX', 0x01010511: 'startY', 0x01010512: 'endX', 0x01010513: 'endY', 0x01010514: 'offset', 0x0101051e: 'fillType'
 };
+const NUMBERED = new Set(Object.values(NAMES));
+/** No text, and so no namespace. */
+const NONE = 0xffffffff;
 /** Far more than any real app has. A small file could claim billions. */
 const MAX_ATTRIBUTES = 200_000;
 const MAX_DEPTH = 100;
@@ -48,8 +54,8 @@ const MAX_TEXT = 40_000_000;
 const utf8 = new TextDecoder();
 const utf16 = new TextDecoder('utf-16le');
 
-/** A list of texts, each read when it's needed. */
-export function stringPool(bytes: Uint8Array, at: number): (index: number) => string {
+/** A list of texts, each read when it's needed. `spent`: what to do when there were more letters than any real app has. */
+export function stringPool(bytes: Uint8Array, at: number, spent: () => string = () => ''): (index: number) => string {
 	const view = viewOf(bytes);
 	const first = at + view.getUint16(at + 2, true);
 	const end = Math.min(bytes.length, at + view.getUint32(at + 4, true));
@@ -81,8 +87,9 @@ export function stringPool(bytes: Uint8Array, at: number): (index: number) => st
 		if (index >= count) return '';
 		let text = known.get(index);
 		if (text === undefined) {
+			if (left <= 0) return spent();
 			try {
-				text = left > 0 ? read(index) : '';
+				text = read(index);
 			} catch {
 				text = '';
 			}
@@ -103,13 +110,21 @@ export function readXml(bytes: Uint8Array): { root: Element; odd: boolean } {
 	let root: Element | undefined;
 	let total = 0;
 	const open: Element[] = [];
+	let started = false;
 	for (let at = view.getUint16(2, true); at + 8 <= end; ) {
 		const type = view.getUint16(at, true);
 		const header = view.getUint16(at + 2, true);
 		const size = view.getUint32(at + 4, true);
-		if (size < 8 || at + size > end) break;
-		if (type === 1 && !root) strings = stringPool(bytes, at);
-		else if (type === 0x180 && !root) ids = Array.from({ length: Math.min((size - header) >> 2, 0xffff) }, (_, i) => view.getUint32(at + header + i * 4, true));
+		if (size < 8 || at + size > end) {
+			if (root && !open.length) break;
+			throw new Unreadable('Cut off');
+		}
+		// The texts are those before the first node. Others after it are there for programs that don't know that.
+		started ||= type >> 8 === 1 && type < 0x180;
+		if (type === 1 && !started) strings = stringPool(bytes, at, () => {
+			throw new Unreadable('Too much text');
+		});
+		else if (type === 0x180 && !started) ids = Array.from({ length: Math.min((size - header) >> 2, 0xffff) }, (_, i) => view.getUint32(at + header + i * 4, true));
 		else if (type === 0x102) {
 			const node = at + header;
 			const element: Element = { name: strings(view.getUint32(node + 4, true)), attributes: [], children: [] };
@@ -123,11 +138,12 @@ export function readXml(bytes: Uint8Array): { root: Element; odd: boolean } {
 				const kind = view.getUint8(p + 15);
 				const data = view.getUint32(p + 16, true);
 				const id = ids[index] ?? 0;
+				const name = NAMES[id] ?? strings(index);
 				element.attributes.push({
-					name: NAMES[id] ?? strings(index),
+					name,
 					android: id >>> 24 === 1 || strings(view.getUint32(p, true)) === ANDROID,
 					// The file can have a second text for each value. Android doesn't read it, so neither does this.
-					type: kind, data, text: kind === STRING ? strings(data) : null
+					type: kind, data, text: kind === STRING ? strings(data) : null, found: id in NAMES || (!NUMBERED.has(name) && view.getUint32(p, true) === NONE)
 				});
 			}
 			if (open.length >= MAX_DEPTH) throw new Unreadable('Too deep');
@@ -141,7 +157,7 @@ export function readXml(bytes: Uint8Array): { root: Element; odd: boolean } {
 	return { root, odd };
 }
 
-export const attribute = (element: Element, name: string): Attribute | undefined => element.attributes.find((a) => a.name === name);
+export const attribute = (element: Element, name: string): Attribute | undefined => element.attributes.find((a) => a.found && a.name === name);
 export const named = (element: Element, ...names: string[]): Element[] => element.children.filter((child) => names.includes(child.name));
 
 const toFloat = (bits: number) => new Float32Array(new Uint32Array([bits]).buffer)[0]!;
@@ -180,9 +196,10 @@ export function xmlText(root: Element, name: (id: number) => string, limit = 2_0
 	let out = '<?xml version="1.0" encoding="utf-8"?>\n';
 	const write = (element: Element, indent: string) => {
 		if (out.length > limit) return;
-		out += `${indent}<${element.name.slice(0, 200)}`;
+		const tag = visible(element.name.slice(0, 200));
+		out += `${indent}<${tag}`;
 		if (!indent) out += ` xmlns:android="${ANDROID}"`;
-		const attributes = element.attributes.slice(0, 200).map((a) => `${a.android ? 'android:' : ''}${a.name.slice(0, 200)}="${shown(a, name).slice(0, 2000).replace(/[&<>"]/g, (c) => ESCAPES[c]!)}"`);
+		const attributes = element.attributes.slice(0, 200).map((a) => `${a.android ? 'android:' : ''}${visible(a.name.slice(0, 200))}="${visible(shown(a, name).slice(0, 2000)).replace(/[&<>"]/g, (c) => ESCAPES[c]!)}"`);
 		const line = attributes.join(' ');
 		if (line.length > 100) for (const a of attributes) out += `\n${indent}    ${a}`;
 		else if (line) out += ` ${line}`;
@@ -192,7 +209,7 @@ export function xmlText(root: Element, name: (id: number) => string, limit = 2_0
 		}
 		out += '>\n';
 		for (const child of element.children) write(child, `${indent}  `);
-		out += `${indent}</${element.name.slice(0, 200)}>\n`;
+		out += `${indent}</${tag}>\n`;
 	};
 	write(root, '');
 	return out.length > limit ? `${out.slice(0, limit)}\n…` : out;

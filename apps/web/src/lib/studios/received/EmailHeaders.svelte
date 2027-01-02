@@ -9,7 +9,7 @@
 		type Row,
 		type State
 	} from '@tiffin/tools/security/mail/analyse';
-	import type { Verdict } from '@tiffin/tools/security/mail/dkim';
+	import type { Signature, Verdict } from '@tiffin/tools/security/mail/dkim';
 	import type { Hop } from '@tiffin/tools/security/mail/servers';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import { StudioWorker } from '#lib/engine/studio-worker.js';
@@ -44,6 +44,9 @@
 			'The results of a mail provider are missing. Copy all headers from your own mailbox, from the first line to the last.'
 		)
 	};
+	const UNSURE = uiLabel(
+		'The results in it may be from {provider}, but a sender can write such lines at that place, too. To be sure, check the signature below, or ask the sender.'
+	);
 	const ROLES: Record<Party['role'], string> = {
 		from: uiLabel('Sender (From)'),
 		sender: uiLabel('Sent for them by (Sender)'),
@@ -52,7 +55,12 @@
 		signed: uiLabel('Signed by (DKIM)')
 	};
 	const VERDICTS: Record<Verdict, string> = {
-		yes: uiLabel('The signature fits. {domain} signed these headers, and nobody changed them.'),
+		yes: uiLabel(
+			'The signature fits. {domain} signed these lines, and nobody changed them: {names}'
+		),
+		weak: uiLabel(
+			'The signature fits, but it’s of a kind that’s too weak. Others could have made it.'
+		),
 		no: uiLabel(
 			'The signature doesn’t fit this key. The headers were changed, or the key is another.'
 		),
@@ -93,6 +101,20 @@
 	const title = $derived(
 		result ? tr(TITLES[result.state], { domain: result.domain, other: result.other }) : ''
 	);
+	const meaning = $derived(
+		result
+			? result.unsure
+				? tr(UNSURE, { provider: result.provider })
+				: tr(MEANINGS[result.state])
+			: ''
+	);
+	/** What a signature covers, by the names that stand in the mail. */
+	const covered = (signature: Signature) =>
+		[...new Set(signature.covers)]
+			.map((name) => result?.headers.find((header) => header.name.toLowerCase() === name)?.name)
+			.filter(Boolean)
+			.slice(0, 20)
+			.join(', ');
 	const outside = $derived(result?.hops.filter(({ trusted }) => !trusted) ?? []);
 	const inside = $derived(result?.hops.filter(({ trusted }) => trusted) ?? []);
 	const signatures = $derived(
@@ -197,7 +219,7 @@
 			`${own.time === null ? '?' : new Date(own.time).toISOString()}  ${server(own)} → ${own.by}${own.protocol ? `  ${own.protocol}` : ''}${own.tls ? ` ${own.tls}` : ''}${own.took === null ? '' : `  ${span(own.took)}`}`;
 		const lines = [
 			title,
-			tr(MEANINGS[result.state]),
+			meaning,
 			...(result.subject ? [`${tr('Subject')}: ${result.subject}`] : []),
 			...(result.date ? [`${tr('Date')}: ${result.date}`] : []),
 			...result.parties.map((party) => `${tr(ROLES[party.role])}: ${party.text}`),
@@ -316,7 +338,7 @@
 			<section class="card pane" aria-labelledby="mail-who">
 				<h2 id="mail-who">{title}</h2>
 				<p>
-					{tr(MEANINGS[result.state])}
+					{meaning}
 					{#if result.free && result.state !== 'unknown'}
 						{tr('Anybody can get an address at {domain}.', { domain: result.domain })}
 					{/if}
@@ -411,7 +433,8 @@
 			{#if signatures.length}
 				<section class="card pane" aria-labelledby="mail-signed">
 					<h2 id="mail-signed">{tr('Check the signature here')}</h2>
-					{#each signatures as { index, domain, record, same } (index)}
+					{#each signatures as signature (signature.index)}
+						{@const { index, domain, record, same } = signature}
 						{@const verdict = verdicts[index]}
 						<div class="block">
 							<h3><bdi dir="ltr">{domain || '?'}</bdi></h3>
@@ -419,7 +442,7 @@
 								<Icon
 									name={same
 										? 'circle-check'
-										: same === false
+										: same === false && !result.pasted
 											? 'triangle-exclamation-point'
 											: 'info'}
 									size={18}
@@ -428,7 +451,11 @@
 									{same
 										? tr('The text is still the one that was signed.')
 										: same === false
-											? tr('The text isn’t the one that was signed.')
+											? result.pasted
+												? tr(
+														'The text doesn’t match what was signed. If you copied it, a part may be missing. The .eml file tells for sure.'
+													)
+												: tr('The text isn’t the one that was signed.')
 											: tr('To check the text, open the mail as an .eml file.')}
 								</span>
 							</p>
@@ -471,12 +498,14 @@
 													<Icon
 														name={verdict === 'yes'
 															? 'circle-check'
-															: verdict === 'no'
+															: verdict === 'no' || verdict === 'weak'
 																? 'triangle-exclamation-point'
 																: 'info'}
 														size={18}
 													/>
-													<span>{tr(VERDICTS[verdict], { domain })}</span>
+													<span>
+														{tr(VERDICTS[verdict], { domain, names: covered(signature) })}
+													</span>
 												</p>
 											{/if}
 										</div>
@@ -557,6 +586,9 @@
 							</tbody>
 						</table>
 					</div>
+					{#if result.headers.length > MANY}
+						<p class="hint">{tr('There are more than this list can show.')}</p>
+					{/if}
 				</details>
 				<div class="actions">
 					<Button icon="download" onclick={() => save('txt')}>{tr('Save as text')}</Button>

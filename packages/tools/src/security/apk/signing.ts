@@ -89,7 +89,9 @@ async function signingBlock({ blob, list }: Archive): Promise<{ at: number; valu
 	for (let p = 8; p + 12 <= bytes.length; ) {
 		const length = Number(view.getBigUint64(p, true));
 		if (length < 4 || p + 8 + length > bytes.length) break;
-		values.set(view.getUint32(p + 8, true), bytes.subarray(p + 12, p + 8 + length));
+		// Android takes the first of each.
+		const id = view.getUint32(p + 8, true);
+		if (!values.has(id)) values.set(id, bytes.subarray(p + 12, p + 8 + length));
 		p += 8 + length;
 	}
 	return { at, values };
@@ -123,12 +125,14 @@ export async function readSignatures(archive: Archive): Promise<Signatures> {
 	}
 	const jar: JarSigner[] = [];
 	let stripped = false;
+	const lists = new Map(archive.parts.filter(({ name }) => /^META-INF\/[^/]+\.SF$/i.test(name)).map((part) => [part.name.toUpperCase(), part]));
 	for (const part of archive.parts) {
 		const name = /^META-INF\/([^/]+)\.(?:RSA|DSA|EC)$/i.exec(part.name)?.[1];
-		const list = name && archive.parts.find((p) => p.name.toUpperCase() === `META-INF/${name}.SF`.toUpperCase());
+		const list = name && lists.get(`META-INF/${name}.SF`.toUpperCase());
 		if (!list || jar.length === MAX_SIGNERS) continue;
 		const bytes = await archive.read(part, 4 * CHUNK).catch(() => new Uint8Array());
-		jar.push({ certificates: certificatesOf(bytes), list, block: bytes });
+		const own = ownCertificate(bytes);
+		jar.push({ certificates: own ? [own] : [], list, block: bytes });
 		const text = ascii((await archive.read(list, MAX_BLOCK).catch(() => new Uint8Array())).subarray(0, 4096));
 		const newer = /^X-Android-APK-Signed:([ \d,]+)/m.exec(text)?.[1]?.split(',').map(Number) ?? [];
 		if (newer.some((n) => n >= 2) && !signers.size) stripped = true;
@@ -199,17 +203,32 @@ const HASH_ENDS: Record<number, string> = { 1: 'SHA-256', 2: 'SHA-384', 3: 'SHA-
 const MESSAGE_DIGEST = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 9, 4];
 const digestOf = async (hash: string, bytes: Uint8Array) => new Uint8Array(await crypto.subtle.digest(hash, bytes.slice()));
 
+/** What the one who signed wrote: after the certificates, in a SET. */
+const signerFields = (block: Uint8Array): Der[] => der(der(der(der(der(der(block)[0]!.body)[1]!.body)[0]!.body).at(-1)!.body)[0]!.body);
+/** The certificate that it names, by its number and who issued it. There can be others beside it that have nothing to do with it. */
+function ownCertificate(block: Uint8Array): Certificate | undefined {
+	try {
+		const [issuer, serial] = der(signerFields(block)[1]!.body);
+		const found = certificatesOf(block).filter((one) => same(one.serial, serial!.body));
+		return found.length > 1 ? found.find((one) => same(issuerOf(one), issuer!.all)) : found[0];
+	} catch {
+		return undefined;
+	}
+}
+/** As it stands in the certificate: after its version, its number and its algorithm. */
+function issuerOf({ der: own }: Certificate): Uint8Array {
+	const fields = der(der(der(own)[0]!.body)[0]!.body);
+	return fields[fields[0]!.tag === 0xa0 ? 3 : 2]!.all;
+}
+
 /** Whether the second list is what this key signed. */
-async function listSigned({ certificates, block }: JarSigner, list: Uint8Array): Promise<Intact> {
-	const data = der(der(der(der(block)[0]!.body)[1]!.body)[0]!.body);
-	// The signers come last, in a SET.
-	const fields = der(der(data.at(-1)!.body)[0]!.body);
-	const serial = der(fields[1]!.body)[1]!.body;
-	const certificate = certificates.find((c) => same(c.serial, serial)) ?? certificates[0];
+async function listSigned({ certificates: [certificate], block }: JarSigner, list: Uint8Array): Promise<Intact> {
+	const fields = signerFields(block);
 	const hash = HASH_ENDS[der(fields[2]!.body)[0]!.body.at(-1)!];
 	const attributes = fields[3]!.tag === 0xa0 ? fields[3] : undefined;
 	const value = fields[attributes ? 5 : 4]!.body;
-	if (!certificate || !hash) return null;
+	if (!certificate) return false;
+	if (!hash) return null;
 	const scheme = certificate.key.type === 'EC' ? 'ECDSA' : certificate.key.type;
 	if (!attributes) return madeBy(certificate, hash, scheme, null, value, list);
 	const digest = der(attributes.body).map((a) => der(a.body)).find(([type]) => same(type!.body, new Uint8Array(MESSAGE_DIGEST)));
@@ -278,6 +297,8 @@ async function jarIntact(archive: Archive, jar: JarSigner[], makers: Record<stri
 	for (const name of listed.keys()) if (name && !name.endsWith('/') && !archive.byName.has(name)) return false;
 	for (const entry of files) {
 		const digest = best(listed.get(entry.name)?.digests ?? []);
+		// Android doesn't ask for one beside the signatures. Some stores add a file there.
+		if (!digest && entry.name.startsWith('META-INF/')) continue;
 		if (!digest) return false;
 		const hasher = await makers[digest[0]]!();
 		hasher.init();

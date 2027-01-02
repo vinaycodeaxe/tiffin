@@ -71,16 +71,16 @@ export function writeXml(root: Tag): Uint8Array {
 	return chunk(3, new Uint8Array(), join(strings(list), chunk(0x180, new Uint8Array(), u32(...[...known].map((name) => IDS.get(name)!))), node(0x100, space), write(root), node(0x101, space)));
 }
 
-/** resources.arsc with texts and files, each under its type and name. The first of the first type is 0x7f010000. */
-export function writeResources(types: Record<string, Record<string, string>>): Uint8Array {
-	const values = Object.values(types).flatMap((entries) => Object.values(entries));
+/** resources.arsc with texts, files and yes or no, each under its type and name. The first of the first type is 0x7f010000. */
+export function writeResources(types: Record<string, Record<string, string | boolean>>): Uint8Array {
+	const values = Object.values(types).flatMap((entries) => Object.values(entries).map(String));
 	const keys = Object.values(types).flatMap((entries) => Object.keys(entries));
 	const typeNames = strings(Object.keys(types));
 	let key = 0;
 	const groups = Object.values(types).map((entries, i) => {
 		const count = Object.keys(entries).length;
 		const config = join(u32(64), new Uint8Array(60));
-		const items = Object.keys(entries).map(() => join(u16(8, 0), u32(key), u16(8), [0, STRING], u32(key++)));
+		const items = Object.values(entries).map((value) => join(u16(8, 0), u32(key), u16(8), typeof value === 'boolean' ? join([0, BOOLEAN], u32(Number(value))) : join([0, STRING], u32(key)), new Uint8Array((key++, 0))));
 		return join(chunk(0x202, u32(i + 1, count), u32(...Array<number>(count).fill(0))), chunk(0x201, join(u32(i + 1, count, 84 + count * 4), config), join(u32(...items.map((_, n) => n * 16)), ...items)));
 	});
 	const name = new Uint8Array(256);

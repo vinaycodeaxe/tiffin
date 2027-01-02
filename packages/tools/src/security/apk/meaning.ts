@@ -1,5 +1,6 @@
 /** What an app's permissions and parts let it do, in plain words, and which of them are typical of fake apps. */
 import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
+import { UNSEEN } from '../unseen';
 import type { App } from './app';
 import type { Contents } from './contents';
 
@@ -94,19 +95,20 @@ const VERSIONS = '1.0 1.1 1.5 1.6 2.0 2.0.1 2.1 2.2 2.3 2.3.3 3.0 3.1 3.2 4.0 4.
 export const androidVersion = (level: number): string => VERSIONS[level - 1] ?? `API ${level}`;
 
 export interface Sign {
-	id: 'changed' | 'sms' | 'control' | 'icon' | 'inside' | 'test' | 'old' | 'odd' | 'missing' | 'telegram';
+	id: 'changed' | 'sms' | 'notices' | 'control' | 'icon' | 'inside' | 'test' | 'old' | 'odd' | 'missing' | 'telegram' | 'unseen';
 	text: UiMessage;
 }
 export interface Evidence {
-	app: Pick<App, 'permissions' | 'components' | 'package' | 'target' | 'test' | 'odd'>;
+	app: Pick<App, 'permissions' | 'components' | 'package' | 'target' | 'test' | 'odd' | 'unseen'>;
 	/** False when it was changed after signing. */
 	intact?: boolean | null;
 	testKey: boolean;
-	contents?: Pick<Contents, 'hosts' | 'inside' | 'missing'>;
+	contents?: Pick<Contents, 'hosts' | 'inside' | 'missing' | 'unread'>;
 }
 
 /** Without its dots, because antivirus programs look for this address in web pages that steal passwords. The build would join pieces. */
 const BOTS = 'api telegram org';
+export const isBotHost = (host: string): boolean => host.replaceAll('.', ' ') === BOTS;
 const some = (names: readonly string[]) => names.slice(0, 3).join(', ') + (names.length > 3 ? ' …' : '');
 
 /** What fake apps have in common, the most telling first. Real apps can have each of them too, so none is proof. */
@@ -118,15 +120,19 @@ export function signsOf({ app, intact, testKey, contents }: Evidence): Sign[] {
 		if (when) signs.push({ id, text: text() });
 	};
 	add(intact === false, 'changed', () => uiLabel('It was changed after it was signed. Somebody else may have put something in, and Android refuses to install it.'));
-	add(can.has('sms') && can.has('internet'), 'sms', () => uiLabel('It can read your SMS and use the internet. So the codes from your bank could go to somebody else.'));
-	add(can.has('screen') && can.has('over'), 'control', () => uiLabel('It can control the screen and draw over other apps. Fake apps use both to get into your bank’s app.'));
+	add(can.has('sms') && (can.has('internet') || can.has('send')), 'sms', () => uiLabel('It can read your SMS and pass them on. So the codes from your bank could go to somebody else.'));
+	add(can.has('notices') && can.has('internet'), 'notices', () => uiLabel('It can read your notifications and pass them on. Codes and chats are often shown there.'));
+	add(can.has('screen'), 'control', () => uiLabel('It can read and control the screen. Fake apps use that to get into your bank’s app.'));
 	add(contents?.inside.length, 'inside', () => phrase('There’s another app in it, which it can install later: {names}', { names: some(contents!.inside) }));
 	add(contents?.missing.length, 'missing', () => phrase('Code that it needs to start isn’t there: {names}. It may be hidden, or come from the internet later.', { names: some(contents!.missing) }));
-	add(contents?.hosts.some(({ host, addresses }) => host.replaceAll('.', ' ') === BOTS && addresses.some((address) => /\/bot/i.test(address))), 'telegram', () => uiLabel('It has the address of a Telegram bot. Some fake apps send what they read to one.'));
+	add(contents?.hosts.some(({ host, addresses, more }) => isBotHost(host) && (more || addresses.some((address) => /\/bot/i.test(address)))), 'telegram', () => uiLabel('It has the address of a Telegram bot. Some fake apps send what they read to one.'));
 	add(!app.components.some(({ launcher }) => launcher), 'icon', () => uiLabel('It has no icon after you install it, so you may not notice it or find it again. Some keyboards and add-ons have none either.'));
 	add(app.odd, 'odd', () => uiLabel('Its file is built to confuse programs that look into it. Ordinary apps have no reason for that.'));
 	add(testKey || app.test, 'test', () => uiLabel('It’s a test version, or signed with a test key that everybody has. Published apps aren’t.'));
-	add(app.target !== null && app.target < 23, 'old', () => phrase('It’s made for Android {version}. Apps that old can get all their permissions at once, without asking for each.', { version: androidVersion(app.target!) }));
+	// Android takes an app that doesn't say so for the oldest.
+	const target = app.target ?? 1;
+	add(target < 23, 'old', () => phrase('It’s made for Android {version}. Apps that old can get all their permissions at once, without asking for each.', { version: androidVersion(target) }));
+	add(app.unseen || contents?.unread.length, 'unseen', () => UNSEEN);
 	return signs;
 }
 

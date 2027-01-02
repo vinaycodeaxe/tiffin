@@ -28,6 +28,10 @@ interface Group {
 
 /** References to follow for one resource. They can lead to each other, or to thousands more. */
 const MAX_STEPS = 500;
+/** Places to look at for all of an app. A small table can have thousands of them for each name. */
+const MAX_LOOKS = 1_000_000;
+/** Sets of values. An app with every language and screen has some thousands. */
+const MAX_CHUNKS = 200_000;
 
 export class Resources {
 	/** By the first half of a resource's number: its package and type. */
@@ -35,11 +39,19 @@ export class Resources {
 	private readonly keys = new Map<number, (index: number) => string>();
 	private readonly view: DataView;
 	private strings = (_: number) => '';
+	private left = MAX_LOOKS;
+	private sets = 0;
+	/** Not everything was looked up. */
+	cut = false;
 
 	constructor(bytes: Uint8Array) {
 		const view = (this.view = viewOf(bytes));
 		for (const [type, at, size] of this.chunks(view.getUint16(2, true), bytes.length)) {
-			if (type === 1) this.strings = stringPool(bytes, at);
+			if (type === 1)
+				this.strings = stringPool(bytes, at, () => {
+					this.cut = true;
+					return '';
+				});
 			else if (type === 0x200) this.package(bytes, at, size);
 		}
 	}
@@ -60,6 +72,10 @@ export class Resources {
 		this.keys.set(id, stringPool(bytes, at + view.getUint32(at + 276, true)));
 		for (const [type, chunk] of this.chunks(at + view.getUint16(at + 2, true), at + size)) {
 			if (type !== 0x201) continue;
+			if (++this.sets > MAX_CHUNKS) {
+				this.cut = true;
+				return;
+			}
 			const number = view.getUint8(chunk + 8);
 			const key = (id << 8) | number;
 			let group = this.groups.get(key);
@@ -121,6 +137,10 @@ export class Resources {
 		const out: Value[] = [];
 		const own: Omit<Value, 'text'>[] = [];
 		for (const { at, special, ...config } of this.groups.get(id >>> 16)?.chunks ?? []) {
+			if (this.left-- <= 0) {
+				this.cut = true;
+				break;
+			}
 			const entry = special ? null : this.safely(at, id & 0xffff);
 			if (entry) own.push({ ...config, type: entry.type, data: entry.data });
 		}
@@ -152,6 +172,7 @@ export class Resources {
 		const number = `0x${id.toString(16).padStart(8, '0')}`;
 		const group = this.groups.get(id >>> 16);
 		for (const { at } of group?.chunks ?? []) {
+			if (this.left-- <= 0) break;
 			const entry = this.safely(at, id & 0xffff);
 			const key = entry && this.keys.get(id >>> 24)?.(entry.key);
 			if (key) return `${group!.name}/${key}`;

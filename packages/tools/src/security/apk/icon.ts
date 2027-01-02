@@ -3,15 +3,23 @@
  * Only numbers, colours and paths get into it, and a page shows it as an image, where nothing in it can run.
  */
 import { bytesToBase64 } from '../../lib/codec';
+import { imageSizeFromHeader } from '../../lib/imagesize';
 import type { Apk } from './app';
 import { Unreadable } from '../archive';
 import { attribute, DYNAMIC, named, numberOf, readXml, REFERENCE, STRING, type Attribute, type Element } from './binary-xml';
 
 const MAX_BYTES = 4 * 1024 * 1024;
+/** All files that are read for one icon, and the letters of the drawing. A small app can name the same ones thousands of times. */
+const MAX_READ = 32 * 1024 * 1024;
+const MAX_DRAWING = 2_000_000;
+/** More than any screen shows. A few bytes can unpack to a picture that fills the memory. */
+const MAX_SIDE = 4096;
 const MAX_STEPS = 8;
 
 /** By what the file starts with, as its name can be anything. */
 function pictureType(bytes: Uint8Array): string | null {
+	const size = imageSizeFromHeader(bytes);
+	if (!size || size.width > MAX_SIDE || size.height > MAX_SIDE) return null;
 	const start = String.fromCharCode(...bytes.subarray(0, 12));
 	if (start.startsWith('\x89PNG')) return 'image/png';
 	if (start.startsWith('RIFF') && start.endsWith('WEBP')) return 'image/webp';
@@ -19,15 +27,17 @@ function pictureType(bytes: Uint8Array): string | null {
 	return start.startsWith('GIF8') ? 'image/gif' : null;
 }
 
+class TooLarge extends Unreadable {}
 interface File { bytes: Uint8Array; density: number }
 /** The resource's files, best first: for the sharpest screens, and a picture before a drawing. */
-async function filesOf(id: number, apks: readonly Apk[]): Promise<File[]> {
+async function filesOf(id: number, apks: readonly Apk[], left: { bytes: number }): Promise<File[]> {
 	const found = apks.flatMap(({ archive, resources }) => (resources?.values(id) ?? []).flatMap(({ text, density }) => {
 		const part = text ? archive.byName.get(text) : undefined;
 		return part ? [{ archive, part, density: density === 0xfffe || density === 0xffff ? 1 : density }] : [];
 	})).sort((a, b) => b.density - a.density).slice(0, 12);
 	const files: File[] = [];
 	for (const { archive, part, density } of found) {
+		if ((left.bytes -= part.size) < 0) throw new TooLarge('Too many pictures');
 		const bytes = await archive.read(part, MAX_BYTES).catch(() => null);
 		if (bytes) files.push({ bytes, density });
 	}
@@ -48,7 +58,13 @@ class Drawing {
 	private count = 0;
 	/** Files and elements. An icon can name itself, or one drawing thousands of times. */
 	private left = 3000;
-	constructor(private readonly apks: readonly Apk[]) {}
+	private room = MAX_DRAWING;
+	constructor(private readonly apks: readonly Apk[], private readonly unused: { bytes: number }) {}
+
+	private take(text: string): string {
+		if ((this.room -= text.length) < 0) throw new TooLarge('Too large a drawing');
+		return text;
+	}
 
 	get definitions() {
 		return this.gradients ? `<defs>${this.gradients}</defs>` : '';
@@ -70,7 +86,7 @@ class Drawing {
 	private async paint(value: Attribute | undefined): Promise<{ fill: string; alpha: number } | null> {
 		const plain = this.colourOf(value);
 		if (plain || !value || (value.type !== REFERENCE && value.type !== DYNAMIC)) return plain;
-		const [file] = await filesOf(value.data, this.apks);
+		const [file] = await filesOf(value.data, this.apks, this.unused);
 		if (!file) return null;
 		const { root } = readXml(file.bytes);
 		if (root.name === 'selector') return this.colourOf(named(root, 'item').map((item) => attribute(item, 'color')).at(-1));
@@ -106,7 +122,7 @@ class Drawing {
 			} else if (child.name === 'path') {
 				const path = attribute(child, 'pathData');
 				const d = path?.type === STRING ? path.text : path && this.apks.map(({ resources }) => resources?.text(path.data)).find(Boolean);
-				if (!d || !/^[\sMmZzLlHhVvCcSsQqTtAaEe\d.,+-]*$/.test(d)) continue;
+				if (!d || !/^[\sMmZzLlHhVvCcSsQqTtAaEe\d.,+-]*$/.test(this.take(d))) continue;
 				const fill = await this.paint(attribute(child, 'fillColor'));
 				const stroke = await this.paint(attribute(child, 'strokeColor'));
 				out += `<path d="${d.replace(/\s+/g, ' ')}"${attr('fill', fill?.fill ?? 'none')}${attr('fill-opacity', fixed((fill?.alpha ?? 1) * (number('fillAlpha') ?? 1)))}${attr('fill-rule', numberOf(attribute(child, 'fillType')) === 1 ? 'evenodd' : '')}` +
@@ -122,13 +138,14 @@ class Drawing {
 		const plain = this.colourOf(value);
 		if (plain) return `<rect width="${size}" height="${size}" fill="${plain.fill}" fill-opacity="${plain.alpha}"/>`;
 		if (value.type !== REFERENCE && value.type !== DYNAMIC) return '';
-		const files = await filesOf(value.data, this.apks);
+		const files = await filesOf(value.data, this.apks, this.unused);
 		const picture = files.find(({ bytes }) => pictureType(bytes));
-		if (picture) return `<image width="${size}" height="${size}" href="data:${pictureType(picture.bytes)};base64,${bytesToBase64(picture.bytes)}"/>`;
+		if (picture) return this.take(`<image width="${size}" height="${size}" href="data:${pictureType(picture.bytes)};base64,${bytesToBase64(picture.bytes)}"/>`);
 		for (const { bytes } of files) {
 			try {
 				return await this.element(readXml(bytes).root, size, steps);
-			} catch {
+			} catch (error) {
+				if (error instanceof TooLarge) throw error;
 				// Perhaps another version can be drawn.
 			}
 		}
@@ -169,10 +186,11 @@ class Drawing {
 /** Null when there's no icon, or it's drawn in a way that isn't known here. */
 export async function drawIcon(value: Attribute | undefined, apks: readonly Apk[]): Promise<Blob | null> {
 	if (!value || (value.type !== REFERENCE && value.type !== DYNAMIC)) return null;
-	const files = await filesOf(value.data, apks);
+	const left = { bytes: MAX_READ };
+	const files = await filesOf(value.data, apks, left);
 	const picture = files.find(({ bytes }) => pictureType(bytes));
 	if (picture) return new Blob([picture.bytes as BlobPart], { type: pictureType(picture.bytes)! });
-	const drawing = new Drawing(apks);
+	const drawing = new Drawing(apks, left);
 	const inner = await drawing.layer(value, 108);
 	if (!inner) return null;
 	// Phones cut a shape out of the middle of these, and show two thirds of each side.

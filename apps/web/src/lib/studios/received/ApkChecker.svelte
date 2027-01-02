@@ -34,9 +34,13 @@
 		['receiver', uiLabel('Reactions to events (receivers)')],
 		['provider', uiLabel('Shared data (providers)')]
 	];
+	const CAUTION = uiLabel(
+		'That doesn’t prove it’s safe. An app can hide what it does, or fetch it later.'
+	);
 	/** An app can have thousands of addresses, classes and libraries. */
 	const FEW = 20;
 	const MANY = 300;
+	const LONG = 200_000;
 
 	const worker = new StudioWorker('apk');
 	const downloads = studioDownloads();
@@ -188,8 +192,13 @@
 			`SHA-256: ${sha256}`,
 			...section(
 				tr('Signs of a fake app'),
-				signs.length ? signs.map((sign) => tr(sign.text)) : [tr('No warning signs found.')]
+				signs.length
+					? signs.map((sign) => tr(sign.text))
+					: [`${tr('No warning signs found.')} ${tr(CAUTION)}`]
 			),
+			...(contents?.unread.length
+				? ['', tr('These parts can’t be read: {names}', { names: contents.unread.join(', ') })]
+				: []),
 			...section(
 				tr('What it could do'),
 				[...can.first, ...can.others].map(({ text, names }) => `${tr(text)}: ${names.join(', ')}`)
@@ -214,8 +223,14 @@
 {#snippet ability(text: string, names: string[])}
 	<li>
 		<span>{tr(text)}</span>
-		<small class="mono"><bdi dir="ltr">{names.join(', ')}</bdi></small>
+		<small class="mono"><bdi dir="ltr">{names.slice(0, 20).join(', ')}</bdi></small>
 	</li>
+{/snippet}
+
+{#snippet limit(count: number)}
+	{#if count > MANY}
+		<p class="hint">{tr('There are more than this list can show.')}</p>
+	{/if}
 {/snippet}
 
 {#snippet address(host: Host)}
@@ -298,7 +313,7 @@
 				{:else if contents}
 					<p>
 						<strong>{tr('No warning signs found.')}</strong>
-						{tr('That doesn’t prove it’s safe. An app can hide what it does, or fetch it later.')}
+						{tr(CAUTION)}
 					</p>
 				{/if}
 				<TaskStatus task={checking} oncancel={() => worker.cancel()} />
@@ -381,6 +396,7 @@
 							<ul class="names mono" dir="ltr">
 								{#each can.unknown.slice(0, MANY) as name (name)}<li>{name}</li>{/each}
 							</ul>
+							{@render limit(can.unknown.length)}
 						{/if}
 					</details>
 				{/if}
@@ -401,7 +417,7 @@
 						<span>{verdict}</span>
 					</p>
 				{/if}
-				{#each app.signers as signer (signer.sha256)}
+				{#each app.signers as signer, i (i)}
 					<dl class="facts">
 						<div>
 							<dt>{tr('Name in the certificate')}</dt>
@@ -507,6 +523,7 @@
 									</li>
 								{/each}
 							</ul>
+							{@render limit(list.length)}
 						</details>
 					{/if}
 				{/each}
@@ -519,6 +536,7 @@
 						<ul class="names mono" dir="ltr">
 							{#each app.libraries.slice(0, MANY) as name (name)}<li>{name}</li>{/each}
 						</ul>
+						{@render limit(app.libraries.length)}
 					</details>
 				{/if}
 				<details>
@@ -529,15 +547,15 @@
 						dir="ltr"
 						role="region"
 						aria-label={tr('Manifest as XML')}
-						tabindex="0">{app.xml.slice(0, 200_000)}</pre>
+						tabindex="0">{app.xml.length > LONG ? `${app.xml.slice(0, LONG)}\n…` : app.xml}</pre>
 					<div class="actions"><CopyButton text={app.xml} /></div>
 				</details>
 				<h3>{tr('Save a report')}</h3>
 				<div class="actions">
-					<Button icon="download" disabled={checking.busy} onclick={() => save('txt')}>
+					<Button icon="download" disabled={checking.busy || !sha256} onclick={() => save('txt')}>
 						{tr('Save as text')}
 					</Button>
-					<Button icon="download" disabled={checking.busy} onclick={() => save('json')}>
+					<Button icon="download" disabled={checking.busy || !sha256} onclick={() => save('json')}>
 						{tr('Save as JSON')}
 					</Button>
 				</div>

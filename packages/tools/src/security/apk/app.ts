@@ -1,7 +1,7 @@
 /** What an Android app's file says about the app: its name, what it may do and which parts it has. Nothing in it runs. */
 import { phrase, ToolError, uiLabel, type TFile } from '@tiffin/core';
 import { visible } from '../certificate';
-import { openArchive, type Archive, type Part } from '../archive';
+import { openArchive, Unreadable, type Archive, type Part } from '../archive';
 import { attribute, DYNAMIC, named, readXml, REFERENCE, STRING, xmlText, type Attribute, type Element } from './binary-xml';
 import { drawIcon } from './icon';
 import { Resources } from './resources';
@@ -32,6 +32,10 @@ export interface Apk {
 	signatures: Signatures;
 	/** Built so that programs fail to read it. */
 	odd: boolean;
+	/** Its names and pictures were too large to read. */
+	unseen: boolean;
+	/** Other files of a bundle that couldn't be opened. Only the first one has them. */
+	skipped: string[];
 }
 export interface App {
 	name: string;
@@ -52,10 +56,14 @@ export interface App {
 	test: boolean;
 	xml: string;
 	odd: boolean;
+	unseen: boolean;
 }
 
 const MAX_MANIFEST = 16 * 1024 * 1024;
 const MAX_TABLE = 256 * 1024 * 1024;
+const MAX_APKS = 300;
+/** What all files of a bundle may take together. */
+const room = () => ({ manifests: 2 * MAX_MANIFEST, tables: MAX_TABLE, parts: 400_000 });
 const MAX_TEXT = 300;
 
 /** Marks that turn text around are dropped. Others matter in Hindi or in emoji. */
@@ -75,12 +83,20 @@ const numberIn = (value: Attribute | undefined, resources: Resources | null): nu
 	const number = parseInt(value.text ?? '', 10);
 	return Number.isNaN(number) ? null : number;
 };
-const isTrue = (value: Attribute | undefined, otherwise: boolean) => (value ? value.data !== 0 : otherwise);
+/** What it says, or what the resource says that it names. That can depend on the phone, so each of them counts. */
+function choices(value: Attribute | undefined, resources: Resources | null, otherwise: boolean): boolean[] {
+	if (!value) return [otherwise];
+	if (value.type !== REFERENCE && value.type !== DYNAMIC) return [value.data !== 0];
+	const all = resources?.values(value.data).map(({ data }) => data !== 0) ?? [];
+	return all.length ? all : [otherwise];
+}
+const isTrue = (value: Attribute | undefined, resources: Resources | null, otherwise: boolean) => choices(value, resources, otherwise).some(Boolean);
 
 /** .Main and Main are short for a class in the app's own package. */
 const fullName = (name: string, own: string) => (name.startsWith('.') ? own + name : name.includes('.') || !name ? name : `${own}.${name}`);
 
-async function readApk(name: string, archive: Archive, part: Part): Promise<Apk> {
+async function readApk(name: string, archive: Archive, part: Part, left: ReturnType<typeof room>): Promise<Apk> {
+	if ((left.manifests -= part.size) < 0 || (left.parts -= archive.parts.length) < 0) throw new Unreadable('There is too much in this file');
 	const packed = await archive.read(part, MAX_MANIFEST);
 	let xml: ReturnType<typeof readXml>;
 	try {
@@ -91,44 +107,35 @@ async function readApk(name: string, archive: Archive, part: Part): Promise<Apk>
 		xml = readXml(await archive.read({ ...part, method: 8 }, MAX_MANIFEST));
 	}
 	const table = archive.byName.get('resources.arsc');
-	const resources = table ? await archive.read(table, MAX_TABLE).then((bytes) => new Resources(bytes)).catch(() => null) : null;
-	const manifest = archive.byName.get('AndroidManifest.xml')!;
-	return { name, archive, manifest: xml.root, resources, signatures: await readSignatures(archive), odd: archive.odd.size > 0 || xml.odd || (manifest.method !== 0 && manifest.method !== 8) };
+	const isSmall = !!table && (left.tables -= table.size) >= 0;
+	const resources = isSmall ? await archive.read(table, MAX_TABLE).then((bytes) => new Resources(bytes)).catch(() => null) : null;
+	const isOdd = archive.odd.size > 0 || xml.odd || (part.method !== 0 && part.method !== 8) || !(await archive.agrees(part));
+	return { name, archive, manifest: xml.root, resources, signatures: await readSignatures(archive), odd: isOdd, unseen: !!table && !resources, skipped: [] };
 }
 
 /** A bundle is a ZIP with the app in several files: one for all phones, and more for a kind of screen or a language. */
 async function apksIn(archive: Archive, progress: (fraction: number) => void): Promise<Apk[]> {
-	const parts = archive.parts.filter((part) => /\.apk$/i.test(part.name));
-	// Google's tool also adds whole apps for old phones. They're the same app again.
-	const split = parts.filter((part) => part.name.startsWith('splits/'));
-	const list = split.length ? split : parts.filter((part) => !/^(?:standalones|system|instant)\//.test(part.name));
+	// Google's tool also adds whole apps for old phones. They should be the same app again, and come last.
+	const place = (name: string) => (/^(?:standalones|system|instant)\//.test(name) ? 3 : /(?:^|\/)base(?:-master)?\.apk$/.test(name) ? 0 : 1);
+	const list = archive.parts.filter((part) => /\.apk$/i.test(part.name)).sort((a, b) => place(a.name) - place(b.name));
 	const apks: Apk[] = [];
-	for (const [i, part] of list.slice(0, 200).entries()) {
-		// Apps are packed already, so packing them again saves next to nothing.
-		if (part.method === 8 && part.size > part.packed * 20 + 1_000_000) continue;
-		const inner = await openArchive(part.method === 8 ? await unpacked(archive, part) : await archive.stored(part));
+	const skipped = list.slice(MAX_APKS).map(({ name }) => name);
+	const left = room();
+	for (const [i, part] of list.slice(0, MAX_APKS).entries()) {
+		const inner = await archive.inside(part).catch((error: unknown) => {
+			if (error instanceof DOMException) throw error;
+			return null;
+		});
 		const manifest = inner?.byName.get('AndroidManifest.xml');
-		if (manifest) apks.push(await readApk(part.name, inner!, manifest));
+		if (manifest) apks.push(await readApk(part.name, inner!, manifest, left));
+		else skipped.push(part.name);
 		progress((i + 1) / list.length);
 	}
 	// The one that isn't a part of another comes first.
-	const main = (apk: Apk) => (attribute(apk.manifest, 'split') ? 2 : /(?:^|\/)base(?:-master)?\.apk$/.test(apk.name) ? 0 : 1);
-	return apks.sort((a, b) => main(a) - main(b));
-}
-
-/** Blobs in pieces, which the browser may keep on the disk. */
-async function unpacked(archive: Archive, part: Part): Promise<Blob> {
-	const blobs: Blob[] = [];
-	let piecesOf: BlobPart[] = [];
-	let size = 0;
-	for await (const piece of archive.pieces(part)) {
-		piecesOf.push(piece.slice());
-		if ((size += piece.length) < 16 * 1024 * 1024) continue;
-		blobs.push(new Blob(piecesOf));
-		piecesOf = [];
-		size = 0;
-	}
-	return new Blob([...blobs, ...piecesOf]);
+	const main = (apk: Apk) => (attribute(apk.manifest, 'split') ? 2 : place(apk.name));
+	apks.sort((a, b) => main(a) - main(b));
+	if (apks[0]) apks[0].skipped = skipped;
+	return apks;
 }
 
 /** Opens an .apk, or the files of a bundle with the app itself first. */
@@ -138,7 +145,7 @@ export async function openApp({ name, blob }: TFile, progress: (fraction: number
 	const manifest = archive?.byName.get('AndroidManifest.xml');
 	if (!archive) throw new ToolError(phrase('“{name}” isn’t an Android app, or it’s damaged.', { name }), uiLabel('Choose an .apk, .xapk, .apks or .apkm file.'));
 	try {
-		const apks = manifest ? [await readApk(name, archive, manifest)] : await apksIn(archive, progress);
+		const apks = manifest ? [await readApk(name, archive, manifest, room())] : await apksIn(archive, progress);
 		if (apks.length) return apks;
 	} catch (cause) {
 		throw new ToolError(phrase('The app in “{name}” can’t be read.', { name }), uiLabel('It may be damaged, or made so that programs can’t look into it. Don’t install it.'), { cause });
@@ -150,8 +157,9 @@ const iconOf = (element: Element | undefined): Attribute | undefined => element 
 const KINDS: Record<string, Kind> = { activity: 'activity', 'activity-alias': 'activity', service: 'service', receiver: 'receiver', provider: 'provider' };
 
 function componentsOf({ manifest, resources }: Apk, own: string, target: number): { component: Component; label: string; icon: Attribute | undefined; runs: string }[] {
-	return named(manifest, 'application').flatMap((application) => named(application, ...Object.keys(KINDS)).map((element) => {
-		const off = !isTrue(attribute(element, 'enabled'), true);
+	// Android passes over a second one.
+	return named(manifest, 'application').slice(0, 1).flatMap((application) => named(application, ...Object.keys(KINDS)).map((element) => {
+		const off = !choices(attribute(element, 'enabled'), resources, true).every(Boolean);
 		const kind = KINDS[element.name]!;
 		const text = (name: string) => textOf(attribute(element, name), resources);
 		const filters = named(element, 'intent-filter');
@@ -162,13 +170,13 @@ function componentsOf({ manifest, resources }: Apk, own: string, target: number)
 		const main = said.filter(({ actions }) => actions.includes('android.intent.action.MAIN')).flatMap(({ categories }) => categories);
 		const name = fullName(text('name'), own);
 		// Until Android 12, a part that answers to others was open to them unless it said otherwise.
-		const open = isTrue(attribute(element, 'exported'), kind === 'provider' ? target < 17 : filters.length > 0);
+		const open = isTrue(attribute(element, 'exported'), resources, kind === 'provider' ? target < 17 : filters.length > 0);
 		return {
 			label: textOf(attribute(element, 'label'), resources), icon: iconOf(element),
 			runs: element.name === 'activity-alias' ? fullName(text('targetActivity'), own) : name,
 			component: {
 				kind, name: code(name), open, permission: code(text('permission')), actions: [...new Set(said.flatMap(({ actions }) => actions).map(code))],
-				off, launcher: !off && kind === 'activity' && main.some((c) => /\.(?:LEANBACK_)?LAUNCHER$/.test(c)), home: kind === 'activity' && main.includes('android.intent.category.HOME')
+				off, launcher: !off && kind === 'activity' && main.includes('android.intent.category.LAUNCHER'), home: kind === 'activity' && main.includes('android.intent.category.HOME')
 			}
 		};
 	}));
@@ -182,11 +190,13 @@ export async function describe(apks: readonly Apk[]): Promise<App & { runs: stri
 	const { manifest, resources } = base;
 	const [application] = named(manifest, 'application');
 	const text = (element: Element | undefined, name: string) => textOf(element && attribute(element, name), resources);
-	const sdk = named(manifest, 'uses-sdk');
-	const min = sdk.map((s) => numberIn(attribute(s, 'minSdkVersion'), resources)).find((n) => n !== null) ?? null;
-	const target = sdk.map((s) => numberIn(attribute(s, 'targetSdkVersion'), resources)).find((n) => n !== null) ?? min;
+	// The last one counts.
+	const sdk = named(manifest, 'uses-sdk').at(-1);
+	const min = sdk ? numberIn(attribute(sdk, 'minSdkVersion'), resources) : null;
+	const target = (sdk && numberIn(attribute(sdk, 'targetSdkVersion'), resources)) ?? min;
 	const own = text(manifest, 'package');
-	const components = apks.flatMap((apk) => componentsOf(apk, own, target ?? 1));
+	// A bundle can have the same part more than once.
+	const components = [...new Map(apks.flatMap((apk) => componentsOf(apk, own, target ?? 1)).map((one) => [JSON.stringify(one.component), one])).values()];
 	const first = components.find(({ component }) => component.launcher);
 	const name = readable(text(application, 'label'));
 	const homeName = readable(first?.label ?? '');
@@ -196,10 +206,10 @@ export async function describe(apks: readonly Apk[]): Promise<App & { runs: stri
 		name: name || homeName, homeName: homeName && name && homeName !== name ? homeName : '', package: code(own), version: readable(text(manifest, 'versionName')),
 		code: text(manifest, 'versionCode'), min, target, icon: await drawIcon(first?.icon ?? iconOf(application), apks).catch(() => null),
 		permissions: [...new Set(permissions.filter(Boolean))], components: components.map(({ component }) => component), starts,
-		libraries: [...new Set(apks.flatMap(({ archive }) => archive.parts.flatMap(({ name }) => /^lib\/([^/]+\/[^/]+\.so)$/.exec(name)?.[1] ?? [])))].sort(),
-		test: isTrue(application && attribute(application, 'debuggable'), false) || isTrue(application && attribute(application, 'testOnly'), false),
+		libraries: [...new Set(apks.flatMap(({ archive }) => archive.parts.flatMap(({ name }) => /^lib\/([^/]+\/[^/]+\.so)$/.exec(name)?.[1] ?? [])).map(code))].sort(),
+		test: ['debuggable', 'testOnly'].some((name) => isTrue(application && attribute(application, name), resources, false)),
 		xml: xmlText(manifest, (id) => resources?.name(id) ?? `0x${id.toString(16).padStart(8, '0')}`),
-		odd: apks.some((apk) => apk.odd),
+		odd: apks.some((apk) => apk.odd), unseen: apks.some((apk) => apk.unseen || apk.resources?.cut),
 		// What has to be in the code for the app to start: its own first class and what the icon opens. Android has some of its own.
 		runs: [...new Set([starts, first?.runs ?? ''])].filter((name) => name && !name.startsWith('android.app.'))
 	};

@@ -1,6 +1,6 @@
 /** What spam filters wrote into a mail. Each has its own way, and the larger the number, the more it looks like spam. */
 import { uiLabel } from '@tiffin/core';
-import { first, type Header } from './headers';
+import { first as whole, type Header } from './headers';
 
 export interface Score {
 	/** The filter. */
@@ -22,6 +22,10 @@ const KINDS: Record<string, string> = {
 	BULK: uiLabel('Mass mail'), PHSH: uiLabel('Phishing'), HPHSH: uiLabel('Phishing'), HPHISH: uiLabel('Phishing'), MALW: uiLabel('Harmful file'), AMP: uiLabel('Harmful file'), SAP: uiLabel('Harmful file'), FTBP: uiLabel('Harmful file'),
 	SPOOF: uiLabel('Fake sender'), DIMP: uiLabel('Fake sender'), UIMP: uiLabel('Fake sender'), GIMP: uiLabel('Fake sender'), BIMP: uiLabel('Fake sender'), INTOS: uiLabel('Phishing'), SPM: SPAM, HSPM: SPAM, OSPM: SPAM
 };
+
+/** No filter writes more than this. */
+const LONGEST = 5000;
+const first = (headers: readonly Header[], name: string) => whole(headers, name).slice(0, LONGEST);
 
 export function scoresIn(headers: readonly Header[]): Score[] {
 	const out: Score[] = [];
@@ -61,6 +65,9 @@ export function scoresIn(headers: readonly Header[]): Score[] {
 
 	// Others, as they are. Some are encoded, and only their makers can read them.
 	const known = /^(?:x-forefront-antispam-report|x-ms-exchange-organization-scl|x-microsoft-antispam|x-spam-(?:status|score|flag|level|checker-version|report|bar)|x-spamd-(?:result|bar)|x-rspamd-\w+|x-proofpoint-.*)$/i;
-	for (const { name, value } of headers) if (/^x-.*(?:spam|phish|virus|scanned|threat|junk)/i.test(name) && !known.test(name) && !/^x-(?:ms|microsoft|forefront)/i.test(name) && value && !/[\w+/]{60}|^[\w+/=\s]{80,}$/.test(value) && out.length < 20) out.push({ name, score: '', limit: '', text: '', details: value.slice(0, 500) });
+	for (const { name, value: long } of headers) {
+		const value = long.slice(0, LONGEST);
+		if (/^x-.*(?:spam|phish|virus|scanned|threat|junk)/i.test(name) && !known.test(name) && !/^x-(?:ms|microsoft|forefront)/i.test(name) && value && !/[\w+/]{60}|^[\w+/=\s]{80,}$/.test(value) && out.length < 20) out.push({ name, score: '', limit: '', text: '', details: value.slice(0, 500) });
+	}
 	return out;
 }
