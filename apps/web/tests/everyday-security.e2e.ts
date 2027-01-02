@@ -263,7 +263,8 @@ test('CVSS calculator scores an answer at a time, and reads vectors back @smoke'
 test('Browser fingerprint test reads everything on the device @smoke', async ({
 	page,
 	context,
-	baseURL
+	baseURL,
+	isMobile
 }) => {
 	const elsewhere: string[] = [];
 	context.on('request', (request) => {
@@ -297,8 +298,8 @@ test('Browser fingerprint test reads everything on the device @smoke', async ({
 	await expect(button(page, 'Check again')).toBeEnabled();
 	await expect(code).toHaveText(first);
 	const other = await context.newPage();
-	// In WebKit, the size of the window is the size of the screen, too.
-	await other.setViewportSize(page.viewportSize()!);
+	// The size of the screen is part of the code.
+	await narrow({ page: other, isMobile });
 	await other.goto('tools/browser-fingerprint-test');
 	await expect(other.locator('.code')).toHaveText(first);
 	expect(elsewhere).toEqual([]);
