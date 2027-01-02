@@ -39,8 +39,8 @@ const MAX_PART = 64 * 1024 * 1024;
 
 const notOffice = (name: string) => new ToolError(phrase('“{name}” isn’t a Word, Excel or PowerPoint file, or it’s damaged.', { name }), uiLabel('Choose a file such as .xlsm, .xls, .docm, .doc or .pptm.'));
 const otherLock = (name: string) => new ToolError(phrase('“{name}” is locked in a way that can’t be opened here.', { name }));
-/** Excel tries this one before it asks. In two words, because antivirus programs look for it in one. */
-const EXCEL = 'Velvet Sweatshop';
+/** Excel tries this one before it asks. Antivirus programs look for it in one word, and that's what join() or replace() would become in the minified code. */
+const EXCEL = ['Velvet', 'Sweatshop'].reduce((a, b) => a + b);
 
 /** Streams of an old file, or of one inside a newer file. */
 const streamIn = (root: CfbEntry, name: RegExp) => root.children.find((entry) => entry.read && name.test(entry.name));
@@ -214,7 +214,7 @@ async function readNewer(archive: Archive, name: string): Promise<Read> {
 /** A locked file, opened. */
 async function open(root: CfbEntry, name: string, password?: string): Promise<{ blob: Blob; lockedWith: 'excel' | 'password' } | Asks> {
 	try {
-		for (const [own, lockedWith] of [[EXCEL.replace(' ', ''), 'excel'], [password, 'password']] as const) {
+		for (const [own, lockedWith] of [[EXCEL, 'excel'], [password, 'password']] as const) {
 			const bytes = own && (await unlock(root, own));
 			if (bytes) return { blob: new Blob([bytes]), lockedWith };
 		}
