@@ -8,6 +8,7 @@
 		type TFile,
 		type UiMessage
 	} from '@tiffin/core';
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
@@ -158,7 +159,7 @@
 				<CopyButton
 					variant="ghost"
 					label={uiLabel('Copy summary')}
-					text={() => summary(desk.file!.name, overview)}
+					text={() => plain(summary(desk.file!.name, overview))}
 				/>
 				<Button variant="ghost" size="sm" icon="x" onclick={close}>{tr('Close')}</Button>
 			</div>

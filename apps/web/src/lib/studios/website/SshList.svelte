@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { messageDescription, type TFile, type UiMessage } from '@tiffin/core';
@@ -217,7 +218,13 @@
 				variant="ghost"
 				icon="download"
 				onclick={() =>
-					downloads.save(makeFile('ssh-keys.csv', 'text/csv', keyTable(found!.entries, tr)))}
+					downloads.save(
+						makeFile(
+							'ssh-keys.csv',
+							'text/csv',
+							keyTable(found!.entries, (text) => plain(tr(text)))
+						)
+					)}
 			>
 				{tr('Download CSV')}
 			</Button>

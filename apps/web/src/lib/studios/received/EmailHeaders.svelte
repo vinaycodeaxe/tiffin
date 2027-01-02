@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
@@ -217,7 +218,7 @@
 				)
 			)
 		];
-		downloads.save(makeFile(name, 'text/plain', `${lines.join('\n')}\n`));
+		downloads.save(makeFile(name, 'text/plain', plain(`${lines.join('\n')}\n`)));
 	}
 </script>
 

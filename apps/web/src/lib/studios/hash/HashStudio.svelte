@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { uiLabel, type UiMessage } from '@tiffin/core';
 	import { identifiedCsv, identify, type Guess } from '@tiffin/tools/lib/hash-kinds';
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -66,7 +67,7 @@
 		downloads.save({
 			name: 'hashes.csv',
 			type: 'text/csv',
-			blob: new Blob([identifiedCsv(found, tr)], { type: 'text/csv' })
+			blob: new Blob([identifiedCsv(found, (text) => plain(tr(text)))], { type: 'text/csv' })
 		});
 </script>
 

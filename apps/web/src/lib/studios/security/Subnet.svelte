@@ -28,6 +28,7 @@
 		type Overlap
 	} from '@tiffin/tools/lib/subnet';
 	import { makeFile } from '@tiffin/tools/lib/util';
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { cancelQueryWrite, queryChoice, readQuery, writeQuery } from '#lib/url-state.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -177,7 +178,7 @@
 	}
 	function saveParts() {
 		const lines = [columns, ...parts.map(cells)].map((row) => row.map(csvField).join(','));
-		downloads.save(makeFile('subnets.csv', 'text/csv', `\ufeff${lines.join('\r\n')}\r\n`));
+		downloads.save(makeFile('subnets.csv', 'text/csv', plain(`\ufeff${lines.join('\r\n')}\r\n`)));
 	}
 
 	// ── Lists ──────────────────────────────────────────────────────────────
@@ -335,7 +336,7 @@
 				</dl>
 				<div class="row">
 					<CopyButton
-						text={() => rows.map((row) => row.join(': ')).join('\n')}
+						text={() => plain(rows.map((row) => row.join(': ')).join('\n'))}
 						label={tr('Copy result')}
 					/>
 				</div>

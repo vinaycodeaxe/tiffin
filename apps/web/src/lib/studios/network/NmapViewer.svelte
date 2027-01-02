@@ -2,6 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { ServiceRow } from '@tiffin/tools/security/nmap/open';
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
@@ -132,7 +133,7 @@
 						{ value: 'report', label: uiLabel('Scan report'), icon: 'file-text' }
 					]}
 				/>
-				<CopyButton variant="ghost" label={uiLabel('Copy summary')} text={summary} />
+				<CopyButton variant="ghost" label={uiLabel('Copy summary')} text={() => plain(summary())} />
 				<Button variant="ghost" size="sm" icon="x" onclick={close}>{tr('Close')}</Button>
 			</div>
 		{/if}

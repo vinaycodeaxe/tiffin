@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
@@ -147,7 +148,7 @@
 						{ value: 'block', label: uiLabel('Block list'), icon: 'shield' }
 					]}
 				/>
-				<CopyButton variant="ghost" label={uiLabel('Copy summary')} text={summary} />
+				<CopyButton variant="ghost" label={uiLabel('Copy summary')} text={() => plain(summary())} />
 				<Button variant="ghost" size="sm" icon="x" onclick={close}>{tr('Close')}</Button>
 			</div>
 		{/if}

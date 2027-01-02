@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { untrack } from 'svelte';
 	import { uiLabel } from '@tiffin/core';
@@ -251,12 +252,14 @@
 					{/if}
 				{/each}
 				<div class="row">
-					<CopyButton text={asText} size="md" label={tr('Copy the report')} />
+					<CopyButton text={() => plain(asText())} size="md" label={tr('Copy the report')} />
 					<Button
 						variant="ghost"
 						icon="download"
 						onclick={() =>
-							downloads.save(makeFile(`headers-${host || 'report'}.txt`, 'text/plain', asText()))}
+							downloads.save(
+								makeFile(`headers-${host || 'report'}.txt`, 'text/plain', plain(asText()))
+							)}
 					>
 						{tr('Download the report')}
 					</Button>

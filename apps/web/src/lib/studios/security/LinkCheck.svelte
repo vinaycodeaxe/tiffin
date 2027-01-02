@@ -5,6 +5,7 @@
 	import type { CheckedLink, Sign } from '@tiffin/tools/security/link-check';
 	import type { PaymentRequest } from '@tiffin/tools/security/payment-link';
 	import { loadAhead } from '#lib/ahead.js';
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { isLoadFailure, loadError } from '#lib/offline.js';
 	import { assetUrl, link as page } from '#lib/paths.js';
@@ -361,7 +362,11 @@ To get your refund of Rs 4,999 open upi://pay?pa=refund.desk@example&pn=KYC%20Re
 				</p>
 			</section>
 			<div class="task-actions">
-				{#key links}<CopyButton text={report} label={tr('Copy result')} size="md" />{/key}
+				{#key links}<CopyButton
+						text={() => plain(report())}
+						label={tr('Copy result')}
+						size="md"
+					/>{/key}
 			</div>
 			<p class="label">
 				{tr('Real addresses of well-known names checked on {date}.', {

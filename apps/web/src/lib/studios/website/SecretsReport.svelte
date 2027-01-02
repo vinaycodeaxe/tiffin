@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { uiLabel } from '@tiffin/core';
 	import { cancelPage } from '@tiffin/tools/security/leaks/advice';
@@ -77,7 +78,13 @@
 	const place = (p: Place) =>
 		p.path ? `${p.path}${p.line ? `:${p.line}` : ''}` : tr('Line {line}', { line: p.line });
 	const save = (kind: ReportKind) =>
-		downloads.save(makeFile(`secrets.${kind}`, REPORTS[kind], writeReport(secrets, kind, tr)));
+		downloads.save(
+			makeFile(
+				`secrets.${kind}`,
+				REPORTS[kind],
+				writeReport(secrets, kind, (text) => plain(tr(text)))
+			)
+		);
 	async function more() {
 		const from = some.length;
 		pages++;

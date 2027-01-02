@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
@@ -205,7 +206,7 @@
 			]),
 			...section(tr('Where it could connect'), addresses)
 		];
-		downloads.save(makeFile(name, 'text/plain', `${text.join('\n')}\n`));
+		downloads.save(makeFile(name, 'text/plain', plain(`${text.join('\n')}\n`)));
 	}
 </script>
 
