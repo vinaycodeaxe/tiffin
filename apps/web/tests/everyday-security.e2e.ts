@@ -123,7 +123,7 @@ test('Password strength checker marks what makes a password easy, and keeps noth
 	await expect(field).toHaveAttribute('type', 'text');
 	await field.fill('Own-Secret-77');
 	await expect(field).toHaveAttribute('type', 'password');
-	await button(page, 'First name').click();
+	await button(page, 'A name').click();
 	await expect(field).toHaveValue(/^[A-Z][a-z]+$/);
 	await field.press('ControlOrMeta+a');
 	await field.pressSequentially('m9');
