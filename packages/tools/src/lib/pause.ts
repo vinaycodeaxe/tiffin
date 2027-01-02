@@ -15,4 +15,24 @@ export class Pause {
 	async over(): Promise<void> {
 		while (this.on) await new Promise((done) => setTimeout(done, 50));
 	}
+
+	/** From now on, every pause sets this byte to 1, even while this worker computes. Another one does that (pause.worker.ts). */
+	mark(byte: Uint8Array | undefined): void {
+		if (!this.flag || !byte) return;
+		const worker = new Worker(new URL('./pause.worker.ts', import.meta.url), { type: 'module' });
+		// Without it, the work only takes longer to pause.
+		worker.onerror = (event) => event.preventDefault();
+		worker.postMessage([this.flag, byte] satisfies Marks);
+	}
+}
+
+export type Marks = [flag: Int32Array, byte: Uint8Array];
+
+/** Never comes back. Between two pauses it sleeps. */
+export function markPauses(...[flag, byte]: Marks): never {
+	for (;;) {
+		Atomics.wait(flag, 0, 0);
+		Atomics.store(byte, 0, 1);
+		Atomics.wait(flag, 0, 1);
+	}
 }

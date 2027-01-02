@@ -4,16 +4,6 @@ import { Listener, type Rest } from '../src/media/listener';
 import type { ModelFacts } from '../src/lib/whisper';
 import type { FindSpeech, Mark, Piece } from '../src/media/speech.worker';
 
-/** What stops the runs of those that listen, once the page goes. */
-const stops = new Set<unknown>();
-vi.mock('../src/lib/leaving', () => ({
-	pausing: undefined,
-	stopOnLeave(stop: unknown) {
-		stops.add(stop);
-		return () => stops.delete(stop);
-	}
-}));
-
 const sound = (name: string) => ({ name }) as unknown as Blob;
 const mark = (done: number): Mark => ({ done, found: done / 2, block: 0, memory: [] });
 /** Three windows of ten seconds from a recording of 100. The second one has two parts, with a long pause between them. */
@@ -33,9 +23,8 @@ function pretend(o: { chances?: Record<string, Record<string, number>>; write: (
 		const [name, at] = (heard?.data ?? '').split('+');
 		switch (ask) {
 			case 'open': {
-				const { threads, facts, from } = what as { threads?: number; facts?: ModelFacts } & Partial<FindSpeech>;
+				const { threads, from } = what as { threads?: number } & Partial<FindSpeech>;
 				if (threads) asked.push(`open with ${threads}`);
-				if (threads && !facts) return 'stop';
 				if (from) left.splice(0, left.findIndex((piece) => piece.window.parts[0]!.start >= from.done));
 				return true;
 			}
@@ -124,15 +113,6 @@ describe('listening', () => {
 		};
 		expect(await threads('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15')).toEqual(['open with 1', 'open with 1']);
 		expect(await threads('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36')).toEqual(['open with 4', 'open with 2']);
-	});
-
-	it('can be stopped in the middle of a window when the page goes', async () => {
-		pretend({ write });
-		const { listener } = start();
-		await listener.load('tiny', new Uint8Array(), new Uint8Array(), new Uint8Array(), {} as ModelFacts);
-		expect([...stops]).toEqual(['stop']);
-		listener.stop();
-		expect([...stops]).toEqual([]);
 	});
 
 	it('takes in the next window while it writes one down', async () => {

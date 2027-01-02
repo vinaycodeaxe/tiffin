@@ -50,14 +50,16 @@ let decoder: Decoder | undefined;
 let pause: Pause;
 
 answerCalls({
-	/** Returns what stops a run of the encoder, as that takes seconds. */
-	async open({ model, facts, engine, glue, threads, pausing }: OpenHalf): Promise<Uint8Array | undefined> {
+	async open({ model, facts, engine, glue, threads, pausing }: OpenHalf): Promise<void> {
 		pause = new Pause(pausing);
-		running ??= await Engine.start(engine, glue, threads);
+		if (!running) {
+			running = await Engine.start(engine, glue, threads);
+			// Only a run of the encoder takes seconds.
+			if (!facts) pause.mark(running.stop);
+		}
 		(encoder ?? decoder)?.release();
 		if (facts) decoder = await Decoder.load(running, model, facts);
 		else encoder = await Encoder.load(running, model);
-		return facts ? undefined : running.stop;
 	},
 	/** Takes in a window, from a second of it on. */
 	async hear({ sound, from }: { sound: Blob; from: number }): Promise<Heard> {

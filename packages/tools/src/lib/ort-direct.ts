@@ -1,7 +1,7 @@
 /**
  * ONNX Runtime without its web API, for models that work for a long time (whisper.ts). That API copies all values into the
  * engine's memory for every run: for each word of a transcript, more than 100 MB. Here they stay there. And another thread
- * can stop a run in the middle (leaving.ts). The functions are those that onnxruntime-web itself uses (lib/wasm/wasm-types.ts).
+ * can stop a run in the middle (pause.ts). The functions are those that onnxruntime-web itself uses (lib/wasm/wasm-types.ts).
  */
 
 /** Pointers are numbers, and take four bytes. */

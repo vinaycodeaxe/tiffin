@@ -3,7 +3,7 @@
  * where somebody speaks, one takes that in (the model's encoder), and one writes it down (its decoder).
  */
 import { engineOf, phrase, ToolError, type RunContext, type TFile } from '@tiffin/core';
-import { pausing, stopOnLeave } from '../lib/leaving';
+import { pausing } from '../lib/leaving';
 import type { newVideoSize } from '../lib/media';
 import { whereIn } from '../lib/media-time';
 import { checkRoom } from '../lib/result-file';
@@ -56,7 +56,6 @@ export class Listener {
 	readonly #reader: WorkerCalls;
 	readonly #encoder: WorkerCalls;
 	readonly #decoder: WorkerCalls;
-	#forgetRuns = () => {};
 	/** Windows that were needed to find out the language, and still have to be written down. */
 	#early: Taken[] = [];
 	/** Where the windows start that are fetched and not begun. */
@@ -82,7 +81,6 @@ export class Listener {
 	}
 
 	stop() {
-		this.#forgetRuns();
 		for (const worker of [this.#reader, this.#encoder, this.#decoder]) worker.stop();
 	}
 
@@ -110,12 +108,10 @@ export class Listener {
 		const cores = threads ? navigator.hardwareConcurrency || 2 : 1;
 		this.#level = level;
 		const open = { engine, glue: this.ctx.assetUrl('/vendor/ort/'), pausing };
-		const [stop] = await Promise.all([
-			this.#encoder.ask<Uint8Array | undefined>('open', { ...open, model: encoder, threads: Math.min(4, Math.max(1, cores - 1)) } satisfies OpenHalf, [encoder.buffer as ArrayBuffer]),
+		await Promise.all([
+			this.#encoder.ask('open', { ...open, model: encoder, threads: Math.min(4, Math.max(1, cores - 1)) } satisfies OpenHalf, [encoder.buffer as ArrayBuffer]),
 			this.#decoder.ask('open', { ...open, model: decoder, facts, threads: cores < 4 ? 1 : 2 } satisfies OpenHalf, [decoder.buffer as ArrayBuffer])
 		]);
-		this.#forgetRuns();
-		this.#forgetRuns = stopOnLeave(stop);
 		this.#early = await Promise.all(this.#early.map((piece) => this.#takeIn(piece)));
 	}
 
