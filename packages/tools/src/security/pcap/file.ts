@@ -168,8 +168,10 @@ async function readClassic(blob: Blob, head: Uint8Array, file: CaptureFile, sink
 interface Face {
 	/** Its number among all interfaces of the file. */
 	index: number;
-	/** Nanoseconds for one step of its clock. */
+	/** Nanoseconds for one step of its clock, and the same as whole numbers, because times since 1970 need all their digits. */
 	unit: number;
+	times: bigint;
+	by: bigint;
 	offset: bigint;
 	/** The first time seen on it, as two halves, and how many nanoseconds after the file's first packet that was. */
 	high: number;
@@ -207,8 +209,8 @@ class NextGeneration {
 				if (isSection) this.little = u32(b, p + 8) !== 0x1a2b3c4d;
 				const type = this.at32(b, p);
 				const length = this.at32(b, p + 4);
-				const whole = (length + 3) & ~3;
-				if (length < 12 || (isSection && this.at32(b, p + 8) !== 0x1a2b3c4d) || (!isSection && length > LARGEST_BLOCK && base + p + length > blob.size)) {
+				const whole = Math.ceil(length / 4) * 4;
+				if (length < 12 || (isSection && this.at32(b, p + 8) !== 0x1a2b3c4d) || (length > LARGEST_BLOCK && base + p + length > blob.size)) {
 					const next = this.nextBlock(b, p + 4);
 					const found = next >= 0;
 					if (found || window.last) file.damaged++;
@@ -220,7 +222,7 @@ class NextGeneration {
 				}
 				if (p + whole > b.length) {
 					// Nothing that matters is this large, so there's no need to load it.
-					if (length > LARGEST_BLOCK && base + p + whole <= blob.size) {
+					if (length > LARGEST_BLOCK) {
 						p += whole;
 						break;
 					}
@@ -264,7 +266,7 @@ class NextGeneration {
 				if (code >= 2 && code <= 4) this.made(words(b, at, stop));
 			});
 		} else if (type === 1) {
-			const face: Face = { index: file.interfaces.length, unit: 1000, offset: 0n, high: 0, low: 0, base: 0, seen: false };
+			const face: Face = { index: file.interfaces.length, unit: 1000, times: 1000n, by: 1n, offset: 0n, high: 0, low: 0, base: 0, seen: false };
 			const snap = this.at32(b, from + 4);
 			const found: CaptureInterface = { link: this.at16(b, from), name: '', snap: snap > 0 && snap < LARGEST ? snap : 0 };
 			let described = '';
@@ -272,8 +274,11 @@ class NextGeneration {
 				if (code === 2) found.name = words(b, at, stop);
 				else if (code === 3) described = words(b, at, stop);
 				else if (code === 9) {
-					const value = b[at]!;
-					face.unit = value & 0x80 ? 1e9 / 2 ** (value & 0x7f) : 10 ** (9 - value);
+					// The steps in a second: a power of ten, or of two.
+					const power = b[at]! & 0x7f;
+					if (b[at]! & 0x80) [face.times, face.by] = [1_000_000_000n, 2n ** BigInt(power)];
+					else [face.times, face.by] = power > 9 ? [1n, 10n ** BigInt(power - 9)] : [10n ** BigInt(9 - power), 1n];
+					face.unit = b[at]! & 0x80 ? 1e9 / 2 ** power : 10 ** (9 - power);
 				} else if (code === 12) this.made(words(b, at, stop));
 				else if (code === 14) {
 					const [high, low] = this.little ? [this.at32(b, at + 4), this.at32(b, at)] : [this.at32(b, at), this.at32(b, at + 4)];
@@ -291,7 +296,7 @@ class NextGeneration {
 			const wire = this.at32(b, from);
 			const face = this.faces[0]?.index ?? 0;
 			const snap = file.interfaces[face]?.snap || Infinity;
-			this.hand(b, from + 4, Math.min(wire, snap, end - from - 4), wire, 0, base, face);
+			this.hand(b, from + 4, Math.max(0, Math.min(wire, snap, end - from - 4)), wire, 0, base, face);
 		} else if (type === 4) this.resolved(b, from, end);
 		else if (type === 5)
 			this.options(b, from + 12, end, (code, at) => {
@@ -309,14 +314,14 @@ class NextGeneration {
 		const face = this.faces[id];
 		if (!face || captured > end - from) {
 			this.file.damaged++;
-			this.file.skipped += end - from;
+			this.file.skipped += Math.max(0, end - from);
 			return;
 		}
 		if (!face.seen) {
 			face.seen = true;
 			[face.high, face.low] = [high, low];
 			const ticks = (BigInt(high) << 32n) | BigInt(low);
-			const time = (face.unit >= 1 ? ticks * BigInt(Math.round(face.unit)) : BigInt(Math.round(Number(ticks) * face.unit))) + face.offset;
+			const time = (ticks * face.times) / face.by + face.offset;
 			if (!this.started) {
 				this.started = true;
 				this.file.start = time;

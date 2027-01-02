@@ -3,6 +3,7 @@ import type { Overview } from '@tiffin/tools/security/pcap/overview';
 import { language, tr } from '#lib/i18n/messages.svelte.js';
 import { placeText, tell } from './findings.js';
 import { moment } from './time.js';
+import { endOf } from './told.js';
 
 /** The overview as text, for a ticket or an email. */
 export function summary(name: string, overview: Overview): string {
@@ -13,13 +14,13 @@ export function summary(name: string, overview: Overview): string {
 		`${moment(overview.start)} – ${moment(overview.start + overview.length)} (${formatDuration(overview.length)})`,
 		tr('Data packets: {count}', { count: overview.packets.toLocaleString(language.intl) }) +
 			`, ${formatBytes(overview.bytes)}`,
-		...list(
-			tr('Worth a look'),
-			overview.findings.map((one) => {
+		...list(tr('Worth a look'), [
+			...overview.findings.map((one) => {
 				const { title, evidence } = tell(one);
 				return [tr(title), ...evidence.filter(Boolean)].join(' – ');
-			})
-		),
+			}),
+			...(overview.unseen ? [tr(endOf(true))] : [])
+		]),
 		...list(
 			tr('Who talked with whom'),
 			overview.pairs

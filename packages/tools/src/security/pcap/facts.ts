@@ -108,8 +108,12 @@ export class Facts {
 	readonly smb1 = new Set<number>();
 	/** Which addresses a device asked the whole network for. */
 	readonly sought = new Map<Key, { asked: Set<Key>; packet: number }>();
+	/** Answers that are programs. */
+	readonly programs: WebFact[] = [];
 	/** How many of something there were in all, when only the first ones are kept. */
-	readonly left = { dns: 0, web: 0, tls: 0 };
+	readonly left = { dns: 0, web: 0, tls: 0, programs: 0 };
+	/** Conversations that were given up, and things that weren't kept, because they'd take too long or too much memory. */
+	unread = 0;
 
 	name(key: Key, name: string, source: NameSource): void {
 		if (!name || name === '.' || isMac(key)) return;
@@ -143,6 +147,11 @@ export class Facts {
 		else this.left.web++;
 		return fact;
 	}
+	program(fact: WebFact): void {
+		fact.program = true;
+		if (this.programs.length < 1000) this.programs.push(fact);
+		else this.left.programs++;
+	}
 	hello(fact: TlsFact): TlsFact {
 		if (this.tls.length < MOST.tls) this.tls.push(fact);
 		else this.left.tls++;
@@ -157,7 +166,10 @@ export class Facts {
 			this.certificates[found]!.times++;
 			return found;
 		}
-		if (this.certificates.length >= MOST.certificates || der.length > 20_000) return -1;
+		if (this.certificates.length >= MOST.certificates || der.length > 20_000) {
+			this.unread++;
+			return -1;
+		}
 		this.known.set(key, this.certificates.length);
 		return this.certificates.push({ der: der.slice(), times: 1, packet }) - 1;
 	}
@@ -168,6 +180,7 @@ export class Facts {
 		if (!fact) {
 			fact = { ...found, packet, talk, worked: undefined, times: 0 };
 			if (this.signIns.size < MOST.signIns) this.signIns.set(key, fact);
+			else this.unread++;
 		}
 		fact.times++;
 		return fact;
@@ -189,7 +202,7 @@ export class Facts {
 	claim(address: Key, mac: Key, packet: number): void {
 		let claims = this.claims.get(address);
 		if (!claims) {
-			if (this.claims.size >= 65_536) return;
+			if (this.claims.size >= 65_536) return void this.unread++;
 			this.claims.set(address, (claims = []));
 		}
 		const last = claims.at(-1);

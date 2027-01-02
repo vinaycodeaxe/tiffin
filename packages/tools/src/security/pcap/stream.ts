@@ -213,8 +213,8 @@ export async function webFile(capture: Capture, fact: WebFact, sent: boolean, ho
 
 const MOST = 1024 * 1024 * 1024;
 async function unpack(blob: Blob, coding: string): Promise<Blob | undefined> {
-	const formats: Record<string, CompressionFormat[]> = { gzip: ['gzip'], 'x-gzip': ['gzip'], deflate: ['deflate', 'deflate-raw'] };
-	for (const format of formats[coding] ?? []) {
+	const formats = new Map<string, CompressionFormat[]>([['gzip', ['gzip']], ['x-gzip', ['gzip']], ['deflate', ['deflate', 'deflate-raw']]]);
+	for (const format of formats.get(coding) ?? []) {
 		const parts: Blob[] = [];
 		let size = 0;
 		try {

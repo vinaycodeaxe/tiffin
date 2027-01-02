@@ -1,5 +1,6 @@
 import { phrase, uiLabel } from '@tiffin/core';
 import type { Finding, Place } from '@tiffin/tools/security/pcap/overview';
+import { isoTime } from '@tiffin/tools/security/when';
 import { language } from '#lib/i18n/messages.svelte.js';
 import type { Told } from './told.js';
 
@@ -7,7 +8,7 @@ export const placeText = ({ name, address }: Place): string =>
 	name ? `${name} (${address})` : address;
 
 /** Dates in evidence look the same in every language. */
-const iso = (ms: number) => (Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : '–');
+const iso = (ms: number) => isoTime(ms).slice(0, 10) || '–';
 
 export function tell(finding: Finding): Told {
 	switch (finding.kind) {

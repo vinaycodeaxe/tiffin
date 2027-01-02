@@ -59,6 +59,13 @@ export function words(b: Uint8Array, at: number, end: number): string {
 }
 export const clean = (text: string): string => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\uFFFD]/gu, '·');
 
+/** Without what can't be shown at its end, such as the end of a line. */
+export function bare(text: string): string {
+	let end = text.length;
+	while (text[end - 1] === '·') end--;
+	return text.slice(0, end);
+}
+
 export const startsWith = (b: Uint8Array, at: number, text: string): boolean => {
 	for (let i = 0; i < text.length; i++) if (b[at + i] !== text.charCodeAt(i)) return false;
 	return true;

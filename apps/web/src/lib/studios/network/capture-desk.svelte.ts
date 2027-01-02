@@ -177,9 +177,10 @@ export class CaptureDesk {
 			tls: 'tls',
 			signIns: 'sign-ins'
 		};
-		return this.save(async () =>
-			this.put(await this.worker.run('saveList', query), `-${parts[query.kind]}`, 'csv')
-		);
+		return this.save(async (_progress, signal) => {
+			const blob = await this.worker.run('saveList', query);
+			if (!signal.aborted) this.put(blob, `-${parts[query.kind]}`, 'csv');
+		});
 	}
 	/** A page, picture or download from the recording. Returns what's wrong with it. */
 	async saveWeb(id: number, sent: boolean): Promise<void> {

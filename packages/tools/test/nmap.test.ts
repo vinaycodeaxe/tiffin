@@ -158,6 +158,22 @@ it('writes reports in which nothing from a scan becomes markup', async () => {
 	expect(await markdown(nasty, words, false).text()).not.toContain('http-title');
 });
 
+it('writes no links into Markdown, and isn’t confused by names that JavaScript has for itself', async () => {
+	const { marked } = await import('marked');
+	const scans = await Scans.open(new Blob([wrap(host('10.0.0.1', port(80, 'name="http" product="http://evil.example/login or www.evil.example"', 'open', ['constructor', '__proto__', 'toString'].map((id) => `<script id="${id}" output="x"/>`).join('')), '<hostnames><hostname name="www.evil.example"/></hostnames>'))]), 'a.xml');
+	expect(scans.overview.findings).toEqual([]);
+	const shown = await marked.parse(await markdown(scans, words, true).text());
+	expect(shown).not.toContain('<a ');
+	expect(shown).toContain('http://evil.example/login or www.evil.example');
+});
+
+it('takes no times that a scan can’t have, and says when it left something out', async () => {
+	const odd = wrap(host('10.0.0.1', port(80, 'name="http"'))).replace('start="1700000000"', 'start="99999999999999"').replace('time="1700000100"', 'time="1e999"');
+	expect((await Scans.open(new Blob([odd]), 'a.xml')).overview).toMatchObject({ start: 0, end: 0, unseen: false });
+	const long = `<script id="a" output="${'x'.repeat(200_001)} VULNERABLE"/>`;
+	expect((await Scans.open(new Blob([wrap(host('10.0.0.1', port(80, '', 'open', long)))]), 'a.xml')).overview.unseen).toBe(true);
+});
+
 // ── The XML reader ────────────────────────────────────────────────
 
 const events = async (text: string, size = text.length) => {
@@ -184,6 +200,12 @@ it('stays quick with documents made to slow it down', async () => {
 	await events('<a>'.repeat(200_000));
 	await events(`<!-- ${'-'.repeat(3_000_000)}`);
 	await events(`<a>${'&amp'.repeat(500_000)}`);
+	await events(`<${'a'.repeat(400_000)} ${'b'.repeat(400_000)}>`);
+	await events('<!a>'.repeat(200_000));
+	const said = (id: string, output: string) => `<script id="${id}" output="${output}"/>`;
+	for (const script of [said('a', `${' '.repeat(80_000)}x`), said('a', `${'&#xa;'.repeat(20_000)}x`), said('http-default-accounts', '['.repeat(150_000)), said('ssl-enum-ciphers', `x${'&#xa;'.repeat(20_000)}x`), said('vulners', `State: VULNERABLE&#xa;VULNERABLE:${'&#xa;'.repeat(60_000)}`)]) findingsOf(await scan(wrap(host('10.0.0.1', port(80, `name="http" product="a${' '.repeat(20_000)}b"`, 'open', script)))));
+	const blanks = await Scans.open(new Blob([wrap(host('10.0.0.1', Array.from({ length: 20 }, (_, i) => port(80 + i, `name="http" product="a${' '.repeat(20_000)}b"`)).join('')))]), 'a.xml');
+	markdown(blanks, words, true);
 	expect(performance.now() - before).toBeLessThan(6000);
 	let seed = 9;
 	const random = (n: number) => (seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0) % n;

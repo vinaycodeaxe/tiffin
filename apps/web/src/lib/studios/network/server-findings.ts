@@ -1,13 +1,13 @@
 import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
 import { AIMS } from '@tiffin/tools/security/serverlog/attempts';
-import type { Finding, Wanted } from '@tiffin/tools/security/serverlog/open';
+import type { Finding, Overview, Wanted } from '@tiffin/tools/security/serverlog/open';
+import { isoTime } from '@tiffin/tools/security/when';
 import { language, tr } from '#lib/i18n/messages.svelte.js';
 import { guessedStory } from './log-findings.js';
 import type { Told } from './told.js';
 
 /** The server's own clock, as it's in the lines. */
-export const stamp = (ms: number): string =>
-	Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 19).replace('T', ' ') : '–';
+export const stamp = (ms: number): string => isoTime(ms).slice(0, 19).replace('T', ' ') || '–';
 /** From when to when. One day is named only once. */
 export const span = (start: number, end: number): string => {
 	const [from, to] = [stamp(start), stamp(end)];
@@ -30,6 +30,17 @@ const ABOUT: Record<'answered' | 'same', [title: string, hint: UiMessage]> = {
 	]
 };
 
+/** How many lines weren't understood, or false when all were. */
+export const puzzling = (files: Overview['files']): UiMessage | false => {
+	const count = files.reduce((sum, { strange }) => sum + strange, 0);
+	return (
+		count > 0 &&
+		phrase('Lines that weren’t understood: {count}', {
+			count: count.toLocaleString(language.intl)
+		})
+	);
+};
+
 export function tellServer(finding: Finding): Told {
 	const count = finding.count.toLocaleString(language.intl);
 	switch (finding.kind) {
@@ -39,9 +50,15 @@ export function tellServer(finding: Finding): Told {
 			return {
 				title: phrase(title, { count }),
 				hint,
-				evidence: finding.list.map(
-					({ from, method, path, status, size, time }) =>
-						`${method} ${short(path)} → ${status} · ${size.toLocaleString(language.intl)} B · ${from} · ${stamp(time)}`
+				evidence: finding.list.map(({ from, method, path, status, size, time }) =>
+					[
+						`${method} ${short(path)} → ${status}`,
+						size < 0 ? '' : `${size.toLocaleString(language.intl)} B`,
+						from,
+						stamp(time)
+					]
+						.filter(Boolean)
+						.join(' · ')
 				)
 			};
 		}
@@ -52,7 +69,7 @@ export function tellServer(finding: Finding): Told {
 			return {
 				title: phrase('{from} sent {count} sign-ins to {page}', { from, count: posts, page }),
 				hint: uiLabel(
-					'Somebody is guessing passwords. Limit how often one address may try, and use a second factor.'
+					'That’s what guessing passwords looks like. An app that signs in each time or an office with many people can look the same, so see who it is. Limit how often one address may try, and use a second factor.'
 				),
 				evidence: finding.list.map((one) => `${one.from} · ${one.posts} × ${short(one.page)}`)
 			};

@@ -39,6 +39,7 @@
 <Findings
 	id="evtx-look"
 	{told}
+	unseen={overview.unseen}
 	leads={uiLabel('Log entries')}
 	onopen={(i: number) => desk.show(behind(overview.findings[i]!))}
 />

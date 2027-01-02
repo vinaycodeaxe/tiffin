@@ -20,6 +20,7 @@
 	import ScanHosts from './ScanHosts.svelte';
 	import ScanReport from './ScanReport.svelte';
 	import { factsOf, KINDS } from './scan-words.js';
+	import { endOf } from './told.js';
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 	const desk = new ScanDesk();
@@ -60,7 +61,7 @@
 
 	/** The overview as text, for a ticket or an email. */
 	function summary(): string {
-		const { name, findings } = overview!;
+		const { name, findings, unseen } = overview!;
 		const counts = Object.entries(desk.changes?.counts ?? {});
 		return [
 			name,
@@ -71,9 +72,7 @@
 				const { title, evidence } = tellScan(one);
 				return `- ${[tr(title), ...evidence].join('\n  ')}`;
 			}),
-			...(findings.length
-				? []
-				: [tr('No warning signs found. That doesn’t prove that everything is fine.')]),
+			...(unseen || !findings.length ? [tr(endOf(unseen))] : []),
 			...(counts.length
 				? [
 						'',
@@ -144,6 +143,7 @@
 			<Findings
 				id="scan-look"
 				told={overview.findings.map(tellScan)}
+				unseen={overview.unseen}
 				leads={uiLabel('Host')}
 				icon="monitor"
 				onopen={(i: number) => void desk.place(overview.findings[i]!.list[0]!.host)}

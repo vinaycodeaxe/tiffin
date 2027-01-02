@@ -5,6 +5,7 @@ import type { NameSource, SignInFact } from './facts';
 import { filterWord, P, protocols } from './protocols';
 import { NOTE } from './notes';
 import { KIND, STATE, type Index } from './scan';
+import { hideSecrets } from './signin';
 import { isOldVersion, isWeakSuite, suiteName, versionName } from './tls';
 
 export interface Device {
@@ -90,6 +91,8 @@ export interface Overview {
 	findings: Finding[];
 	counts: { names: number; web: number; tls: number; signIns: number };
 	file: { skipped: number; damaged: number; dropped: number; cut: boolean; more: boolean; snapped: number };
+	/** Something couldn't be read, so nobody can say that it's harmless. */
+	unseen: boolean;
 }
 
 const PRIORITY: NameSource[] = ['file', 'dhcp', 'mdns', 'nbns', 'ntlm', 'llmnr', 'dns', 'tls', 'http'];
@@ -159,7 +162,7 @@ export function overview(index: Index): Overview {
 		share.packets++;
 		share.bytes += index.wire.get(i);
 	}
-	const pairs = pairsOf(index);
+	const pairs = couplesOf(index);
 	return {
 		packets: length,
 		bytes,
@@ -171,7 +174,7 @@ export function overview(index: Index): Overview {
 		talks: talks.length,
 		protocols: [...shares.values()].sort((a, b) => b.bytes - a.bytes),
 		timeline: { step: step / 1e6, bytes: timeline },
-		pairs: pairs.slice(0, 100),
+		pairs: pairs.slice(0, 100).map((pair) => pairOf(index, pair)),
 		pairCount: pairs.length,
 		devices: devicesOf(index),
 		radios: [...facts.radios.values()]
@@ -180,37 +183,52 @@ export function overview(index: Index): Overview {
 			.slice(0, 500),
 		findings: findingsOf(index),
 		counts: { names: facts.dns.size, web: facts.web.length + facts.left.web, tls: facts.tls.length + facts.left.tls, signIns: facts.signIns.size },
-		file: { skipped: file.skipped, damaged: file.damaged, dropped: file.dropped, cut: file.cut, more: file.more, snapped }
+		file: { skipped: file.skipped, damaged: file.damaged, dropped: file.dropped, cut: file.cut, more: file.more, snapped },
+		unseen: file.more || file.damaged > 0 || facts.unread + facts.left.web + facts.left.tls > 0
 	};
 }
 
+/** Two addresses by their numbers. There can be millions, so their names are only looked up for those that are shown. */
+interface Couple {
+	a: number;
+	b: number;
+	packets: number;
+	bytes: number;
+	out: number;
+	talks: number;
+	protocols: number[];
+}
+export const pairOf = (index: Index, { a, b, protocols: list, ...rest }: Couple): Pair => ({ a: placeOf(index, index.addresses[a]!), b: placeOf(index, index.addresses[b]!), ...rest, protocols: list.slice(0, 8).map((id) => protocols[id]!) });
 /** Who talked with whom, the busiest first. */
-export function pairsOf(index: Index): Pair[] {
-	const { talks, addresses } = index;
-	const found = new Map<number, Pair & { seen: Set<number>; first: number }>();
+export function couplesOf(index: Index): Couple[] {
+	const { talks } = index;
+	const found = new Map<number, Couple>();
 	for (let t = 0; t < talks.length; t++) {
 		const client = talks.client(t);
 		const [a, b] = [talks.address.get(2 * t + client), talks.address.get(2 * t + 1 - client)];
 		const turned = found.has(b * 2 ** 24 + a);
 		const key = turned ? b * 2 ** 24 + a : a * 2 ** 24 + b;
 		let pair = found.get(key);
-		if (!pair) found.set(key, (pair = { a: placeOf(index, addresses[a]!), b: placeOf(index, addresses[b]!), packets: 0, bytes: 0, out: 0, talks: 0, protocols: [], seen: new Set(), first: t }));
+		if (!pair) found.set(key, (pair = { a, b, packets: 0, bytes: 0, out: 0, talks: 0, protocols: [] }));
 		const [sent, got] = [talks.bytes.get(2 * t + client), talks.bytes.get(2 * t + 1 - client)];
 		pair.packets += talks.packets.get(2 * t) + talks.packets.get(2 * t + 1);
 		pair.bytes += sent + got;
 		pair.out += turned ? got : sent;
 		pair.talks++;
-		pair.seen.add(talks.protocol(t));
+		const protocol = talks.protocol(t);
+		if (!pair.protocols.includes(protocol)) pair.protocols.push(protocol);
 	}
-	return [...found.values()]
-		.sort((a, b) => b.bytes - a.bytes)
-		.map(({ seen, first: _first, ...pair }) => ({ ...pair, protocols: [...seen].map((id) => protocols[id]!).slice(0, 8) }));
+	return [...found.values()].sort((a, b) => b.bytes - a.bytes);
 }
 
 function devicesOf(index: Index): Device[] {
 	const { talks, addresses, facts } = index;
-	const found = new Map<Key, { packets: number; bytes: number; from: Map<Key, number>; far: number }>();
-	const device = (mac: Key) => found.get(mac) ?? found.set(mac, { packets: 0, bytes: 0, from: new Map(), far: 0 }).get(mac)!;
+	const claimed = new Map<Key, Set<Key>>();
+	for (const [address, claims] of facts.claims) for (const { mac } of claims) (claimed.get(mac) ?? claimed.set(mac, new Set()).get(mac)!).add(address);
+	/** Somebody else's addresses that came from a device: each one of the older kind, and the networks of the newer kind. */
+	type Far = [Set<Key>, Set<Key>];
+	const found = new Map<Key, { packets: number; bytes: number; from: Map<Key, number>; far: Far }>();
+	const device = (mac: Key) => found.get(mac) ?? found.set(mac, { packets: 0, bytes: 0, from: new Map(), far: [new Set(), new Set()] }).get(mac)!;
 	for (let t = 0; t < talks.length; t++)
 		for (const side of [0, 1]) {
 			const packets = talks.packets.get(2 * t + side);
@@ -222,19 +240,20 @@ function devicesOf(index: Index): Device[] {
 			entry.packets += packets;
 			entry.bytes += talks.bytes.get(2 * t + side);
 			if (isMac(key)) continue;
-			if (scopeOf(key) === 'public') entry.far++;
-			else if (scopeOf(key) === 'local') entry.from.set(key, (entry.from.get(key) ?? 0) + packets);
+			if (scopeOf(key) === 'public') {
+				// A computer can have such an address itself. Whoever passes on others has at least two.
+				const far = entry.far[typeof key === 'string' ? 1 : 0];
+				if (far.size < 2 && !claimed.get(mac)?.has(key)) far.add(typeof key === 'string' ? key.slice(0, 4) : key);
+			} else if (scopeOf(key) === 'local') entry.from.set(key, (entry.from.get(key) ?? 0) + packets);
 		}
-	const claimed = new Map<Key, Key[]>();
-	for (const [address, claims] of facts.claims) for (const mac of new Set(claims.map((c) => c.mac))) claimed.set(mac, [...(claimed.get(mac) ?? []), address]);
-	const routers = new Set<Key>();
-	for (const lease of facts.leases.values()) if (lease.server) for (const [mac, list] of claimed) if (list.some((a) => keyText(a) === lease.server)) routers.add(mac);
+	const people = new Map([...facts.users].map(([id, names]) => [addresses[id]!, names]));
 	return [...found]
 		.map(([mac, entry]): Device => {
 			// Whoever passes on packets from the internet, or from many other devices, is a router.
-			const router = entry.far > 4 || entry.from.size > 12 || index.routers.has(mac);
+			const passes = index.routers.has(mac) || entry.far.some((far) => far.size > 1);
+			const router = passes || entry.from.size > 12;
 			// Saying that an address is yours doesn't make it so when somebody else says the same.
-			const own = (claimed.get(mac) ?? []).filter((key) => entry.from.has(key) || facts.claims.get(key)!.every((claim) => claim.mac === mac) || index.routers.has(mac) || entry.far > 4);
+			const own = [...(claimed.get(mac) ?? [])].filter((key) => entry.from.has(key) || facts.claims.get(key)!.every((claim) => claim.mac === mac) || passes);
 			const list = router ? (own.length ? own : [...entry.from].sort((a, b) => b[1] - a[1]).slice(0, 1).map(([key]) => key)) : [...new Set([...own, ...[...entry.from].sort((a, b) => b[1] - a[1]).map(([key]) => key)])];
 			const lease = facts.leases.get(mac);
 			const names = new Set<string>();
@@ -244,8 +263,7 @@ function devicesOf(index: Index): Device[] {
 			for (const key of list.slice(0, 20)) {
 				// What others call a server in the network is a name too, when it has none of its own.
 				for (const own of [true, false]) for (const [name, source] of facts.names.get(key) ?? []) if (['dns', 'tls', 'http'].includes(source) !== own && (own || !names.size) && ![...names].some((n) => same(n, name))) names.add(name);
-				const id = addresses.indexOf(key);
-				for (const user of (id >= 0 && facts.users.get(id)) || []) users.add(user);
+				for (const user of people.get(key) ?? []) users.add(user);
 			}
 			return { mac: isMac(mac) ? keyText(mac) : '', addresses: list.slice(0, 12).map(keyText), names: [...names].slice(0, 6), system: lease?.vendor ?? '', users: [...users].slice(0, 6), router, random: isMac(mac) && !!(keyBytes(mac)[0]! & 2), packets: entry.packets, bytes: entry.bytes };
 		})
@@ -284,8 +302,8 @@ function findingsOf(index: Index): Finding[] {
 	}
 	scans(index, found);
 
-	const files = facts.web.filter((w) => w.program);
-	if (files.length) found.push({ kind: 'program', count: files.length, files: files.slice(0, 5).map((w) => ({ name: w.name || w.target.slice(0, 80), host: w.host || serverOf(w.talk).address })), packets: streams([...new Set(files.map((w) => w.talk))]) });
+	const files = facts.programs;
+	if (files.length) found.push({ kind: 'program', count: files.length + facts.left.programs, files: files.slice(0, 5).map((w) => ({ name: w.name || hideSecrets(w.target).slice(0, 80), host: w.host || serverOf(w.talk).address })), packets: streams([...new Set(files.map((w) => w.talk))]) });
 
 	const old = new Map<string, { talks: number[]; servers: string[] }>();
 	const weak = new Map<string, { talks: number[]; servers: string[] }>();
@@ -333,8 +351,12 @@ function findingsOf(index: Index): Finding[] {
 /** Somebody trying ports on one computer, or one port on many. */
 function scans(index: Index, found: Finding[]): void {
 	const { talks, facts } = index;
-	const byTarget = new Map<string, { client: Key; server: Key; udp: boolean; ports: Set<number>; open: Set<number> }>();
-	const byPort = new Map<string, { client: Key; port: number; targets: Set<number>; answered: number }>();
+	const byTarget = new Map<number, { client: Key; server: Key; udp: boolean; ports: Set<number>; open: Set<number> }>();
+	const byPort = new Map<number, { client: Key; port: number; targets: Set<number>; answered: number }>();
+	/** Conversations without content. Only who has many of them gets lists of ports and targets, as there can be millions. */
+	const empties: { t: number; target: number; reach: number; answered: boolean }[] = [];
+	const often = new Map<number, number>();
+	const count = (key: number) => void often.set(key, (often.get(key) ?? 0) + 1);
 	const refused: number[] = [];
 	const silent: number[] = [];
 	for (let t = 0; t < talks.length; t++) {
@@ -350,13 +372,24 @@ function scans(index: Index, found: Finding[]): void {
 		if (!empty) continue;
 		const closed = talks.has(t, STATE.refused) || (!answered && talks.has(t, side ? STATE.resetA : STATE.resetB));
 		if (!udp && !answered) (closed ? refused : silent).push(t);
-		const target = `${kind}|${keyText(client)}|${keyText(server)}`;
-		const one = byTarget.get(target) ?? byTarget.set(target, { client, server, udp, ports: new Set(), open: new Set() }).get(target)!;
-		one.ports.add(port);
-		if (answered) one.open.add(port);
-		if (udp) continue;
-		const many = byPort.get(`${keyText(client)}|${port}`) ?? byPort.set(`${keyText(client)}|${port}`, { client, port, targets: new Set(), answered: 0 }).get(`${keyText(client)}|${port}`)!;
-		many.targets.add(talks.address.get(2 * t + 1 - side));
+		const [from, to] = [talks.address.get(2 * t + side), talks.address.get(2 * t + 1 - side)];
+		// The numbers of addresses have 23 bits. Below zero are ports, each with who knocked there.
+		const one = { t, target: (+udp * 2 ** 23 + from) * 2 ** 23 + to, reach: udp ? 0 : -1 - (from * 65_536 + port), answered };
+		empties.push(one);
+		count(one.target);
+		if (one.reach) count(one.reach);
+	}
+	for (const { t, target, reach, answered } of empties) {
+		const [client, server, port] = ends(index, t);
+		if (often.get(target)! >= MANY) {
+			const udp = !reach;
+			const one = byTarget.get(target) ?? byTarget.set(target, { client, server, udp, ports: new Set(), open: new Set() }).get(target)!;
+			one.ports.add(port);
+			if (answered) one.open.add(port);
+		}
+		if (!reach || often.get(reach)! < MANY) continue;
+		const many = byPort.get(reach) ?? byPort.set(reach, { client, port, targets: new Set(), answered: 0 }).get(reach)!;
+		many.targets.add(talks.address.get(2 * t + 1 - talks.client(t)));
 		if (answered) many.answered++;
 	}
 	const scanned = new Set<string>();

@@ -5,6 +5,7 @@ import { keyBytes, keyMac, key4, key6, scopeOf, type Key } from './addresses';
 import { u16, u32 } from './bytes';
 import { range, type Capture, type Hooks, type Packets } from './capture';
 import { decode, Frame } from './decode';
+import { isoTime } from '../when';
 
 /** Collects bytes in large pieces, which a browser can keep on disk. */
 class Out {
@@ -277,12 +278,16 @@ function header(b: Uint8Array, f: Frame, masks: Masks): { bytes: Uint8Array; to?
 		if (f.inner === 6 && f.ipEnd - at >= 20) {
 			rest = b.slice(at, Math.min(f.ipEnd, at + Math.max(20, (b[at + 12]! >> 4) * 4)));
 			rest[16] = rest[17] = 0;
-			for (let p = 20; p < rest.length && rest[p]; ) {
+			let p = 20;
+			while (p < rest.length && rest[p]) {
 				const kind = rest[p]!;
 				const size = kind === 1 ? 1 : Math.max(2, rest[p + 1] ?? 2);
-				if (![1, 2, 3, 4, 5].includes(kind)) rest.fill(1, p, p + size);
+				// With any other size, somebody could hide words in these.
+				const usual = kind === 1 || (kind === 2 && size === 4) || (kind === 3 && size === 3) || (kind === 4 && size === 2) || (kind === 5 && size % 8 === 2);
+				if (!usual) rest.fill(1, p, p + size);
 				p += size;
 			}
+			rest.fill(0, p);
 		} else if (f.inner === 17 && f.ipEnd - at >= 8) {
 			rest = b.slice(at, at + 8);
 			rest[6] = rest[7] = 0;
@@ -315,7 +320,7 @@ export async function packetTable(capture: Capture, list: Packets | undefined, s
 		list ?? range(0, capture.index.length),
 		(i, b) => {
 			const row = capture.row(i, b);
-			writer.row([row.number, new Date(start + row.time * 1000).toISOString(), row.time.toFixed(6), row.from, row.fromPort < 0 ? '' : row.fromPort, row.to, row.toPort < 0 ? '' : row.toPort, row.protocol, row.size, row.info]);
+			writer.row([row.number, isoTime(start + row.time * 1000), row.time.toFixed(6), row.from, row.fromPort < 0 ? '' : row.fromPort, row.to, row.toPort < 0 ? '' : row.toPort, row.protocol, row.size, row.info]);
 		},
 		hooks
 	);

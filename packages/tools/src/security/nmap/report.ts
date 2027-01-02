@@ -3,8 +3,9 @@ import { rowWriter } from '../../lib/row-export';
 import type { Change } from './compare';
 import { CHANGES, type Scans } from './open';
 import { isOpen, serviceName, software, titleOf, type Host, type Port } from './scan';
+import { isoTime } from '../when';
 
-const iso = (ms: number) => (ms ? new Date(ms).toISOString().slice(0, 19).replace('T', ' ') : '');
+const iso = (ms: number) => (ms ? isoTime(ms).slice(0, 19).replace('T', ' ') : '');
 const PORT_HEAD = ['Address', 'Names', 'MAC', 'Vendor', 'System', 'Port', 'Protocol', 'State', 'Service', 'Product', 'Version', 'Details', 'CPE', 'Scripts'];
 const portCells = (host: Host, port: Port) => [host.address, host.names.join(' '), host.mac, host.vendor, host.os[0]?.name ?? '', port.number, port.protocol, port.state, serviceName(port), port.product, port.version, port.extra, port.cpe.join(' '), port.scripts.map(({ id, output }) => `${id}: ${output}`).join('\n')];
 const CELL = 32_000;
@@ -64,7 +65,7 @@ const aside = (host: Host) => [host.names.join(', '), [host.mac, host.vendor].fi
 // ── Markdown ──────────────────────────────────────────────────────
 
 /** Text that stays text: no links, tables or headings come out of it. */
-const md = (text: string) => text.replace(/\s*\n\s*/g, ' ').replace(/[\\`*_[\]<>|#~]/g, '\\$&').replace(/^(\s*)([-+]|\d+[.)])(?=\s)/, '$1\\$2');
+const md = (text: string) => text.replace(/\s+/g, ' ').replace(/[\\`*_[\]<>|#~]/g, '\\$&').replace(/^(\s*)([-+]|\d+[.)])(?=\s)/, '$1\\$2').replace(/\b(?:https?|ftp):(?=\/\/)|\bwww(?=\.)/gi, '$&\\');
 const code = (text: string) => {
 	const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(([run]) => run.length + 1)));
 	return `${fence}\n${text}\n${fence}`;

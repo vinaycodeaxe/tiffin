@@ -8,6 +8,7 @@ import { StudioWorker } from '#lib/engine/studio-worker.js';
 import { Task } from '../data/task.svelte.js';
 import { studioDownloads } from '../downloads';
 import type { Found, Listing } from './records.js';
+import { together } from './together.js';
 
 export const PAGE = 100;
 export type LogRow<K extends LogListKind> = LogLists[K] extends Rows<infer T> ? T : never;
@@ -43,10 +44,7 @@ export class LogDesk {
 
 	/** Opens files together with those that are open. */
 	async open(more: TFile[]): Promise<void> {
-		const files = [...this.files, ...more].filter(
-			(file, i, all) =>
-				all.findIndex(({ name, blob }) => name === file.name && blob.size === file.blob.size) === i
-		);
+		const files = await together(this.files, more);
 		this.close();
 		const name = files.length === 1 ? files[0]!.name : '';
 		await this.opening.run(
@@ -144,13 +142,17 @@ export class LogDesk {
 				return found as Found<LogRow<K>>;
 			},
 			save: (query) =>
-				this.save(async () =>
-					this.put(
-						await this.worker.run('saveList', { ...query, kind, safe: this.safe }),
-						`-${{ signIns: 'sign-ins', account: 'accounts', program: 'programs', protection: 'protection', kinds: 'events' }[kind]}`,
-						'csv'
-					)
-				)
+				this.save(async (_progress, signal) => {
+					const blob = await this.worker.run('saveList', { ...query, kind, safe: this.safe });
+					const part = {
+						signIns: 'sign-ins',
+						account: 'accounts',
+						program: 'programs',
+						protection: 'protection',
+						kinds: 'events'
+					}[kind];
+					if (!signal.aborted) this.put(blob, `-${part}`, 'csv');
+				})
 		};
 	}
 	private put(blob: Blob, part: string, extension: string): void {

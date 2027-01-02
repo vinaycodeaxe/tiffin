@@ -3,6 +3,7 @@ import { phrase, ToolError } from '@tiffin/core';
 import { parseAddress } from '../pcap/addresses';
 import { gunzipped } from '../../lib/gunzip';
 import { isGzip, own, type Hooks } from '../serverlog/lines';
+import { sane } from '../when';
 import { readXml, type Attributes, type XmlSink } from './xml';
 
 export interface Script {
@@ -60,8 +61,12 @@ export interface Scan {
 	hosts: Host[];
 	/** What scripts said about the whole scan. */
 	scripts: Script[];
+	/** There was more in it than was kept. */
+	cut: boolean;
 }
 
+/** Seconds since 1970 as milliseconds, or 0 when that's no time of a scan. */
+const timeOf = (seconds: string | undefined): number => (sane(Number(seconds) * 1000) ? Number(seconds) * 1000 : 0);
 /** More than this is no report that anybody reads, and it would have to fit in memory. */
 const MOST = { hosts: 500_000, ports: 3_000_000, output: 200_000 };
 
@@ -78,7 +83,7 @@ class Collector implements XmlSink {
 	private kinds: Host['os'] = [];
 	private readonly known = new Map<string, Host>();
 	constructor(name: string) {
-		this.scan = { name, program: '', version: '', command: '', start: 0, end: 0, complete: false, up: 0, down: 0, total: 0, looked: [], hosts: [], scripts: [] };
+		this.scan = { name, program: '', version: '', command: '', start: 0, end: 0, complete: false, up: 0, down: 0, total: 0, looked: [], hosts: [], scripts: [], cut: false };
 	}
 
 	open(name: string, a: Attributes): void {
@@ -89,8 +94,7 @@ class Collector implements XmlSink {
 				scan.program ||= a.scanner || 'nmap';
 				scan.version ||= a.version ?? '';
 				scan.command ||= own(a.args ?? '');
-				const start = Number(a.start) * 1000;
-				if (start && !scan.start) scan.start = start;
+				scan.start ||= timeOf(a.start);
 				break;
 			}
 			case 'scaninfo':
@@ -103,7 +107,7 @@ class Collector implements XmlSink {
 				this.hint = false;
 				this.kinds = [];
 				this.host = { address: '', mac: '', vendor: '', names: [], state: 'up', os: [], ports: [], rest: [], scripts: [], distance: 0, uptime: 0 };
-				if (Number(a.endtime) * 1000 > scan.end) scan.end = Number(a.endtime) * 1000;
+				scan.end = Math.max(scan.end, timeOf(a.endtime));
 				break;
 			case 'status':
 				if (host) host.state = a.state ?? '';
@@ -141,7 +145,9 @@ class Collector implements XmlSink {
 				this.cpe = '';
 				break;
 			case 'script': {
-				const script = { id: own(a.id ?? ''), output: own((a.output ?? '').slice(0, MOST.output).replace(/^\n+|\s+$/g, '')) };
+				const said = a.output ?? '';
+				if (said.length > MOST.output) scan.cut = true;
+				const script = { id: own(a.id ?? ''), output: own(said.slice(0, MOST.output).trimEnd().replace(/^\n+/, '')) };
 				if (script.output || script.id) (port ? port.scripts : host ? host.scripts : scan.scripts).push(script);
 				break;
 			}
@@ -158,7 +164,7 @@ class Collector implements XmlSink {
 				if (host) host.uptime = Number(a.seconds) || 0;
 				break;
 			case 'finished':
-				scan.end = Number(a.time) * 1000 || scan.end;
+				scan.end = timeOf(a.time) || scan.end;
 				scan.complete = a.exit !== 'error';
 				break;
 			case 'hosts':
@@ -180,6 +186,7 @@ class Collector implements XmlSink {
 		} else if (name === 'hosthint') this.hint = false;
 		else if (name === 'port' && host && port) {
 			if (this.ports++ < MOST.ports) host.ports.push(port);
+			else this.scan.cut = true;
 			this.port = undefined;
 		} else if (name === 'host' && host) {
 			this.host = undefined;
@@ -192,7 +199,7 @@ class Collector implements XmlSink {
 		const key = host.address || host.mac || host.names[0] || '';
 		const before = this.known.get(key);
 		if (!before) {
-			if (this.scan.hosts.length >= MOST.hosts) return;
+			if (this.scan.hosts.length >= MOST.hosts) return void (this.scan.cut = true);
 			this.scan.hosts.push(host);
 			this.known.set(key, host);
 			return;

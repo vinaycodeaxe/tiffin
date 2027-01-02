@@ -20,3 +20,12 @@ export const levelText = (level: number, result: number): string =>
 				? uiLabel('Success')
 				: (LEVELS[level] ?? LEVELS[4])
 	);
+
+/**
+ * The search for a value. Quotes hold its words together, so of one with quotes of its own, such as a command line, only
+ * the longest part is looked for.
+ */
+export const sought = (value: string): string => {
+	const parts = value.slice(0, 200).split('"');
+	return `"${parts.reduce((a, b) => (b.length > a.length ? b : a))}"`;
+};

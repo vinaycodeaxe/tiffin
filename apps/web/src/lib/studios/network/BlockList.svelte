@@ -96,7 +96,7 @@
 					aria-labelledby="log-block"
 					value={list.text}></textarea>
 				<div class="actions">
-					<CopyButton text={() => list!.text} />
+					<CopyButton size="md" text={() => list!.text} />
 					<Button
 						icon="download"
 						onclick={() =>
@@ -109,7 +109,7 @@
 		{/if}
 		<p class="hint muted">
 			{tr(
-				'Left out are addresses in your own network and those that somebody signed in from, so that you don’t lock yourself out. Look through the rest too: behind one address can be a whole company, and most of them change hands after some days.'
+				'Left out are addresses in your own network, those that somebody signed in from with SSH, those that mostly asked for ordinary pages, and search engines and apps of WordPress, by what they call themselves. A web log can’t say which address is yours, so look for it before you use this list. Behind one address can also be a whole company, and most of them change hands after some days.'
 			)}
 		</p>
 	{:else}

@@ -21,7 +21,7 @@ export type Filter =
 // ── Reading what somebody typed ───────────────────────────────────
 
 const TOKEN = /\s*(?:("(?:[^"\\]|\\.)*"|“[^”]*”)|(==|!=|<=|>=|&&|\|\||~=|[<>!(){},~=])|([^\s"“(){},<>=!~&|]+))/y;
-const WORDS: Record<string, string> = { '&&': 'and', '||': 'or', '!': 'not', eq: '==', ne: '!=', lt: '<', gt: '>', le: '<=', ge: '>=', '=': '==', '~': 'matches', '~=': 'matches' };
+const WORDS = new Map(Object.entries({ '&&': 'and', '||': 'or', '!': 'not', eq: '==', ne: '!=', lt: '<', gt: '>', le: '<=', ge: '>=', '=': '==', '~': 'matches', '~=': 'matches' }));
 const COMPARES = new Set(['==', '!=', '<', '>', '<=', '>=', 'contains', 'matches']);
 
 const wrong = (text: string) => new ToolError(phrase('The filter doesn’t work at “{text}”.', { text }), 'For example: ip.addr == 10.0.0.5 and tcp.port == 443');
@@ -45,7 +45,7 @@ export function parseFilter(source: string): Filter | undefined {
 	const word = (i = at) => {
 		const token = tokens[i];
 		if (!token || token.quoted) return '';
-		return WORDS[token.text.toLowerCase()] ?? token.text.toLowerCase();
+		return WORDS.get(token.text.toLowerCase()) ?? token.text.toLowerCase();
 	};
 	const take = (expected: string) => {
 		if (word() !== expected) return false;
@@ -111,10 +111,10 @@ export function parseFilter(source: string): Filter | undefined {
 	return filter;
 }
 
-const ALIASES: Record<string, string> = { ip: 'ip.addr', host: 'ip.addr', port: 'tcp.port', mac: 'eth.addr', 'ssl.handshake.extensions_server_name': 'tls.handshake.extensions_server_name', 'bootp.option.hostname': 'dhcp.option.hostname' };
+const ALIASES = new Map(Object.entries({ ip: 'ip.addr', host: 'ip.addr', port: 'tcp.port', mac: 'eth.addr', 'ssl.handshake.extensions_server_name': 'tls.handshake.extensions_server_name', 'bootp.option.hostname': 'dhcp.option.hostname' }));
 const fieldOf = (text: string): string => {
 	const field = text.toLowerCase();
-	return ALIASES[field] ?? field.replace(/^ssl\./, 'tls.').replace(/^bootp\./, 'dhcp.');
+	return ALIASES.get(field) ?? field.replace(/^ssl\./, 'tls.').replace(/^bootp\./, 'dhcp.');
 };
 
 /** 443, 0x1bb, 10.0.0.0/8, a MAC address, 1000..2000, true, or any word. */
@@ -138,7 +138,7 @@ function literal(text: string): Value {
 /** A word without a comparison: a protocol, a field, an address or port, or just text. */
 function single(text: string): Filter {
 	const field = text.toLowerCase();
-	if (GROUPS[field] || protocolsNamed(field) || (/^[a-z][a-z0-9_]*(?:\.[a-z0-9_-]+)+$/.test(field) && PREFIXES.has(field.split('.')[0]!))) return { kind: 'has', field: fieldOf(field === 'ip' ? 'ip.version' : field) === 'ip.version' ? 'ip' : field };
+	if (GROUPS.get(field) || protocolsNamed(field) || (/^[a-z][a-z0-9_]*(?:\.[a-z0-9_-]+)+$/.test(field) && PREFIXES.has(field.split('.')[0]!))) return { kind: 'has', field: fieldOf(field === 'ip' ? 'ip.version' : field) === 'ip.version' ? 'ip' : field };
 	const value = literal(text);
 	if (value.key !== undefined) return { kind: 'is', field: 'any.addr', compare: '==', values: [value] };
 	if (/^\d{1,5}$/.test(text) && value.number! < 65_536) return { kind: 'is', field: 'any.port', compare: '==', values: [value] };
@@ -218,18 +218,18 @@ function collect(details: Detail[], fields: readonly string[], into: Detail[]): 
 // ── From the index ────────────────────────────────────────────────
 
 /** Words that stand for several protocols or fields. */
-const GROUPS: Record<string, readonly string[]> = {
+const GROUPS = new Map<string, readonly string[]>(Object.entries({
 	'any.addr': ['ip.addr', 'ipv6.addr', 'eth.addr', 'wlan.addr', 'arp.src.proto_ipv4', 'arp.dst.proto_ipv4'],
 	'any.port': ['tcp.port', 'udp.port', 'sctp.port'],
 	dns: ['dns', 'mdns', 'llmnr'],
 	pppoe: ['pppoed', 'pppoes'],
 	smb: ['smb', 'smb2']
-};
+}));
 /** Which protocols can have a field that starts like this. */
-const OWNERS: Record<string, readonly number[]> = {
+const OWNERS = new Map<string, readonly number[]>(Object.entries({
 	dns: [P.dns, P.mdns, P.llmnr], mdns: [P.mdns], llmnr: [P.llmnr], nbns: [P.nbns], http: [P.http, P.ipp], tls: [P.tls, P.quic, P.dtls], dtls: [P.dtls], quic: [P.quic], dhcp: [P.dhcp], dhcpv6: [P.dhcpv6], arp: [P.arp], lldp: [P.lldp], cdp: [P.cdp], stp: [P.stp], snmp: [P.snmp], ntp: [P.ntp], stun: [P.stun], tftp: [P.tftp],
 	smb: [P.smb], smb2: [P.smb], ftp: [P.ftp], smtp: [P.smtp], ssh: [P.ssh], telnet: [P.telnet], pop: [P.pop3], imap: [P.imap], sip: [P.sip], rtsp: [P.rtsp], irc: [P.irc], redis: [P.redis], igmp: [P.igmp], ospf: [P.ospf], vrrp: [P.vrrp], esp: [P.esp, P.ipsec], eapol: [P.eapol]
-};
+}));
 /** Packets that carry another one, in which the index only knows the inner or the outer addresses. */
 const unclear = (index: Index, i: number): boolean => {
 	const proto = index.proto.get(i);
@@ -292,7 +292,7 @@ function has(index: Index, field: string, i: number): boolean | undefined {
 	if (notes[field]) return kind === KIND.tcp && !!(index.notes.get(i) & notes[field]);
 	const owners = protocolsNamed(field);
 	if (owners && !['eth', 'vlan', 'sll', 'gre', 'vxlan', 'mpls', 'data', 'wlan', 'ppp', 'pppoe', 'llc', 'ah', 'esp', 'geneve', 'gtp'].includes(field)) return owners.includes(proto);
-	const own = OWNERS[field.split('.')[0]!];
+	const own = OWNERS.get(field.split('.')[0]!);
 	if (own && !own.includes(proto)) return false;
 	return undefined;
 }
@@ -313,7 +313,7 @@ function lookUp(index: Index, field: string, i: number): Detail[] | undefined {
 	const talk = index.talk.get(i);
 	const { talks, addresses } = index;
 	const kind = talk < 0 ? -1 : talks.kind.get(talk);
-	const own = OWNERS[field.split('.')[0]!];
+	const own = OWNERS.get(field.split('.')[0]!);
 	if (own && !own.includes(index.proto.get(i)) && !unclear(index, i)) return [];
 	if (unclear(index, i)) return undefined;
 	const reply = index.notes.get(i) & NOTE.reply ? 1 : 0;
@@ -380,12 +380,12 @@ function full(index: Index, filter: Filter, i: number, bytes: Uint8Array, tree: 
 		}
 		case 'has': {
 			const found: Detail[] = [];
-			collect(tree().layers, GROUPS[filter.field] ?? [filter.field], found);
+			collect(tree().layers, GROUPS.get(filter.field) ?? [filter.field], found);
 			return found.some((detail) => filter.field !== 'http.request' || detail.raw === 1) && found.length > 0;
 		}
 		case 'is': {
 			const found: Detail[] = [];
-			collect(tree().layers, GROUPS[filter.field] ?? [filter.field], found);
+			collect(tree().layers, GROUPS.get(filter.field) ?? [filter.field], found);
 			if (!found.length) return false;
 			const match = (detail: Detail, compare: Compare) => filter.values.some((v) => test(detail.raw ?? detail.value, detail.value, filter.field === 'any.addr' ? 'ip.addr' : filter.field, compare, v));
 			return filter.compare === '!=' ? found.every((detail) => !match(detail, '==')) : found.some((detail) => match(detail, filter.compare));

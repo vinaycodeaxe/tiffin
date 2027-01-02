@@ -12,6 +12,7 @@ export interface Hit {
 	/** With everything behind the question mark. */
 	path: string;
 	status: number;
+	/** -1 when the log doesn't say. */
 	size: number;
 	agent: string;
 }
@@ -72,12 +73,13 @@ export class Reader {
 		return this.minuteTime + pair(text, at + 18) * 1000;
 	}
 	private combined(text: string, from: number, to: number): number {
-		const open = text.indexOf('[', from);
-		const close = open < 0 ? -1 : text.indexOf(']', open);
-		if (close < 0 || close > to || close - open < 20 || open - from > 600) return NOT;
+		// Strangers can sign in as "[", but a quote in a name is written with a backslash or as a number.
+		const found = CLOCK.exec(text.slice(from, Math.min(to, from + 660)));
+		if (!found) return NOT;
+		const open = from + found.index;
+		const quote = open + found[0].length - 1;
 		const time = this.clf(text, open + 1);
-		const quote = text.indexOf('"', close);
-		if (!Number.isFinite(time) || quote < 0 || quote > close + 3) return NOT;
+		if (!Number.isFinite(time)) return NOT;
 		const end = this.closing(text, quote, to);
 		if (end < 0) return NOT;
 		// status and size
@@ -86,8 +88,8 @@ export class Reader {
 		const status = Number(text.slice(p, p + 3));
 		if (!(status >= 100 && status < 1000)) return NOT;
 		p += 4;
-		let size = 0;
-		for (let c = text.charCodeAt(p); p < to && c >= 48 && c <= 57; c = text.charCodeAt(++p)) size = size * 10 + c - 48;
+		let size = text[p] === '-' ? 0 : -1;
+		for (let c = text.charCodeAt(p); p < to && c >= 48 && c <= 57; c = text.charCodeAt(++p)) size = Math.max(0, size) * 10 + c - 48;
 		// "referrer" "browser"
 		let agent = '';
 		const first = text.indexOf('"', p);
@@ -182,7 +184,7 @@ export class Reader {
 		hit.method = value('cs-method');
 		const query = value('cs-uri-query');
 		hit.path = value('cs-uri-stem', 'cs-uri') + (query ? `?${query}` : '');
-		hit.size = Number(value('sc-bytes')) || 0;
+		hit.size = sizeOf(value('sc-bytes'));
 		hit.agent = value('cs(user-agent)').replace(/\+/g, ' ');
 		if (/%20/.test(hit.agent)) hit.agent = hit.agent.replace(/%20/g, ' ').replace(/%2520/g, ' ');
 		this.line = hit;
@@ -237,11 +239,11 @@ export class Reader {
 		const time = pick('time_iso8601', 'time_local', '@timestamp', 'timestamp', 'time', 'ts', 'StartUTC', 'StartLocal', 'msec', 'date', 'datetime');
 		hit.time = timeOf(time);
 		if (Number.isNaN(hit.time) && typeof time === 'string') hit.time = this.clf(time, 0);
-		if (Number.isNaN(hit.time)) return OTHER;
+		if (Number.isNaN(hit.time)) return NOT;
 		hit.from = word('remote_addr', 'remote_ip', 'client_ip', 'ClientHost', 'clientip', 'ip', 'remoteIp', 'remoteAddr', 'c_ip', 'ClientAddr', 'remote', 'client', 'http_x_forwarded_for').replace(/^\[?(.*?)\]?:\d+$/, (all, address: string) => (address.includes(':') === all.startsWith('[') ? address : all));
 		hit.user = word('remote_user', 'user_id', 'ClientUsername', 'user');
 		hit.host = word('host', 'RequestHost', 'http_host', 'server_name', 'vhost');
-		hit.size = Number(word('body_bytes_sent', 'bytes_sent', 'size', 'bytes', 'DownstreamContentSize', 'responseSize', 'response_size')) || 0;
+		hit.size = sizeOf(word('body_bytes_sent', 'bytes_sent', 'size', 'bytes', 'DownstreamContentSize', 'responseSize', 'response_size'));
 		const headers = inside.headers && typeof inside.headers === 'object' ? (inside.headers as Record<string, unknown>) : {};
 		const agent = pick('http_user_agent', 'user_agent', 'userAgent', 'agent', 'request_User-Agent', 'useragent') ?? headers['User-Agent'] ?? headers['user-agent'];
 		hit.agent = Array.isArray(agent) ? String(agent[0]) : typeof agent === 'string' ? agent : '';
@@ -260,6 +262,7 @@ export class Reader {
 		if (!SSH.test(program) || typeof message !== 'string') return OTHER;
 		const { said } = this;
 		said.time = Number(all.__REALTIME_TIMESTAMP) / 1000;
+		if (!Number.isFinite(said.time)) return NOT;
 		said.server = String(all._HOSTNAME ?? '');
 		said.message = message;
 		this.line = said;
@@ -307,6 +310,9 @@ export class Reader {
 	}
 }
 
+/** [02/Jan/2026:12:00:01 +0100] and the quote that the request starts with. */
+const CLOCK = /\[\d\d\/\w{3}\/\d{4}:\d\d:\d\d:\d\d[^\]["]{0,20}\] {0,2}"/;
+const sizeOf = (text: string): number => (/^\d{1,15}$/.test(text) ? Number(text) : -1);
 /** OpenSSH, and the small one that routers have. */
 const SSH = /^(?:sshd|dropbear)/;
 const ADDRESS = /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,}(?:\.\d+)*)$/i;
@@ -315,6 +321,7 @@ const ADDRESS = /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,}
 function timeOf(value: unknown): number {
 	if (typeof value === 'number' || (typeof value === 'string' && /^\d{9,19}(?:\.\d+)?$/.test(value))) {
 		let n = Number(value);
+		if (!Number.isFinite(n)) return NaN;
 		while (n > 1e14) n /= 1000;
 		return n < 1e11 ? n * 1000 : n;
 	}

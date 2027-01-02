@@ -3,6 +3,7 @@
  * sign-ins of Windows networks still show the name, which tells whose computer it is.
  */
 import { clean, le16, le32, startsWith, u16, u32, words } from './bytes';
+import { P } from './protocols';
 
 export interface SignIn {
 	/** FTP, HTTP Basic, and so on. */
@@ -150,21 +151,62 @@ export const postgresUser = (b: Uint8Array, at: number, end: number): string | u
 /** Names that forms use for a password, in the languages where that's common. */
 const SECRET = /^(?:.*[_.[-])?(?:pass|passwd|password|passwort|pwd|pw|psw|passphrase|contrasena|senha|motdepasse|mdp|wachtwoord|haslo|parola|sifre)\d?\]?$|password|passwd/i;
 const WHO = /user|login|email|e-mail|mail|account|name|^(?:uid|uname|usr|id|log|benutzer|usuario|utente)$/i;
-/** A password in a form or an address. `text`: name=value&name=value. */
-export function formSignIn(text: string): { user: string } | undefined {
-	const fields = text.split('&', 200).map((pair) => {
+const decode = (part: string): string => {
+	try {
+		return decodeURIComponent(part.replaceAll('+', ' '));
+	} catch {
+		return part;
+	}
+};
+/** Names and values of a form, in each way that browsers and apps send one. Line ends have become dots by now. */
+function fieldsOf(text: string): [name: string, value: string][] {
+	// "name":"value", as deep as it may be. The end can be missing.
+	if (/^[\s·]*[{[]/.test(text)) return [...text.matchAll(/"([^"\\]{1,60})"[\s·]*:[\s·]*(?:"((?:[^"\\]|\\.)*)"|([\d.]+))/g)].slice(0, 200).map(([, name, words, number]) => [name!, words ?? number ?? '']);
+	if (text.startsWith('--')) return [...text.matchAll(/[; ]name="([^"]{1,60})"[^·]{0,500}··(?:[^·]{1,500}··){0,5}··([^·]*)/g)].slice(0, 200).map(([, name, value]) => [name!, value!]);
+	return text.split('&', 200).map((pair) => {
 		const i = pair.indexOf('=');
-		const decode = (part: string) => {
-			try {
-				return decodeURIComponent(part.replaceAll('+', ' '));
-			} catch {
-				return part;
-			}
-		};
 		return i < 0 ? ['', ''] : [decode(pair.slice(0, i)), decode(pair.slice(i + 1))];
-	}) as [string, string][];
+	});
+}
+/** A password in a form or an address. */
+export function formSignIn(text: string): { user: string } | undefined {
+	const fields = fieldsOf(text);
 	if (!fields.some(([name, value]) => SECRET.test(name) && value)) return undefined;
 	return { user: clean(fields.find(([name, value]) => WHO.test(name) && !SECRET.test(name) && value)?.[1] ?? '').slice(0, 200) };
+}
+
+const HIDDEN = '••••';
+/** What works like a password for a while. */
+const PASS = /token|secret|api[-_]?key|session/i;
+/** An address as it may be shown in a table. */
+export const hideSecrets = (target: string): string =>
+	target
+		.replace(/(\/\/[^/?#@:\s]{0,200}):[^/?#@\s]{1,200}@/, `$1:${HIDDEN}@`)
+		.replace(/([?&;]([^=&;#?\s]{1,200})=)([^&;#\s]+)/g, (all, start: string, name: string) => (SECRET.test(decode(name)) || PASS.test(name) ? start + HIDDEN : all))
+		// Cameras: /user=admin_password=secret_channel=1
+		.replace(/([/_](?:password|passwd|pwd)=)(?:(?!_\w{1,20}=)[^&/?\s])+/gi, `$1${HIDDEN}`);
+
+/** Commands that come without a password. The rest of what somebody types can be one. */
+const MAIL = /^(?:HELO|EHLO|LHLO|MAIL|RCPT|DATA|RSET|VRFY|EXPN|HELP|NOOP|QUIT|STARTTLS|BDAT|USER|STAT|LIST|RETR|DELE|TOP|UIDL|CAPA|STLS|APOP)\b/i;
+const IMAP = /^(?:DONE$|\S+ (?:CAPABILITY|NOOP|LOGOUT|STARTTLS|SELECT|EXAMINE|CREATE|DELETE|RENAME|SUBSCRIBE|UNSUBSCRIBE|LIST|LSUB|XLIST|STATUS|APPEND|CHECK|CLOSE|UNSELECT|EXPUNGE|SEARCH|SORT|THREAD|STORE|COPY|MOVE|FETCH|UID|IDLE|ID|NAMESPACE|ENABLE|COMPRESS|GETQUOTA\w*|GETACL|MYRIGHTS)\b)/i;
+/** The first line of a packet as it may be shown in a table. Nothing but this packet is known, so what could be a password is hidden. */
+export function hideInLine(proto: number, asks: boolean, line: string): string {
+	if (proto === P.rtsp || proto === P.sip) return hideSecrets(line);
+	if (proto === P.xmpp) return line.replace(/<(auth|response|password)\b([^<>]*)>[^<]+/gi, `<$1$2>${HIDDEN}`);
+	if (!asks || !line) return line;
+	if (proto === P.telnet) return HIDDEN;
+	if (proto === P.smtp || proto === P.pop3) {
+		const known = /^(AUTH \S+|PASS) .*/i.exec(line);
+		if (known) return `${known[1]} ${HIDDEN}`;
+		// The answer to "AUTH LOGIN" is one word.
+		return MAIL.test(line) || /\s/.test(line.trim()) || /^AUTH$/i.test(line) ? line : HIDDEN;
+	}
+	if (proto === P.imap) {
+		const known = /^(\S+ (?:LOGIN (?:"(?:[^"\\]|\\.)*"|\S+)|AUTHENTICATE \S+))(.*)/i.exec(line);
+		if (known) return known[2]!.trim() ? `${known[1]} ${HIDDEN}` : line;
+		return IMAP.test(line) ? line : HIDDEN;
+	}
+	return line.replace(/^(PASS|ACCT|OPER \S+|AUTHENTICATE|AUTHINFO (?:PASS|SASL \S+)|.{0,200}?\b(?:AUTH|IDENTIFY|REQUIREPASS|MASTERAUTH|PSWD)) .*/i, `$1 ${HIDDEN}`);
 }
 
 /** What line-based protocols say about a sign-in. `side`: 0 for the client. Returns a sign-in, or whether the last one worked. */

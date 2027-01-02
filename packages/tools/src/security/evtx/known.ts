@@ -2,7 +2,7 @@
 import { uiLabel } from '@tiffin/core';
 
 /** Where an event comes from, shortened. Event IDs only mean something together with that. */
-const SOURCES: Record<string, string> = {
+const SOURCES = new Map(Object.entries({
 	'microsoft-windows-security-auditing': 'security',
 	'microsoft-windows-eventlog': 'log',
 	eventlog: 'start',
@@ -21,7 +21,7 @@ const SOURCES: Record<string, string> = {
 	msiinstaller: 'installer',
 	'application error': 'crash',
 	'application hang': 'crash'
-};
+}));
 
 export interface Known {
 	/** One sentence: what happened, and when it's worth a second look. */
@@ -114,13 +114,13 @@ const MEANS: [means: string, where: Record<string, number[]>, part?: Known['part
 const KNOWN = new Map<string, Known>();
 for (const [means, where, part] of MEANS) for (const [source, ids] of Object.entries(where)) for (const id of ids) KNOWN.set(`${source}:${id}`, { means, part });
 
-export const known = (source: string, id: number): Known | undefined => KNOWN.get(`${SOURCES[source.toLowerCase()] ?? ''}:${id}`);
+export const known = (source: string, id: number): Known | undefined => KNOWN.get(`${SOURCES.get(source.toLowerCase()) ?? ''}:${id}`);
 /** Whether the source is one that events are known of, so that others don't need a look for each of their events. */
-export const knownSource = (source: string): string => SOURCES[source.toLowerCase()] ?? '';
+export const knownSource = (source: string): string => SOURCES.get(source.toLowerCase()) ?? '';
 export const knownCount = KNOWN.size;
 
 /** Accounts and groups that are the same on every Windows computer. */
-const IDENTITIES: Record<string, string> = {
+const IDENTITIES = new Map(Object.entries({
 	'S-1-0-0': 'NULL SID',
 	'S-1-1-0': 'Everyone',
 	'S-1-5-7': 'ANONYMOUS LOGON',
@@ -135,9 +135,9 @@ const IDENTITIES: Record<string, string> = {
 	'S-1-5-32-551': 'Backup Operators',
 	'S-1-5-32-555': 'Remote Desktop Users',
 	'S-1-5-32-580': 'Remote Management Users'
-};
+}));
 const RELATIVE: Record<string, string> = { 500: 'Administrator', 501: 'Guest', 502: 'krbtgt', 512: 'Domain Admins', 513: 'Domain Users', 514: 'Domain Guests', 515: 'Domain Computers', 516: 'Domain Controllers', 518: 'Schema Admins', 519: 'Enterprise Admins' };
-export const identity = (sid: string): string | undefined => IDENTITIES[sid] ?? (/^S-1-5-21-\d+-\d+-\d+-\d+$/.test(sid) ? RELATIVE[sid.slice(sid.lastIndexOf('-') + 1)] : undefined);
+export const identity = (sid: string): string | undefined => IDENTITIES.get(sid) ?? (/^S-1-5-21-\d+-\d+-\d+-\d+$/.test(sid) ? RELATIVE[sid.slice(sid.lastIndexOf('-') + 1)] : undefined);
 
 /** Words that Windows keeps as numbers in events, for the ones that come up most. */
 const WORDS = new Map(

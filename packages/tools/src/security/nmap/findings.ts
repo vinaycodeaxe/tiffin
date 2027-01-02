@@ -22,14 +22,14 @@ const INSIDE = /^(?:mysql|mariadb|postgresql|ms-sql(?:-s)?|oracle(?:-tns)?|mongo
 const INSIDE_PORTS: Record<number, string> = { 1433: 'ms-sql-s', 1521: 'oracle', 2375: 'docker', 2379: 'etcd', 3306: 'mysql', 3389: 'ms-wbt-server', 5432: 'postgresql', 5555: 'adb', 5900: 'vnc', 5984: 'couchdb', 5985: 'wsman', 6379: 'redis', 8009: 'ajp13', 9200: 'elasticsearch', 10_250: 'kubelet', 11_211: 'memcache', 27_017: 'mongodb' };
 
 /** What scripts say when something can be used without a password. */
-const WITHOUT: Record<string, RegExp> = {
+const WITHOUT = new Map(Object.entries({
 	'ftp-anon': /anonymous ftp login allowed/i,
 	'mysql-empty-password': /account has empty password/i,
 	'ms-sql-empty-password': /login success/i,
 	'redis-info': /version|connected/i,
 	'mongodb-databases': /databases|totalsize/i,
 	'mongodb-info': /databases|totalsize/i,
-	'http-default-accounts': /valid credentials|\[.+\] at /i,
+	'http-default-accounts': /valid credentials|\[[^\]\n]{1,200}\] at /i,
 	'x11-access': /access is granted/i,
 	'smb-enum-shares': /(?:anonymous|guest|current user) access: (?:read|write)/i,
 	'vnc-info': /\bnone \(1\)/i,
@@ -39,7 +39,7 @@ const WITHOUT: Record<string, RegExp> = {
 	'docker-version': /version/i,
 	'memcached-info': /process id|version/i,
 	'http-open-proxy': /open proxy/i
-};
+}));
 const DAY = 86_400_000;
 
 function certificate(script: Script, when: number): string {
@@ -51,7 +51,7 @@ function certificate(script: Script, when: number): string {
 }
 /** Protocols that a server should no longer speak, as the scripts name them. */
 function oldTls(script: Script): string {
-	const names = script.id === 'sslv2' ? ['SSLv2'] : ['SSLv3', 'TLSv1.0', 'TLSv1.1'].filter((name) => new RegExp(`^\\s*${name.replace('.', '\\.')}:`, 'm').test(script.output));
+	const names = script.id === 'sslv2' ? ['SSLv2'] : ['SSLv3', 'TLSv1.0', 'TLSv1.1'].filter((name) => new RegExp(`^[ \\t]*${name.replace('.', '\\.')}:`, 'm').test(script.output));
 	return names.join(', ');
 }
 
@@ -66,11 +66,11 @@ export function findingsOf(scan: Scan): Finding[] {
 	const script = (one: Script, host: Host, port?: Port) => {
 		const { id, output } = one;
 		// Nmap's own words, which its scripts for known weaknesses share.
-		if (/^\s*State: (?:LIKELY )?VULNERABLE/m.test(output)) {
-			const title = /VULNERABLE:\s*\n\s*(.+)/.exec(output)?.[1]?.trim();
+		if (/^[ \t]*State: (?:LIKELY )?VULNERABLE/m.test(output)) {
+			const title = /VULNERABLE:[^\S\n]*\n\s*(\S.*)/.exec(output)?.[1]?.trim();
 			return add('weak', host, port, [id, title].filter(Boolean).join(' · '));
 		}
-		if (WITHOUT[id]?.test(output) && !/^\s*ERROR/i.test(output)) return add('open', host, port, id);
+		if (WITHOUT.get(id)?.test(output) && !/^\s*ERROR/i.test(output)) return add('open', host, port, id);
 		if (id === 'ssl-cert') {
 			const what = certificate(one, when);
 			if (what) add('certificate', host, port, what);

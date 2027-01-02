@@ -153,8 +153,9 @@ export class Capture {
 			{ name: 'Time since the first packet', value: `${(index.time.get(i) / 1e9).toFixed(6)} s`, at: -1, end: -1, keys: ['frame.time_relative'], raw: index.time.get(i) / 1e9 }
 		];
 		const context: Context = { frame, proto: talk < 0 ? 0 : index.talks.proto.get(talk) };
+		const side = index.notes.get(i) & NOTE.reply ? 1 : 0;
+		if (talk >= 0) context.asks = index.talks.client(talk) === side;
 		if (talk >= 0 && index.talks.kind.get(talk) === KIND.tcp) {
-			const side = index.notes.get(i) & NOTE.reply ? 1 : 0;
 			context.seq = index.talks.start.get(2 * talk + side);
 			context.ack = index.talks.start.get(2 * talk + 1 - side);
 			frame.push({ name: 'TCP stream', value: String(index.talks.number.get(talk)), at: -1, end: -1, keys: ['tcp.stream'], raw: index.talks.number.get(talk) });
