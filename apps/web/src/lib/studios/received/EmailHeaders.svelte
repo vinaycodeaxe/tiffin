@@ -57,6 +57,7 @@
 			'The signature doesn’t fit this key. The headers were changed, or the key is another.'
 		),
 		record: uiLabel('That isn’t a DKIM record. It has “p=” in it, and then a long key.'),
+		damaged: uiLabel('This key can’t be read. Copy the whole TXT record again.'),
 		revoked: uiLabel('{domain} doesn’t use this key any more, so nothing can be checked with it.'),
 		unknown: uiLabel('This browser can’t check this kind of signature.')
 	};

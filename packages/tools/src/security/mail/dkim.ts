@@ -143,9 +143,11 @@ export type Verdict =
 	| 'no'
 	/** That isn't a key record. */
 	| 'record'
+	/** The key in it has lost a part, or a letter of it is another. */
+	| 'damaged'
 	/** The domain took this key back. */
 	| 'revoked'
-	/** This browser doesn't know the kind of signature, or the key is too short for it. */
+	/** This browser doesn't know the kind of signature. */
 	| 'unknown';
 
 /** What people paste can be the whole answer of a DNS tool, with its name and quotes. */
@@ -171,26 +173,22 @@ export async function isSigned({ headers }: Mail, { at, algorithm }: Signature, 
 	const [, kind, hash] = /^(rsa|ed25519)-sha(1|256)$/.exec(algorithm) ?? [];
 	if (!kind) return 'unknown';
 	if (!dense(key.p)) return 'revoked';
-	let bytes: Uint8Array<ArrayBuffer>;
-	let signature: Uint8Array<ArrayBuffer>;
-	try {
-		bytes = bytesFrom(atob(dense(key.p)));
-		signature = bytesFrom(atob(dense(tagsOf(headers[at]!.value).b)));
-	} catch {
-		return 'record';
-	}
 	if ((dense(key.k).toLowerCase() || 'rsa') !== kind) return 'no';
-	const text = bytesFrom(signedText(headers, at));
+	const method = kind === 'rsa' ? { name: 'RSASSA-PKCS1-v1_5', hash: `SHA-${hash}` } : { name: 'Ed25519' };
+	let own: CryptoKey;
 	try {
-		if (kind === 'ed25519') {
-			const own = await crypto.subtle.importKey('raw', bytes, 'Ed25519', false, ['verify']);
-			// This kind signs the sum of the text, not the text.
-			return (await crypto.subtle.verify('Ed25519', own, signature, await crypto.subtle.digest('SHA-256', text))) ? 'yes' : 'no';
-		}
-		const method = { name: 'RSASSA-PKCS1-v1_5', hash: `SHA-${hash}` };
-		const own = await crypto.subtle.importKey('spki', bytes, method, false, ['verify']).catch(() => crypto.subtle.importKey('spki', enveloped(bytes), method, false, ['verify']));
-		return (await crypto.subtle.verify(method.name, own, signature, text)) ? 'yes' : 'no';
+		const bytes = bytesFrom(atob(dense(key.p)));
+		const from = (format: 'raw' | 'spki', data: Uint8Array<ArrayBuffer>) => crypto.subtle.importKey(format, data, method, false, ['verify']);
+		own = kind === 'rsa' ? await from('spki', bytes).catch(() => from('spki', enveloped(bytes))) : await from('raw', bytes);
+	} catch (error) {
+		return (error as Error).name === 'NotSupportedError' ? 'unknown' : 'damaged';
+	}
+	try {
+		const signature = bytesFrom(atob(dense(tagsOf(headers[at]!.value).b)));
+		const text = bytesFrom(signedText(headers, at));
+		// The newer kind signs the sum of the text, not the text.
+		return (await crypto.subtle.verify(method.name, own, signature, kind === 'rsa' ? text : await crypto.subtle.digest('SHA-256', text))) ? 'yes' : 'no';
 	} catch {
-		return 'unknown';
+		return 'no';
 	}
 }
