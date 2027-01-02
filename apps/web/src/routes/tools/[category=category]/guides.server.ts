@@ -199,6 +199,7 @@ export const guides: Record<Category, Guide> = {
 			'Check phishing links, APK files and email headers. Open PCAP recordings and server logs, encrypt files and remove hidden metadata. Nothing is uploaded.',
 		jobs: [
 			{ label: 'Create a strong password', tool: 'security.password' },
+			{ label: 'Check a suspicious link or message', tool: 'security.link-check' },
 			{ label: 'Look into an app before you install it', tool: 'security.apk' },
 			{ label: 'See who really sent an email', tool: 'security.email-headers' },
 			{ label: 'Remove your name from a document’s properties', tool: 'security.scrub' },

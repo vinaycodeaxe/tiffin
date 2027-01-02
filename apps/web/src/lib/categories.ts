@@ -321,7 +321,7 @@ export const toolGroups: Partial<Record<Category, ToolGroup[]>> = {
 		{
 			id: 'numbers',
 			title: 'Numbers, dates and versions',
-			tools: ['dev.timestamp', 'dev.cron', 'dev.base', 'dev.semver']
+			tools: ['dev.timestamp', 'dev.cron', 'dev.base', 'dev.semver', 'dev.chmod']
 		}
 	],
 	security: [
@@ -330,6 +330,7 @@ export const toolGroups: Partial<Record<Category, ToolGroup[]>> = {
 			title: 'Protect files and passwords',
 			tools: [
 				'security.password',
+				'security.password-check',
 				'security.encrypt',
 				'security.decrypt',
 				'security.note',
@@ -346,13 +347,20 @@ export const toolGroups: Partial<Record<Category, ToolGroup[]>> = {
 				'security.mask',
 				'security.spreadsheet',
 				'security.har',
-				'security.clean-link'
+				'security.clean-link',
+				'security.fingerprint'
 			]
 		},
 		{
 			id: 'suspicious',
 			title: 'Check something suspicious',
-			tools: ['security.email-headers', 'security.apk', 'security.macros', 'security.checksum']
+			tools: [
+				'security.link-check',
+				'security.email-headers',
+				'security.apk',
+				'security.macros',
+				'security.checksum'
+			]
 		},
 		{
 			id: 'inside',
@@ -362,7 +370,14 @@ export const toolGroups: Partial<Record<Category, ToolGroup[]>> = {
 		{
 			id: 'network',
 			title: 'Your network and servers',
-			tools: ['security.server-log', 'security.pcap', 'security.evtx', 'security.nmap']
+			tools: [
+				'security.server-log',
+				'security.pcap',
+				'security.evtx',
+				'security.nmap',
+				'security.subnet',
+				'security.ssh-key'
+			]
 		},
 		{
 			id: 'website',
@@ -372,10 +387,15 @@ export const toolGroups: Partial<Record<Category, ToolGroup[]>> = {
 				'security.secrets',
 				'security.certificate',
 				'security.make-certificate',
-				'security.hash-kind'
+				'security.hash-kind',
+				'security.cvss'
 			]
 		},
-		{ id: 'practice', title: 'Puzzles and practice', tools: ['security.privacy-ctf'] }
+		{
+			id: 'practice',
+			title: 'Puzzles and practice',
+			tools: ['security.practice-lab', 'security.cipher', 'security.privacy-ctf']
+		}
 	],
 	calculator: [
 		{

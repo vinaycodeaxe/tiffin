@@ -77,7 +77,7 @@ export const subnet = defineTool({
 	summary: 'Work out IPv4 and IPv6 networks, split them, and compare ranges and lists.',
 	category: 'security',
 	keywords: ['subnet calculator', 'cidr calculator', 'ip calculator', 'ipv4', 'ipv6', 'subnet mask', 'wildcard mask', 'vlsm calculator', 'ip range to cidr', 'cidr to ip range', 'network address', 'broadcast address', 'supernet', 'merge cidr', 'overlapping subnets', 'aws subnet', 'azure subnet', 'ccna'],
-	icon: 'network',
+	icon: 'ethernet-port',
 	kind: 'studio',
 	accepts: [],
 	produces: ['text/csv'],
