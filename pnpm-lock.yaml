@@ -385,6 +385,9 @@ importers:
       '@tiffin/core':
         specifier: workspace:*
         version: link:../core
+      '@virustotal/yara-x':
+        specifier: 1.25.0
+        version: 1.25.0
       '@visioncortex/vtracer':
         specifier: 1.0.0
         version: 1.0.0
@@ -1529,6 +1532,9 @@ packages:
   '@typescript-eslint/visitor-keys@8.75.0':
     resolution: {integrity: sha512-uuz/zMKujKQzgU4k5ehS/H85l1tWgRq6W4Lk2YsQqPeNwM4YuiP1ri/jlhow3UZvGOdbVuphzKLojMml5YTEJQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@virustotal/yara-x@1.25.0':
+    resolution: {integrity: sha512-EGTlU1zsvXbpgn5o5iXxIq8p8CwTrb2R6BI6MwWGCIzeECPvKqUGpr3sREqghpzt/pn75yz3bJStlgMdGZv9Fg==}
 
   '@visioncortex/vtracer@1.0.0':
     resolution: {integrity: sha512-KA3IvAGpKeMFCLo3BxsQRlBrHKjlBUnn497uWS/sUwbrOyHEtbqROPdoPq15v3lkACt3WK7zLMp6pmHUbEebIg==}
@@ -3809,6 +3815,8 @@ snapshots:
     dependencies:
       '@typescript-eslint/types': 8.75.0
       eslint-visitor-keys: 5.0.1
+
+  '@virustotal/yara-x@1.25.0': {}
 
   '@visioncortex/vtracer@1.0.0': {}
 

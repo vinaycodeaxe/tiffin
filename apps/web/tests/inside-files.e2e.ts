@@ -205,3 +205,90 @@ test('image steganography: finds what a sample and other programs hide', async (
 	await button(page, 'Look at its bytes in the hex editor').click();
 	await expect(page.getByRole('application', { name: 'Bytes of behind.jpg' })).toBeVisible();
 });
+
+const rules = (page: Page) => page.getByRole('textbox', { name: 'Rules' });
+const match = (page: Page, file: string) =>
+	page
+		.getByRole('region', { name: 'Results' })
+		.getByRole('listitem')
+		.filter({ has: page.getByRole('heading', { name: file }) });
+
+test('yara rule tester: mistakes at their line, a sample, and results to save', async ({
+	page
+}) => {
+	await page.goto('tools/yara-rule-tester');
+	await layout(page);
+	await rules(page).fill(
+		'rule canary : bird {\n  strings:\n    $a = "sing"\n  condition: $a and $b\n}'
+	);
+	await expect(page.getByText('The rules can’t run yet. Problems: 1')).toBeVisible();
+	await expect(page.getByText('unknown pattern `$b`')).toBeVisible();
+	await layout(page);
+	await button(page, 'Line 4').click();
+	await expect(rules(page)).toBeFocused();
+	// The wrong word is chosen, so typing takes its place.
+	await page.keyboard.type('filesize < 99');
+	await expect(page.getByText('The rules can run.')).toBeVisible();
+	await page
+		.locator('input[type=file][multiple]')
+		.first()
+		.setInputFiles([
+			{ name: 'song.txt', mimeType: 'text/plain', buffer: Buffer.from('They sing, and sing.') },
+			{ name: 'quiet.txt', mimeType: 'text/plain', buffer: Buffer.from('They rest.') }
+		]);
+	await button(page, 'Run on 2 files').click();
+	await expect(page.getByText('Files with a match: 1 of 2')).toBeVisible();
+	await expect(match(page, 'song.txt')).toContainText('canary');
+	await expect(match(page, 'song.txt').getByText('0xF')).toBeVisible();
+	const [csv] = await Promise.all([
+		page.waitForEvent('download'),
+		button(page, 'Save as CSV').click()
+	]);
+	expect((await downloaded(csv)).toString().split('\r\n').slice(0, 3)).toEqual([
+		'File,Rule,Tags,Pattern,Offset,Length,Bytes,Problem',
+		'song.txt,canary,bird,$a,5,4,73 69 6E 67,',
+		'song.txt,canary,bird,$a,15,4,73 69 6E 67,'
+	]);
+	await nothingStored(page, /canary|sing/);
+
+	page.once('dialog', (dialog) => void dialog.accept());
+	await page.goto('tools/yara-rule-tester');
+	await button(page, 'Try a sample').click();
+	await expect(page.getByText('Files with a match: 4 of 5')).toBeVisible();
+	await expect(match(page, 'notes.txt')).toContainText('wrong_extension');
+	await expect(match(page, 'noise.bin')).toContainText('looks_packed');
+	await layout(page);
+});
+
+test('yara rule tester: a ZIP with a password, and a rule without an end', async ({ page }) => {
+	await page.goto('tools/yara-rule-tester');
+	await button(page, 'Words in a text').click();
+	await page
+		.locator('input[type=file][multiple]')
+		.first()
+		.setInputFiles({
+			name: 'menus.zip',
+			mimeType: 'application/zip',
+			buffer: readFileSync(
+				new URL('../../../packages/tools/test/fixtures/yara/menus.zip', import.meta.url)
+			)
+		});
+	await button(page, 'Run on 3 files').click();
+	await expect(match(page, 'menus.zip')).toContainText('“menus.zip” is password-protected.');
+	await page.getByLabel('Password (only if the ZIP has one)').fill('open sesame');
+	await page.keyboard.press('Enter');
+	await expect(match(page, 'menus.zip/menus/monday.txt')).toContainText('lunch_menu');
+	await expect(page.getByText('Files with a match: 1 of 3')).toBeVisible();
+
+	await rules(page).fill(
+		// WebKit can only end a loop that leaves WebAssembly now and then, as for reading a byte.
+		'rule endless { condition: for any i in (0..100000000000) : ( uint8(i) == 300 ) }'
+	);
+	await expect(page.getByText('The rules or files have changed since.')).toBeVisible();
+	await rules(page).press('ControlOrMeta+Enter');
+	await button(page, 'Cancel').click();
+	await expect(page.getByText('Cancelled.')).toBeVisible();
+	await rules(page).fill('rule quick { condition: filename == "sunday.txt" }');
+	await rules(page).press('ControlOrMeta+Enter');
+	await expect(match(page, 'menus.zip/menus/sunday.txt')).toContainText('quick');
+});

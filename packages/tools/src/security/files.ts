@@ -71,3 +71,40 @@ export const steganography = defineTool({
 		]
 	}
 });
+
+export const yaraTester = defineTool({
+	id: 'security.yara',
+	version: 1,
+	title: 'YARA rule tester',
+	summary: 'Write YARA rules, see mistakes as you type, and run them on files, a folder or a ZIP.',
+	category: 'security',
+	keywords: ['yara online', 'yara rules', 'yara-x', 'yar file', 'yara scanner', 'malware analysis', 'threat hunting', 'detection rules', 'pattern matching'],
+	icon: 'scan-search',
+	kind: 'studio',
+	accepts: ['.yar', '.yara'],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'yara',
+	temporary: true,
+	maxFiles: 2000,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'YARA rule tester online: run rules, upload nothing',
+		answer: 'Write or paste YARA rules, see mistakes at their line and run them on files, a folder or a ZIP. Your samples stay on your device.',
+		steps: ['Paste your rules, open a .yar file or start with an example. Mistakes show at their line.', 'Add files, a folder or a ZIP, and run the rules.', 'Read which rules match and where, and save the results as CSV or JSON.'],
+		limits: [
+			'The engine is YARA-X 1.25, about 2 MB to download the first time. It follows YARA with a few differences, and has no “magic” or “cuckoo” module.',
+			'Files of up to 256 MB, or 100 MB on a phone or tablet. A rule that takes more than 30 seconds for a file is stopped.',
+			'The first 100 places of each pattern are listed.',
+			'Safari can’t always end a rule at once. If your device stays busy after you stop one, close the tab.'
+		],
+		faq: [
+			{ q: 'What is a YARA rule?', a: 'It describes a kind of file: the text or bytes to look for, and a condition that says when they count. People who study malware share such rules, but they can describe any file.' },
+			{ q: 'Is my sample uploaded?', a: 'No. The rules run in this browser, offline too. Files in a ZIP are unpacked in memory only, also if it has a password.' },
+			{ q: 'Does no match mean that a file is harmless?', a: 'No. It only means that these rules found nothing in it. An antivirus program knows far more, and can miss something as well.' },
+			{ q: 'Why does a rule say “unknown identifier”?', a: 'Some programs give rules values of their own. Here they’re filename, filepath and extension. With the yara command, set them with -d.' }
+		]
+	}
+});

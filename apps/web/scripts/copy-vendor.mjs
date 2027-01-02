@@ -251,6 +251,26 @@ cpSync(
 	join(vendor, 'harper/harper_wasm_slim_bg.wasm')
 );
 
+// YARA-X (BSD-3-Clause) for the YARA rule tester: 6 MB, 2 MB of them to download, fetched when rules are first checked. The
+// package has no licence file and doesn't name the Rust crates compiled in; licenses/notices/@virustotal/yara-x/ has both.
+const yara = pkgDir('@virustotal/yara-x');
+const YARA = '1.25.0';
+const yaraInstalled = JSON.parse(readFileSync(join(yara, 'package.json'), 'utf8')).version;
+if (yaraInstalled !== YARA)
+	throw new Error(
+		`@virustotal/yara-x ${yaraInstalled} is installed, but the notices of its Rust crates are for ${YARA}: run tools/yara-x/notices.mjs, check the two other files beside them, and update YARA in copy-vendor.mjs`
+	);
+mkdirSync(join(vendor, 'yara-x'), { recursive: true });
+cpSync(join(yara, 'pkg/yara_x_js.js'), join(vendor, 'yara-x/yara-x.mjs'));
+cpSync(join(yara, 'pkg/yara_x_js_bg.wasm'), join(vendor, 'yara-x/yara-x.wasm'));
+const yaraNotices = join(here, '../licenses/notices/@virustotal/yara-x');
+writeFileSync(
+	join(vendor, 'yara-x/LICENSE.txt'),
+	['YARA-X-LICENSE.txt', 'rust-std-LICENSE.txt', 'rust-crates.txt']
+		.map((f) => readFileSync(join(yaraNotices, f), 'utf8').trim())
+		.join('\n\n\n') + '\n'
+);
+
 // LibreOffice's WebAssembly glue for the Office engine, without run-time code generation (office-glue.mjs).
 // The engine itself (soffice.wasm + soffice.data, 236 MiB) is downloaded from PACKS_URL (office-pack.mjs).
 const office = pkgDir('@matbee/libreoffice-converter', requireFromWeb);

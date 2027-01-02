@@ -41,6 +41,7 @@ const related: Record<string, string[]> = {
 	'security.hex': [
 		'security.file-type',
 		'security.stego',
+		'security.yara',
 		'security.checksum',
 		'archive.extract',
 		'image.exif',
@@ -52,6 +53,13 @@ const related: Record<string, string[]> = {
 		'security.encrypt',
 		'security.note',
 		'image.compare'
+	],
+	'security.yara': [
+		'security.hex',
+		'security.file-type',
+		'security.checksum',
+		'dev.regex',
+		'archive.extract'
 	],
 	'security.file-type': [
 		'security.checksum',

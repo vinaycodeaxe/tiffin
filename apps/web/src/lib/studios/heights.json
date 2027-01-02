@@ -181,5 +181,6 @@
 	"voice-recorder": [78, 78],
 	"whatsapp-chat-to-pdf": [316, 341],
 	"word-search-maker": [1314, 828],
-	"yaml-to-json-converter": [1203, 578]
+	"yaml-to-json-converter": [1203, 578],
+	"yara-rule-tester": [999, 530]
 }
