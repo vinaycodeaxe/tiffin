@@ -66,15 +66,20 @@ function change(text: string, before: number, isFolder: boolean): number {
 
 export interface Command {
 	mode: number;
+	/** The mode as it was written, such as `u+x`. */
+	written: string;
 	/** What stands before the mode, such as `sudo chmod -R`, and after it. */
 	start: string;
 	names: string;
+	/** In letters, so what it does depends on what was there before. */
+	isChange: boolean;
 }
 /** Reads a command. Letters such as `u+x` change what was there before. */
 export function readCommand(text: string, before: number, isFolder: boolean): Command {
-	const [, start, mode, names] = /^\s*(?:[$#]\s+)?((?:sudo\s+)?chmod(?:\s+-(?:-(?=\s)|(?![-rwxXstugoa,+=]*(?:\s|$))\S+))*)\s+(\S+)\s*(.*?)\s*$/s.exec(text) ?? [];
+	const [, start = 'chmod', mode, names] = /^\s*(?:[$#]\s+)?(?:((?:sudo\s+)?chmod(?:\s+-(?:-(?=\s)|(?![-rwxXstugoa,+=]*(?:\s|$))\S+))*)\s+)?(\S+)\s*(.*?)\s*$/s.exec(text) ?? [];
 	if (!mode) throw new ToolError(uiLabel('This isn’t a chmod command that can be read. Example: chmod u+x,go-w script.sh'));
-	return { mode: /^\d/.test(mode) ? readNumber(mode) : change(mode, before, isFolder), start: start!.replace(/\s+/g, ' '), names: names! };
+	const isChange = !/^\d/.test(mode);
+	return { mode: isChange ? change(mode, before, isFolder) : readNumber(mode), written: mode, start: start.replace(/\s+/g, ' '), names: names!, isChange };
 }
 /** `u=rwx,go=rx`. With a capital X, only folders and programs get the right to run. */
 export function wordsOf(mode: number, x = 'x'): string {
@@ -96,8 +101,8 @@ export function notesOn(mode: number, isFolder: boolean): Note[] {
 	const [owner, group, others] = [mode >> 6, mode >> 3, mode].map((part) => part & 7) as [number, number, number];
 	const everyPart = [owner, group, others];
 	if (others & 2 && !isFolder) add(true, uiLabel('Everybody on this computer can change it, and so can a website’s program that somebody took over. Give this right to a group instead.'));
-	else if (others & 2 && mode & STICKY) add(false, uiLabel('Everybody can put files into it, but only delete their own. The folder /tmp works like this.'));
-	else if (others & 2) add(true, uiLabel('Everybody on this computer can add, rename and delete files in it, and so can a website’s program that somebody took over. Give this right to a group instead.'));
+	else if ((others & 3) === 3 && mode & STICKY) add(false, uiLabel('Everybody can put files into it, but only delete their own. The folder /tmp works like this.'));
+	else if (isFolder && (others & 3) === 3) add(true, uiLabel('Everybody on this computer can add, rename and delete files in it, and so can a website’s program that somebody took over. Give this right to a group instead.'));
 	if (!isFolder && mode & 0o111) {
 		if (mode & SETUID) add(true, uiLabel('Whoever runs it has the rights of its owner. If that’s root, a mistake in the program can open the whole computer. Only some system programs need this.'));
 		if (mode & SETGID) add(true, uiLabel('Whoever runs it has the rights of its group. Only some system programs need this.'));

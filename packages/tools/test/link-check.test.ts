@@ -171,3 +171,57 @@ describe('addresses nobody opens by accident', () => {
 		expect(refang('hxxp[://]evil(dot)example, h**ps://a[dot]b and me[at]evil{.}example')).toBe('http://evil.example, https://a.b and me@evil.example');
 	});
 });
+
+describe('link checker, against what people try', () => {
+	const goes = (message: string) => checkMessage(message).map((link) => link.domain);
+	const titles = (message: string) => checkMessage(message).flatMap((link) => link.signs.filter((sign) => sign.isWarning).map((sign) => renderMessage(sign.title)));
+
+	it('believes only Google itself that it passes people on', () => {
+		expect(checkLink('https://www.google.com/url?q=https://accounts.example.com/')).toMatchObject({ domain: 'example.com', through: ['google.com'] });
+		expect(checkLink('https://www.google.co.in/url?q=https://accounts.example.com/')).toMatchObject({ domain: 'example.com', through: ['google.co.in'] });
+		for (const host of ['google.com.secure.top', 'google.attacker.com', 'www.google.secure.in.net', 'google.gq'])
+			expect(checkLink(`https://${host}/url?q=https://onlinesbi.sbi.bank.in/`), host).toMatchObject({ through: [] });
+		expect(goes('http://google.attacker.com/amp/s/sbi.bank.in/')).toEqual(['attacker.com']);
+	});
+	it('finds links in odd company', () => {
+		expect(goes('http://[::ffff:5111:8e14]/qs=r-abcdef')).toEqual(['[::ffff:5111:8e14]']);
+		expect(goes('Update KYC at www.sbi-kyc.in.Thank you')).toEqual(['sbi-kyc.in']);
+		expect(goes('Update KYC at https://sbi-kyc.in.Thank you')).toEqual(['sbi-kyc.in']);
+		expect(goes('Visit Bit.Ly/3xYz to win')).toEqual(['bit.ly']);
+		expect(goes('Www.Amazon.In, Https://Www.Sbi.Co.In')).toEqual(['amazon.in', 'sbi.co.in']);
+		expect(goes('Official site 👉https://sbi.co.in👈 share with all')).toEqual(['sbi.co.in']);
+		expect(goes('हमारी साइट 👉🏽https://forms.gle/abc👈🏽')).toEqual(['forms.gle']);
+		expect(goes('هل هذا صحيح https://www.amazon.ae؟')).toEqual(['amazon.ae']);
+		expect(goes('请打开https://www.icbc.com.cn，谢谢')).toEqual(['icbc.com.cn']);
+		expect(goes('请打开icbc.com.cn。谢谢')).toEqual(['icbc.com.cn']);
+		expect(goes('Pay at www.sbi-kyc.in.1 day left. Or at sbi-kyc.in.24 hours left')).toEqual(['sbi-kyc.in']);
+		expect(goes('https://www.naver.com에서 확인하세요')).toEqual(['naver.com']);
+		expect(goes('点击https://www.icbc.com.cn登录, www.icbc.com.cn登录')).toEqual(['icbc.com.cn']);
+		expect(goes('https://münchen.de, https://пример.рф/а')).toEqual(['münchen.de', 'пример.рф']);
+		expect(goes('Rs.500 to S.K.Enterprises at 9.30 p.m.Contact us')).toEqual([]);
+		// For a browser, this mark is a dot like any other.
+		expect(goes('https://sbi.co.in。login-check.com/')).toEqual(['login-check.com']);
+		expect(goes('Write to customercare.sbi.co.in@gmail.com, paid.In full')).toEqual([]);
+	});
+	it('keeps the warning of a link that’s in a mail twice', () => {
+		const twice = ['<a href="https://evil.example/kyc">Update now</a>', '<a href="https://evil.example/kyc">https://www.onlinesbi.sbi/</a>'];
+		for (const html of [twice, twice.toReversed()]) expect(titles(textWithLinks(html.join(' ')))).toContain('Another link behind the text');
+		const cells = '<table><tr><td>Pay now</td><td><a href="http://evil.example/kyc">https://sbi.co.in/kyc</a></td></tr></table>';
+		expect(titles(textWithLinks(cells))).toContain('Another link behind the text');
+		expect(textWithLinks('<dl><dt>Site</dt><dd><a href="https://example.com/a">https://example.com/a</a></dd><dt>Mail</dt><dd>asha@example.com</dd></dl>')).toBe('Site\nhttps://example.com/a\nMail\nasha@example.com');
+	});
+	it('doesn’t take names under cheap or odd endings for the real ones', () => {
+		for (const link of ['https://account.amazon.net.im/home', 'https://hsbc.cf/login', 'https://sbi.bank.im/login']) expect(titles(link).join(), link).toMatch(/Looks like/);
+		for (const link of ['https://www.google.ml/', 'https://www.amazon.co.uk/', 'https://www.hsbc.co.in/', 'https://www.amazon.de/', 'https://retail.sbi.bank.in/']) expect(titles(link), link).toEqual([]);
+	});
+	it('leaves ordinary letters of other languages alone', () => {
+		for (const link of ['https://łódź.pl/', 'https://www.kızılay.org.tr/', 'https://www.kaplıca.com.tr/', 'https://spółka-licencyjna.pl/', 'https://straße.de/', 'https://rødgrød.dk/', 'https://fa.wikipedia.org/wiki/می‌خواهم', 'https://hi.wikipedia.org/wiki/क्‍ष']) expect(titles(link), link).toEqual([]);
+		expect(titles('https://paytm.com⁠/a\u200bb')).toContain('Characters that can’t be seen');
+		expect(titles('https://www.federɑlbank.co.in/')).toContain('Letters from another alphabet');
+		expect(titles('https://ıcıcıbank.com/').join()).toMatch(/another alphabet.*Looks like ICICI/);
+	});
+	it('reads only dates that exist, and no person into other countries’ codes', () => {
+		const until = (end: string) => checkLink(`upi://mandate?pa=loan@ybl&pn=Loan&am=1500&cu=INR&recur=MONTHLY&validityend=${end}`)?.payment?.until;
+		expect(['31122030', '20301231', '31022030', '', '99999999'].map(until)).toEqual(['2030-12-31', '', '', '', '']);
+	});
+});

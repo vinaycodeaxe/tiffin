@@ -12,7 +12,8 @@
 		SETUID,
 		STICKY,
 		USUAL,
-		wordsOf
+		wordsOf,
+		type Command
 	} from '@tiffin/tools/dev/chmod';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { cancelQueryWrite, readQuery, writeQuery } from '#lib/url-state.js';
@@ -55,7 +56,7 @@
 	let start = $state('chmod');
 	let names = $state('');
 	/** What somebody types, which needn't be right yet, and the mode when they began. */
-	let typing = $state<{ field: Field; text: string; before: number }>();
+	let typing = $state<{ field: Field; text: string; before: number; read?: Command }>();
 	let error = $state<UiMessage>('');
 
 	const command = $derived(
@@ -63,9 +64,20 @@
 	);
 	const shown = $derived({ number: numberOf(mode), letters: lettersOf(mode), command });
 	const valueOf = (field: Field) => (typing?.field === field ? typing.text : shown[field]);
+	/** What somebody typed, as long as it's right: `chmod -R a+rX www` does something else than its number. */
+	const copied = $derived(
+		typing?.read && !error ? `${start} ${typing.read.written} ${names}`.trim() : command
+	);
 	const notes = $derived(notesOn(mode, isFolder));
-	const words = $derived(`chmod ${wordsOf(mode)} ${names || (isFolder ? 'folder' : 'file')}`);
-	const everything = $derived(`chmod -R ${wordsOf(mode, 'X')} ${names || 'folder'}`);
+	/** With -R, it's for a folder and everything in it. */
+	const IS_DEEP = /\s(?:-[a-zA-Z]*R|--recursive)/;
+	const isDeep = $derived(IS_DEEP.test(start));
+	// Only folders and programs get the right to run then, and no program gets setuid or setgid.
+	const deepWords = $derived(wordsOf(mode & 0o777, 'X'));
+	const words = $derived(
+		[start, isDeep ? deepWords : wordsOf(mode), names || (isFolder ? 'folder' : 'file')].join(' ')
+	);
+	const everything = $derived(`chmod -R ${deepWords} ${names || 'folder'}`);
 
 	function set(next: number) {
 		mode = next;
@@ -82,7 +94,12 @@
 				const read = readLetters(text);
 				mode = read.mode;
 				isFolder = read.isFolder ?? isFolder;
-			} else ({ mode, start, names } = readCommand(text, before, isFolder));
+			} else {
+				isFolder ||= IS_DEEP.test(text);
+				const read = readCommand(text, before, isFolder);
+				({ mode, start, names } = read);
+				typing = { field, text, before, read };
+			}
 		} catch (e) {
 			error = messageDetail(e);
 		}
@@ -226,7 +243,7 @@
 				</div>
 				{@render field('command', tr('Command'))}
 				{#if error}<p class="problem" id="chmod-error" role="alert">{tr(error)}</p>{/if}
-				{#if typing?.field === 'command' && !error && typing.before !== mode}
+				{#if typing?.read?.isChange && !error}
 					<p role="status">
 						{tr('It makes {after} out of {before}.', {
 							after: numberOf(mode),
@@ -235,11 +252,11 @@
 					</p>
 				{/if}
 				<div class="row">
-					<CopyButton text={command} label={tr('Copy command')} variant="primary" size="md" />
+					<CopyButton text={copied} label={tr('Copy command')} variant="primary" size="md" />
 				</div>
 				<p class="hint">{tr('The same with letters:')}</p>
 				{@render line(words)}
-				{#if isFolder}
+				{#if isFolder && !isDeep}
 					<p class="hint">
 						{tr(
 							'For everything in it, too. The capital X opens the folders in it, without making every file a program:'
@@ -332,9 +349,16 @@
 		border-block-start: 1px solid var(--line);
 	}
 	tbody th {
+		inline-size: 32%;
 		padding-inline-end: var(--s-2);
 		text-align: start;
 		overflow-wrap: anywhere;
+		hyphens: auto;
+	}
+	@media (width < 400px) {
+		th {
+			font-size: var(--fs-14);
+		}
 	}
 	td label {
 		display: grid;

@@ -25,11 +25,19 @@
 		'3.1': 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N'
 	};
 	const SITE = 'first.org/cvss';
-	const BASE: [Group, title: UiMessage][] = [
+	const TITLES: [Group, title: UiMessage][] = [
 		['attack', uiLabel('How it’s attacked')],
 		['harm', uiLabel('Harm to the weak system')],
-		['others', uiLabel('Harm to other systems')]
+		['others', uiLabel('Harm to other systems')],
+		['today', uiLabel('What’s known today')],
+		['needs', uiLabel('In your own systems')],
+		['changed', uiLabel('What’s different there')]
 	];
+	/** Version 3.1 doesn't keep the weak system and others apart: what suffers most counts. */
+	const titleOf = (group: Group) =>
+		group === 'harm' && version === '3.1'
+			? uiLabel('Harm where it’s greatest')
+			: TITLES.find(([one]) => one === group)![1];
 
 	let version = $state<Version>('4.0');
 	let values = $state<Record<Version, Values>>({ '4.0': startOf('4.0'), '3.1': startOf('3.1') });
@@ -45,6 +53,12 @@
 	const inGroup = (group: Group) => metrics.filter((metric) => metric.group === group);
 	const isSet = (...groups: Group[]) =>
 		metrics.some(({ id, group }) => groups.includes(group) && own[id] !== 'X');
+	/** They stay as somebody leaves them, but show what a vector brings along. */
+	let isOpen = $state({ today: false, needs: false });
+	function openWhatIsSet() {
+		if (isSet('today')) isOpen.today = true;
+		if (isSet('needs', 'changed')) isOpen.needs = true;
+	}
 	const more = $derived(inGroup('more').filter(({ id }) => own[id] !== 'X'));
 	const chosen = ({ id, options }: Metric) => options.find(({ code }) => code === own[id])!;
 
@@ -62,6 +76,7 @@
 			typed = undefined;
 			error = '';
 			if (read.isOld) note = 'old';
+			openWhatIsSet();
 		} catch (e) {
 			typed = text;
 			error = text.trim() ? messageDetail(e) : '';
@@ -79,15 +94,17 @@
 	const report = $derived(
 		[
 			summary,
-			'',
-			...metrics
-				.filter(
-					({ id, group }) =>
-						group === 'attack' ||
-						((group === 'harm' || group === 'others') && own[id] !== 'N') ||
-						((group === 'today' || group === 'needs') && own[id] !== 'X')
-				)
-				.map((metric) => `- ${tr(metric.question)} ${tr(chosen(metric).text)}`)
+			...TITLES.flatMap(([group]) => {
+				const none = group === 'harm' || group === 'others' ? 'N' : group === 'attack' ? '' : 'X';
+				const lines = inGroup(group)
+					.filter(({ id }) => own[id] !== none)
+					// For the weak system and for others, these questions are the same.
+					.map((metric) => {
+						const id = group === 'changed' ? ` (${metric.id})` : '';
+						return `- ${tr(metric.question)}${id} ${tr(chosen(metric).text)}`;
+					});
+				return lines.length ? ['', tr(titleOf(group)), ...lines] : [];
+			})
 		].join('\n')
 	);
 
@@ -137,6 +154,7 @@
 				version = next;
 				typed = note = undefined;
 				error = '';
+				openWhatIsSet();
 			}
 		}
 		options={[
@@ -200,11 +218,11 @@
 		</div>
 	</section>
 
-	{#each BASE as [group, title] (group)}
+	{#each ['attack', 'harm', 'others'] as const as group (group)}
 		{@const own = inGroup(group)}
 		{#if own.length}
 			<section class="card pane" aria-labelledby={`cvss-${group}`}>
-				<h2 id={`cvss-${group}`}>{tr(title)}</h2>
+				<h2 id={`cvss-${group}`}>{tr(titleOf(group))}</h2>
 				<div class="metrics">
 					{#each own as metric (version + metric.id)}{@render choice(metric)}{/each}
 				</div>
@@ -212,24 +230,24 @@
 		{/if}
 	{/each}
 
-	<details class="card pane" open={isSet('today')}>
+	<details class="card pane" bind:open={isOpen.today}>
 		<summary>
-			<h2>{tr('What’s known today')}</h2>
+			<h2>{tr(titleOf('today'))}</h2>
 			<span class="hint">{tr('Optional. It can only lower the score.')}</span>
 		</summary>
 		<div class="metrics">
 			{#each inGroup('today') as metric (version + metric.id)}{@render choice(metric)}{/each}
 		</div>
 	</details>
-	<details class="card pane" open={isSet('needs', 'changed')}>
+	<details class="card pane" bind:open={isOpen.needs}>
 		<summary>
-			<h2>{tr('In your own systems')}</h2>
+			<h2>{tr(titleOf('needs'))}</h2>
 			<span class="hint">{tr('Optional. It makes the score fit your organisation.')}</span>
 		</summary>
 		<div class="metrics">
 			{#each inGroup('needs') as metric (version + metric.id)}{@render choice(metric)}{/each}
 		</div>
-		<h3>{tr('What’s different there')}</h3>
+		<h3>{tr(titleOf('changed'))}</h3>
 		<div class="changed">
 			{#each inGroup('changed') as metric (version + metric.id)}
 				<label class="field">

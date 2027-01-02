@@ -82,6 +82,14 @@
 	}
 	onDestroy(clear);
 
+	/** How many characters came in at once. */
+	function addedTo(before: string, after: string): number {
+		let [start, end] = [0, 0];
+		while (start < before.length && before[start] === after[start]) start++;
+		const most = Math.min(before.length, after.length) - start;
+		while (end < most && before.at(-1 - end) === after.at(-1 - end)) end++;
+		return after.length - start - end;
+	}
 	function build(choices: string[] | (() => string)) {
 		const piece = typeof choices === 'function' ? choices() : choices[randomInt(choices.length)]!;
 		// Nobody's own password becomes part of it, or visible.
@@ -144,9 +152,10 @@
 				aria-describedby="password-check-hint"
 				value={password}
 				oninput={(e) => {
-					password = e.currentTarget.value;
-					// Somebody begins anew, perhaps with one of their own.
-					if (built && password.length < 2) built = visible = false;
+					const next = e.currentTarget.value;
+					// Somebody begins anew, perhaps with one of their own, or has pasted it.
+					if (built && (next.length < 2 || addedTo(password, next) > 1)) built = visible = false;
+					password = next;
 				}}
 			/>
 			<Button

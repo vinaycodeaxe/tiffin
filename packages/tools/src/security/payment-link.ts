@@ -23,6 +23,8 @@ export interface PaymentRequest {
 const UPI = /^(?:upi|gpay|tez|phonepe|ppe|paytmmp|paytm|bhim|credpay|cred|mobikwik|amazonpay|upiglobal):\/\/(?:upi\/|cash_wallet)?(pay|mandate)\/?\?(.*)$/is;
 const INTENT = /^intent:\/\/(?:upi\/)?(pay|mandate)\/?\?([^#]*)#Intent;/i;
 
+/** One that exists. Codes can have anything in this place. */
+const isDate = (iso: string) => /^\d{4}-\d\d-\d\d$/.test(iso) && !Number.isNaN(Date.parse(iso)) && new Date(iso).toISOString().startsWith(iso);
 function fromUpi(text: string): PaymentRequest | undefined {
 	const [, action = '', query = ''] = INTENT.exec(text) ?? UPI.exec(text) ?? [];
 	if (!action) return undefined;
@@ -31,11 +33,11 @@ function fromUpi(text: string): PaymentRequest | undefined {
 	const pay = readUpi(`upi://pay?${plain}`);
 	const values = new URLSearchParams(plain);
 	const get = (key: string) => values.get(key)?.trim() ?? '';
-	const [, day, month, year] = /^(\d{2})(\d{2})(\d{4})$/.exec(get('validityend')) ?? [];
+	const end = get('validityend').replace(/^(\d{2})(\d{2})(\d{4})$/, '$3-$2-$1');
 	return {
 		to: pay?.vpa ?? '', name: pay?.name ?? get('pn'), amount: pay?.amount ?? 0, currency: 'INR', asks: pay?.asks ?? '', note: pay?.note ?? get('tn'),
 		isRepeating: action.toLowerCase() === 'mandate' && get('recur').toUpperCase() !== 'ONETIME',
-		until: year ? `${year}-${month}-${day}` : '',
+		until: isDate(end) ? end : '',
 		isPerson: get('mc') === '0000'
 	};
 }
@@ -73,7 +75,9 @@ function fromShopCode(text: string): PaymentRequest | undefined {
 	const isPlain = /^\d+(?:\.\d+)?$/.test(amount);
 	return {
 		to: upi, name: fields.get('59') ?? '', amount: isPlain ? Number(amount) : 0, currency: CURRENCIES[fields.get('53') ?? ''] ?? '', asks: isPlain ? '' : amount,
-		note: fieldsOf(fields.get('62') ?? '')?.get('08') ?? '', isRepeating: false, until: '', isPerson: fields.get('52') === '0000'
+		note: fieldsOf(fields.get('62') ?? '')?.get('08') ?? '', isRepeating: false, until: '',
+		// In other countries, 0000 only means that no kind of shop was given.
+		isPerson: !!upi && fields.get('52') === '0000'
 	};
 }
 

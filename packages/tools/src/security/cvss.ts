@@ -67,7 +67,7 @@ const account: Choice[] = [
 ];
 const reading: Choice[] = [
 	['H', 'High', T.most, uiLabel('Example: all passwords.')],
-	['L', 'Low', uiLabel('Some of it, but the attacker can’t choose what.')],
+	['L', 'Low', uiLabel('Only part of it, or the attacker can’t choose what.')],
 	['N', 'None', T.nothing]
 ];
 const changing: Choice[] = [

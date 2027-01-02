@@ -59,6 +59,7 @@ const WHAT = {
 	date: uiLabel('A date'),
 	number: uiLabel('A number'),
 	sign: uiLabel('A symbol'),
+	official: uiLabel('A number plate or PAN'),
 	letters: uiLabel('No pattern found'),
 	random: uiLabel('Random')
 };
@@ -106,6 +107,18 @@ function changes(text: string): number {
 }
 /** Whether it looks as if a machine had picked every sign. */
 export const isRandom = (text: string, sense: (text: string) => number) => text.length >= 8 && /[a-z]/i.test(text) && sense(text) < (changes(text) - 0.35) * text.length;
+
+/** Number plates and tax numbers (PAN) from India look random, but a rule makes them, so there are far fewer. Returns how many, or nothing for anything else. */
+function countOfOfficial(text: string): number | undefined {
+	// With a symbol before or after it, as many websites ask for one.
+	const [, first = '', middle = '', last = ''] = /^([^a-z\d]{0,2})(.*?)([^a-z\d]{0,2})$/i.exec(text) ?? [];
+	const symbols = 33 ** (first.length + last.length);
+	const plain = middle.replace(/[\s-]/g, '');
+	const [, letters] = /^(?:A[NPRS]|BR|C[GH]|D[DLN]|G[AJ]|H[PR]|J[HK]|K[AL]|L[AD]|M[HLNPZ]|NL|O[DR]|P[BY]|RJ|SK|T[GNRS]|U[APK]|WB)\d{1,2}([A-Z]{0,3})\d{4}$/i.exec(plain) ?? [];
+	if (letters !== undefined) return symbols * 37 * 99 * 26 ** letters.length * 1e4;
+	if (/^2\dBH\d{4}[A-Z]{1,2}$/i.test(plain)) return symbols * 10 * 1e4 * 26 ** 2;
+	return /^[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z]$/i.test(plain) ? symbols * 10 * 26 ** 5 * 1e4 : undefined;
+}
 
 // ── What zxcvbn leaves over ────────────────────────────────────────────────
 
@@ -172,7 +185,13 @@ export async function passwordChecker(): Promise<Checker> {
 		let parts = sequence.flatMap((match) => partsOf(match, isWord));
 		// Words of four letters or more, dates and rows don't turn up by chance.
 		const known = sequence.reduce((sum, match) => sum + (isRest(match) || match.token.length < 4 ? 0 : match.token.length), 0);
-		if (known < text.length * 0.4 && isRandom(text, sense)) {
+		const official = countOfOfficial(text);
+		if (official) {
+			guesses = Math.min(guesses, official);
+			const [, before = '', after = ''] = /^([^a-z\d]{0,2}).*?([^a-z\d]{0,2})$/i.exec(text) ?? [];
+			const end = text.length - after.length;
+			parts = [...splitRest(before, 0, isWord), part(before.length, end, 'official'), ...splitRest(after, end, isWord)];
+		} else if (known < text.length * 0.4 && isRandom(text, sense)) {
 			const alphabet = alphabetOf(text);
 			for (const match of sequence) if (isRest(match)) guesses *= (alphabet / 10) ** match.token.length;
 			if (!known) parts = [part(0, text.length, 'random')];

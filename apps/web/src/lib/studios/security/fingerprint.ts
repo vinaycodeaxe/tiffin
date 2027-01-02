@@ -113,6 +113,9 @@ const FONTS =
 	`Arial|Arial Black|Arial Narrow|Bahnschrift|Baskerville|Book Antiqua|Calibri|Cambria|Candara|Cantarell|Century Gothic|Comic Sans MS|Consolas|Constantia|Corbel|Courier New|DejaVu Sans|Devanagari MT|Didot|Futura|Garamond|Geneva|Georgia|Gill Sans|Helvetica|Helvetica Neue|Impact|Kohinoor Devanagari|Kruti Dev 010|Lato|Leelawadee UI|Liberation Sans|Lucida Grande|Mangal|Menlo|Microsoft YaHei|Minion Pro|Monaco|MS Gothic|Myriad Pro|Nirmala UI|Noto Sans|Noto Sans Devanagari|Optima|Palatino|Roboto|Segoe UI|Segoe UI Variable|SimSun|Source Code Pro|Tahoma|Times New Roman|Trebuchet MS|Ubuntu|Verdana|Wingdings|Yu Gothic`.split(
 		'|'
 	);
+/** Android knows these names, but takes a font of its own for each. */
+const ON_ANDROID =
+	/^(?:Arial|Baskerville|Courier New|Georgia|Helvetica|Monaco|Palatino|Tahoma|Times New Roman|Verdana)$/;
 /** A font that's there gives a text another width than what the browser takes in its place. */
 function fonts(): string {
 	const draw = document.createElement('canvas').getContext('2d')!;
@@ -121,8 +124,11 @@ function fonts(): string {
 		return draw.measureText('mmMwWi1lQ&@').width;
 	};
 	const bases = ['monospace', 'serif', 'sans-serif'].map((base) => [base, width(base)] as const);
-	return FONTS.filter((name) =>
-		bases.some(([base, usual]) => Math.abs(width(`"${name}", ${base}`) - usual) > 0.05)
+	const isAndroid = /Android/.test(navigator.userAgent);
+	return FONTS.filter(
+		(name) =>
+			!(isAndroid && ON_ANDROID.test(name)) &&
+			bases.some(([base, usual]) => Math.abs(width(`"${name}", ${base}`) - usual) > 0.05)
 	).join(', ');
 }
 
@@ -165,8 +171,13 @@ function zone() {
 	return `${Intl.DateTimeFormat().resolvedOptions().timeZone} (UTC${minutes < 0 ? '−' : '+'}${hours}${rest ? `:${rest}` : ''})`;
 }
 const connection = () => {
-	const { effectiveType, downlink, rtt } = extras().connection ?? {};
-	return [effectiveType, downlink && `${downlink} Mbit/s`, rtt && `${rtt} ms`]
+	const { effectiveType, downlink = 0, rtt } = extras().connection ?? {};
+	// Chrome never says more than 4g and 10 Mbit/s, however fast it is.
+	return [
+		effectiveType !== '4g' && effectiveType,
+		downlink && `${downlink < 10 ? '' : '≥ '}${downlink} Mbit/s`,
+		rtt && `${rtt} ms`
+	]
 		.filter(Boolean)
 		.join(' · ');
 };
@@ -284,7 +295,7 @@ export async function codeFor(groups: TraitGroup[]): Promise<string> {
 	const steady = groups.flatMap(({ traits }) =>
 		traits.filter((trait) => trait.isSteady).map((trait) => trait.value)
 	);
-	return (await codeOf(JSON.stringify(await Promise.all(steady))))
-		.toUpperCase()
-		.replace(/(.{4})(?=.)/g, '$1 ');
+	// Summer time changes what stands behind the time zone.
+	const values = (await Promise.all(steady)).map((value) => value.replace(/ \(UTC.*\)$/, ''));
+	return (await codeOf(JSON.stringify(values))).toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');
 }
