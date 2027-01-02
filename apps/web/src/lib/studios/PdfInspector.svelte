@@ -26,6 +26,16 @@
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 
+	const PROPERTIES: Record<keyof ReturnType<typeof inspectPdf>['properties'], string> = {
+		Title: uiLabel('Title'),
+		Author: uiLabel('Author'),
+		Subject: uiLabel('Subject'),
+		Keywords: uiLabel('Keywords'),
+		Creator: uiLabel('Made with'),
+		Producer: uiLabel('PDF producer'),
+		Created: uiLabel('Created'),
+		Modified: uiLabel('Modified')
+	};
 	let pdf = $state.raw<ReviewPdf>();
 	let actions = $state.raw<Report>();
 	/** What the links say and what's odd about them takes two more engines. Until then, nothing is called harmless. */
@@ -269,8 +279,9 @@
 				<section class="card pane" aria-label={tr('Document properties')}>
 					<h2>{tr('Document properties')}</h2>
 					<dl>
-						{#each Object.entries(report.properties) as [label, value] (label)}
-							<dt>{label}</dt>
+						{#each Object.entries(PROPERTIES) as [name, label] (name)}
+							{@const value = report.properties[name as keyof typeof PROPERTIES]}
+							<dt>{tr(label)}</dt>
 							<dd><bdi>{value === null ? tr('Unavailable') : value || tr('Not set')}</bdi></dd>
 						{/each}
 					</dl>

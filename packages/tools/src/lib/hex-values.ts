@@ -1,10 +1,11 @@
 /** What the bytes at one place can mean: numbers, dates, IDs and letters, read from either end. */
+import { uiLabel } from '@tiffin/core';
 
 export type Values = 'numbers' | 'decimals' | 'dates' | 'ids' | 'letters';
 
 export interface Value {
 	group: Values;
-	/** Its name among programmers, which is the same in every language. */
+	/** Its name among programmers. But for “binary”, that's the same in every language. */
 	name: string;
 	/** With the lowest byte first, and with the highest byte first. Empty when there are too few bytes or it means nothing. */
 	little: string;
@@ -106,7 +107,7 @@ export function valuesAt(bytes: Uint8Array): Value[] {
 	const first = bytes[0];
 	const ms = (value: bigint) => (value > 8_640_000_000_000_000n || value < -8_640_000_000_000_000n ? NaN : Number(value));
 	return [
-		one('numbers', 'binary', first === undefined ? '' : first.toString(2).padStart(8, '0').replace(/^.{4}/, '$& ')),
+		one('numbers', uiLabel('binary'), first === undefined ? '' : first.toString(2).padStart(8, '0').replace(/^.{4}/, '$& ')),
 		one('numbers', 'uint8', first === undefined ? '' : String(first)),
 		one('numbers', 'int8', first === undefined ? '' : String(view.getInt8(0))),
 		both('numbers', 'uint16', 2, (le) => String(view.getUint16(0, le))),

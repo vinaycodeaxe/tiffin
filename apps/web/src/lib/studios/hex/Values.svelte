@@ -88,7 +88,7 @@
 		<tbody>
 			{#each values as value (value.name)}
 				<tr>
-					<th scope="row">{value.name}</th>
+					<th scope="row">{tr(value.name)}</th>
 					{#if value.single}
 						<td colspan="2">{value.little || '–'}</td>
 					{:else}
