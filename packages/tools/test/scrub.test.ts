@@ -379,13 +379,14 @@ describe('pdf metadata', () => {
 		doc.catalog.set(PDFName.of('OpenAction'), context.obj({ S: 'JavaScript', JS: text(`// C:\\\\x ${'a'.repeat(300_000)}`) }));
 		// Acrobat notes where a page came from.
 		doc.catalog.set(PDFName.of('SpiderInfo'), context.obj({ C: [text('file:///D:/web/a.htm')] }));
-		expect(said(await inspectPdf(await scrubPdf(await doc.save(), 'a.pdf'), 'a.pdf'))).toEqual([
+		const source = await doc.save();
+		expect(said(await inspectPdf(source, 'a.pdf'))).toContain('Digital signature: Meera, meera@example.com');
+		expect(said(await inspectPdf(await scrubPdf(source, 'a.pdf'), 'a.pdf'))).toEqual([
 			'– Dates of comments and changes: 2026-03-01, 2026-03-04',
 			'– Hidden objects: 2',
 			'– Links to other files: C:/Users/priya/My plan.pdf, ../notes.pdf',
 			'– File path: D:/web/a.htm',
 			'– Cropped parts of pictures and pages: 1',
-			'– Digital signature (not valid after cleaning): Meera, meera@example.com',
 			'– Embedded files: salaries.xlsx'
 		]);
 	});

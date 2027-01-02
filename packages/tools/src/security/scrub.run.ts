@@ -1,5 +1,6 @@
 import { phrase, type RunFn } from '@tiffin/core';
-import { inspectBytes, keyOf, scrubBytes, type Finding } from '../lib/scrub';
+import { SIGNED_COPY } from '../lib/pdf-review';
+import { inspectBytes, keyOf, scrubBytes, SIGNATURE, type Finding } from '../lib/scrub';
 import { bool, bytesOf, makeFile, u8Part } from '../lib/util';
 
 /** What was found, each in the reader's language. */
@@ -18,6 +19,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	const gone = found.filter((x) => !kept.has(keyOf(x)));
 	if (gone.length) ctx.log(phrase('{name}: removed {value}', { name: f.name, value: named(gone) }));
 	else if (!left.length) ctx.log(phrase('{name}: no hidden metadata found — saved a tidy copy anyway', { name: f.name }));
+	if (gone.some(({ label }) => label === SIGNATURE)) ctx.log(SIGNED_COPY, true);
 	const out = makeFile(f.name, f.type, u8Part(clean));
 	if (!left.length) return [out];
 	const note = phrase('{name}: still contains {value}', { name: f.name, value: named(left) });

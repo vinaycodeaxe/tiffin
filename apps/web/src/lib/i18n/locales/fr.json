@@ -2834,7 +2834,6 @@
 	"Digital signature": "Signature numérique",
 	"Digital signature (not valid after cleaning)": "Signature numérique (non valide après nettoyage)",
 	"Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.": "Signature numérique détectée. Vérifier seulement : la réécriture peut invalider la signature. Gardez l'original.",
-	"Digital signatures don’t stay valid in a repaired copy. Keep the original too.": "Les signatures numériques ne restent pas valides dans une copie réparée. Gardez aussi l’original.",
 	"Digits": "Chiffres",
 	"Direction": "Direction",
 	"Dirhams": "Dirhams des Émirats arabes unis",

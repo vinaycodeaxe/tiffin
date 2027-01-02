@@ -2834,7 +2834,6 @@
 	"Digital signature": "Цифровая подпись",
 	"Digital signature (not valid after cleaning)": "Цифровая подпись (недействительна после очистки)",
 	"Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.": "Обнаружена цифровая подпись. Только проверка: перезапись может сделать подпись недействительной. Сохраните оригинал.",
-	"Digital signatures don’t stay valid in a repaired copy. Keep the original too.": "В восстановленной копии цифровые подписи недействительны. Сохраните и оригинал.",
 	"Digits": "Количество цифр",
 	"Direction": "Направление",
 	"Dirhams": "Дирхам ОАЭ",

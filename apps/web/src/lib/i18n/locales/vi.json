@@ -2834,7 +2834,6 @@
 	"Digital signature": "Chữ ký số",
 	"Digital signature (not valid after cleaning)": "Chữ ký số (không còn hợp lệ sau khi làm sạch)",
 	"Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.": "Phát hiện chữ ký số. Chỉ kiểm tra: ghi lại tệp có thể làm chữ ký mất hiệu lực. Hãy giữ bản gốc.",
-	"Digital signatures don’t stay valid in a repaired copy. Keep the original too.": "Chữ ký số không còn hiệu lực trong bản đã sửa. Hãy giữ cả bản gốc.",
 	"Digits": "Số chữ số",
 	"Direction": "Hướng",
 	"Dirhams": "Dirham UAE",

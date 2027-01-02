@@ -2834,7 +2834,6 @@
 	"Digital signature": "Podpis cyfrowy",
 	"Digital signature (not valid after cleaning)": "Podpis cyfrowy (nieważny po oczyszczeniu)",
 	"Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.": "Wykryto cyfrową sygnaturę. Tylko sprawdzanie: zmiana zapisu może unieważnić podpis. Zachowaj oryginał.",
-	"Digital signatures don’t stay valid in a repaired copy. Keep the original too.": "Podpisy cyfrowe tracą ważność w naprawionej kopii. Zachowaj też oryginał.",
 	"Digits": "Cyfry",
 	"Direction": "Kierunek",
 	"Dirhams": "Dirhamy ZEA",

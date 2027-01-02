@@ -2834,7 +2834,6 @@
 	"Digital signature": "التوقيع الرقمي",
 	"Digital signature (not valid after cleaning)": "التوقيع الرقمي (غير صالح بعد التنظيف)",
 	"Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.": "تم اكتشاف توقيع رقمي. للفحص فقط: قد تُبطل إعادة الكتابة التوقيع. احتفظ بالملف الأصلي.",
-	"Digital signatures don’t stay valid in a repaired copy. Keep the original too.": "لا تبقى التوقيعات الرقمية صالحة في النسخة المُصلَحة. احتفظ بالأصل أيضًا.",
 	"Digits": "الأرقام",
 	"Direction": "الاتجاه",
 	"Dirhams": "درهم إماراتي",

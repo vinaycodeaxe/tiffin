@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Download, Page } from '@playwright/test';
 import {
 	PDFArray,
@@ -210,6 +211,38 @@ test.describe('PDFs for other people', () => {
 		expect((await pdfInside(safe)).match(secret)).toBeNull();
 		expect((await PDFDocument.load(safe)).getPageCount()).toBe(5);
 		expect(await pdfjsText(safe)).toContain('Appendix');
+	});
+
+	test('a signed PDF can be redacted and filled in, with what its signature shows', async ({
+		page
+	}) => {
+		const signed = pdfFile(
+			'notice.pdf',
+			readFileSync('../../packages/tools/test/fixtures/signed.pdf')
+		);
+		const note = page.getByText(/In the copy you save, the signature can’t be verified any more/);
+		await page.goto('tools/redact-pdf');
+		await page.locator('input[type=file]').first().setInputFiles(signed);
+		await page.getByLabel(/words/i).first().fill('Meera');
+		await expect(page.getByRole('region', { name: 'Redaction preview' })).toContainText('1 found');
+		const redacted = await downloaded(await runAndSave(page, 'Redact PDF'));
+		await expect(note).toBeVisible();
+		// The name was in the signature's certificate, too.
+		expect(await pdfInside(signed.buffer)).toMatch(/Meera Iyer/);
+		expect(await pdfInside(redacted)).not.toMatch(/Meera|ByteRange/);
+
+		await page.goto('tools/fill-sign-pdf');
+		await page.locator('input[type=file]').first().setInputFiles(signed);
+		await expect(note).toBeVisible();
+		await page.getByRole('button', { name: 'Tick', exact: true }).click();
+		await page.getByRole('region', { name: 'Page 1' }).click({ position: { x: 40, y: 90 } });
+		const [download] = await Promise.all([
+			page.waitForEvent('download'),
+			page.getByRole('button', { name: 'Save PDF' }).click()
+		]);
+		const filled = await downloaded(download);
+		expect(await pdfInside(filled)).not.toMatch(/ByteRange/);
+		expect(await pdfjsText(filled)).toMatch(/Digitally signed by Meera Iyer/);
 	});
 
 	test('the redaction preview searches again without an error, but draws its pages only once', async ({

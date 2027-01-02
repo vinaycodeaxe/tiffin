@@ -2834,7 +2834,6 @@
 	"Digital signature": "数字签名",
 	"Digital signature (not valid after cleaning)": "数字签名（清理后失效）",
 	"Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.": "检测到数字签名。仅做检查: 重写可能使签名失效。请保留原始文件。",
-	"Digital signatures don’t stay valid in a repaired copy. Keep the original too.": "数字签名在修复后的副本中不再有效。请同时保留原始文件。",
 	"Digits": "位数",
 	"Direction": "方向",
 	"Dirhams": "阿联酋迪拉姆",

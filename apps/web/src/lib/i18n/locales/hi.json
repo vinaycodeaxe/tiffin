@@ -2834,7 +2834,6 @@
 	"Digital signature": "डिजिटल हस्ताक्षर",
 	"Digital signature (not valid after cleaning)": "डिजिटल हस्ताक्षर (साफ़ करने के बाद मान्य नहीं)",
 	"Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.": "डिजिटल हस्ताक्षर मिला। सिर्फ़ जाँच कर सकते हैं, क्योंकि बदलाव से हस्ताक्षर अमान्य हो सकता है। मूल फ़ाइल सँभालकर रखें।",
-	"Digital signatures don’t stay valid in a repaired copy. Keep the original too.": "ठीक की गई कॉपी में डिजिटल हस्ताक्षर मान्य नहीं रहते। मूल फ़ाइल भी रखें।",
 	"Digits": "अंक",
 	"Direction": "दिशा",
 	"Dirhams": "संयुक्त अरब अमीरात दिरहाम",

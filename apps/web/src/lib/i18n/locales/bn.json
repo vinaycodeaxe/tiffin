@@ -2834,7 +2834,6 @@
 	"Digital signature": "ডিজিটাল স্বাক্ষর",
 	"Digital signature (not valid after cleaning)": "ডিজিটাল স্বাক্ষর (পরিষ্কার করার পর আর বৈধ নয়)",
 	"Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.": "ডিজিটাল স্বাক্ষর সনাক্ত করা হয়েছে। শুধুমাত্র পরীক্ষা করুনঃ পুনর্লিখন স্বাক্ষরকে অবৈধ করে দিতে পারে। আসলটা রাখুন।",
-	"Digital signatures don’t stay valid in a repaired copy. Keep the original too.": "মেরামত করা কপিতে ডিজিটাল স্বাক্ষর আর বৈধ থাকে না। মূল ফাইলটিও রেখে দিন।",
 	"Digits": "অঙ্ক",
 	"Direction": "দিক",
 	"Dirhams": "সংযুক্ত আরব আমিরাত দিরহাম",

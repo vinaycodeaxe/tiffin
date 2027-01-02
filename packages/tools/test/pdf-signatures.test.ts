@@ -6,18 +6,26 @@ import { describe, expect, it } from 'vitest';
 import { mayBeSigned } from '../src/lib/pdf';
 import { annotatePdf } from '../src/lib/pdf-annotations';
 import { interleave } from '../src/lib/pdf-duplex';
+import { applyEdits } from '../src/lib/pdf-edit';
 import { makeForm } from '../src/lib/pdf-form';
 import { letterheadPdf } from '../src/lib/pdf-letterhead';
 import { saveBookmarks } from '../src/lib/pdf-outline';
 import { layoutPdf } from '../src/lib/pdf-paper';
 import { printColours } from '../src/lib/pdf-print-colours';
+import { repairPdf } from '../src/lib/pdf-repair';
 import { reviewPdf, SIGNED_COPY } from '../src/lib/pdf-review';
 import { flattenSignatures } from '../src/lib/pdf-signatures';
 import { u8Part } from '../src/lib/util';
 import { run as compress } from '../src/pdf/compress.run';
+import { run as crop } from '../src/pdf/crop.run';
+import { run as merge } from '../src/pdf/merge.run';
 import { run as pages } from '../src/pdf/pages.run';
+import { pagesPerSheet } from '../src/pdf/print.run';
+import { run as protect } from '../src/pdf/protect.run';
 import { run as split } from '../src/pdf/split.run';
 import { run as stamp } from '../src/pdf/stamp.run';
+import { run as unlock } from '../src/pdf/unlock.run';
+import { run as scrub } from '../src/security/scrub.run';
 import { bytes, ctx, file, insidePdf, pdfLines } from './helpers';
 
 const n = PDFName.of;
@@ -103,10 +111,19 @@ it('the other tools change signed PDFs too, and what the signature shows stays',
 		['duplicate', await pages([signed], { operation: 'duplicate' }, context)],
 		['extract', await pages([signed], { operation: 'extract' }, context)],
 		['split', await split([signed], { mode: 'every', every: 1 }, context)],
-		['page numbers', await stamp([signed], { numbers: true, numberPosition: 'bottom-center', fontSize: 10, start: 1 }, context)]
+		['page numbers', await stamp([signed], { numbers: true, numberPosition: 'bottom-center', fontSize: 10, start: 1 }, context)],
+		['merge', await merge([signed, signed], {}, context)],
+		['crop', await crop([signed], { mode: 'margins', top: 1, right: 1, bottom: 1, left: 1 }, context)],
+		['password and back', await unlock(await protect([signed], { password: 'mango' }, context), { password: 'mango' }, ctx())],
+		['metadata', await scrub([signed], {}, context)]
 	];
 	expect(important).toEqual(results.map(() => SIGNED_COPY));
+	const { report, bytes: repaired } = await repairPdf(original, 'notice.pdf');
+	expect([report.outcome, ...report.notes]).toEqual(['healthy', SIGNED_COPY]);
 	results.push(
+		['repair', [file('repaired.pdf', 'application/pdf', u8Part(repaired))]],
+		['fill and sign', [file('filled.pdf', 'application/pdf', u8Part(await applyEdits(original, 'notice.pdf', { items: [], flatten: true })))]],
+		['pages per sheet', await pagesPerSheet([signed], { perSheet: 2 }, context)],
 		['comments', [await annotatePdf(signed, [{ kind: 'highlight', page: 1, x: 10, y: 10, width: 20, height: 20 }], context, signal)]],
 		['layout', [(await layoutPdf(signed, { paper: 'A4', margin: 5, binding: 0, side: 'left' }, signal)).copy]],
 		['duplex', [await interleave(await open(), await open(), false, '', signal)]],

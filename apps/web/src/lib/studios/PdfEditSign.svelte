@@ -64,6 +64,8 @@
 	let loading = $state(false);
 	let saving = $state(false);
 	let error = $state<UiMessage | null>(null);
+	/** What to know about a PDF that is digitally signed. */
+	let signed = $state<UiMessage>();
 	let flatten = $state(true);
 	let ink = $state('#1d3fbf');
 	let colW = $state(0);
@@ -107,11 +109,13 @@
 				const vp = (await pdf.getPage(n)).getViewport({ scale: 1 });
 				list.push({ n, w: vp.width, h: vp.height });
 			}
-			const [{ loadPdf }, { readForm }] = await Promise.all([
+			const [{ loadPdf, mayBeSigned }, { readForm }, { SIGNED_COPY }] = await Promise.all([
 				import('@tiffin/tools/lib/pdf'),
-				import('@tiffin/tools/lib/pdf-edit')
+				import('@tiffin/tools/lib/pdf-edit'),
+				import('@tiffin/tools/lib/pdf-review')
 			]);
-			const form = readForm(await loadPdf(data, f.name, pw));
+			const source = await loadPdf(data, f.name, pw);
+			const form = readForm(source);
 			if (doc) await closePdfjs(doc);
 			doc = pdf;
 			docId++;
@@ -119,6 +123,7 @@
 			file = f;
 			pages = list;
 			fields = form;
+			signed = mayBeSigned(source) ? SIGNED_COPY : undefined;
 			original = Object.fromEntries(form.map((x) => [x.name, x.value]));
 			values = { ...original };
 			items = [];
@@ -662,6 +667,9 @@
 					}
 				)}{/if}
 		</p>
+		{#if signed}
+			<p class="signed" role="status"><Icon name="info" size={16} /> {tr(signed)}</p>
+		{/if}
 		{#if error}<p class="err" role="alert">
 				<Icon name="triangle-exclamation-point" size={16} />
 				{tr(error)}
@@ -989,6 +997,16 @@
 	.hint {
 		font-size: var(--fs-14);
 		min-height: 22px;
+	}
+	.signed {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		color: var(--warning);
+		font-size: var(--fs-14);
+	}
+	.signed > :global(svg) {
+		flex: none;
 	}
 	.body {
 		display: grid;

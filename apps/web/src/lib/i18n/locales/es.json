@@ -2834,7 +2834,6 @@
 	"Digital signature": "Firma digital",
 	"Digital signature (not valid after cleaning)": "Firma digital (no válida tras la limpieza)",
 	"Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.": "Se detectó una firma digital. Solo puedes comprobar el PDF: modificarlo podría invalidar la firma. Conserva el original.",
-	"Digital signatures don’t stay valid in a repaired copy. Keep the original too.": "Las firmas digitales dejan de ser válidas en una copia reparada. Conserva también el original.",
 	"Digits": "Dígitos",
 	"Direction": "Dirección",
 	"Dirhams": "Dírhams de los Emiratos Árabes Unidos",

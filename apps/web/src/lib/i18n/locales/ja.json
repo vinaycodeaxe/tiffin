@@ -2834,7 +2834,6 @@
 	"Digital signature": "デジタル署名",
 	"Digital signature (not valid after cleaning)": "デジタル署名（メタデータの削除後は無効）",
 	"Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.": "デジタル署名が検出されました。確認だけにしてください: 書き換えると署名が無効になることがあります。元のファイルは保管してください。",
-	"Digital signatures don’t stay valid in a repaired copy. Keep the original too.": "修復したコピーでは、デジタル署名は無効になります。元のファイルも残しておいてください。",
 	"Digits": "桁数",
 	"Direction": "方向",
 	"Dirhams": "UAE ディルハム",
