@@ -235,6 +235,10 @@ test('Email header analyser says who really sent a mail @smoke', async ({ page }
 	const json = JSON.parse((await save(page, 'Save as JSON')).data.toString()) as object;
 	expect(json).toMatchObject({ state: 'other', same: [true], signatureChecks: ['yes'] });
 
+	const key = signature.getByRole('textbox');
+	await key.fill((await key.inputValue()).slice(0, -30));
+	await expect(signature).toContainText('This key can’t be read. Copy the whole TXT record again.');
+
 	// One word is enough to notice that somebody changed the text.
 	const input = page.getByLabel('Paste the headers');
 	await input.fill((await input.inputValue()).replace('with your phone', 'with your card'));

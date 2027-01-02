@@ -1,5 +1,5 @@
 import { renderMessage } from '@tiffin/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { msgHeaders } from '../src/lib/email';
 import { analyse, type Analysis } from '../src/security/mail/analyse';
 import { bodyFor, isSameText, isSigned, recordIn, signaturesIn } from '../src/security/mail/dkim';
@@ -120,8 +120,17 @@ describe('checks signatures', () => {
 	it('and says what’s wrong with a key', async () => {
 		const mail = mailOf(...official);
 		const [own] = signaturesIn(mail.headers);
-		for (const [record, verdict] of [['hello', 'record'], ['v=spf1 -all', 'record'], ['v=DKIM1; p=', 'revoked'], ['v=DKIM1; k=ed25519; p=%%', 'record'], ['p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=; k=ed25519', 'yes']]) expect(await isSigned(mail, own!, record!), record).toBe(verdict);
+		for (const [record, verdict] of [['hello', 'record'], ['v=spf1 -all', 'record'], ['v=DKIM1; p=', 'revoked'], ['v=DKIM1; k=ed25519; p=%%', 'damaged'], ['v=DKIM1; k=ed25519; p=11qYAYKx', 'damaged'], ['p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=; k=ed25519', 'yes']]) expect(await isSigned(mail, own!, record!), record).toBe(verdict);
 		expect(recordIn('s1._domainkey.x.example.\t300\tIN\tTXT\t"v=DKIM1\\; k=rsa\\; " "p=AB" "CD"')).toMatchObject({ v: 'DKIM1', k: 'rsa', p: 'ABCD' });
+		// A key that came over with a wrong letter, or without its end. In the number itself, a letter makes another key.
+		const second = signaturesIn(mail.headers)[1]!;
+		const copied = (from: string, to: string) => isSigned(mail, second, rsa.replace(from, to));
+		expect([await copied('MIGfMA0', 'MIGeMA0'), await copied('Ip3G+2kryOTIKT+l/K4w3QIDAQAB', ''), await copied('NpP3idY', 'NpP3adY')]).toEqual(['damaged', 'damaged', 'no']);
+		expect(await isSigned({ ...mail, headers: mail.headers.map((line) => ({ ...line, value: line.value.replace('b=F45dVWDf', 'b=F45%') })) }, second, rsa)).toBe('no');
+		expect(await isSigned(mail, { ...second, algorithm: 'rsa-sha512' }, rsa)).toBe('unknown');
+		const older = vi.spyOn(crypto.subtle, 'importKey').mockRejectedValue(new DOMException('', 'NotSupportedError'));
+		expect(await isSigned(mail, own!, ed)).toBe('unknown');
+		older.mockRestore();
 	});
 });
 
