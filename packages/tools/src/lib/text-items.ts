@@ -20,26 +20,33 @@ export interface TextItem {
 }
 
 const LONGEST = 8000;
+/** Without the marks of other scripts, which no address has: text in Chinese goes on right after a link. */
+const PART = INSIDE.replace(']', '，；：！？、。（）「」『』【】《》〈〉।॥،؛؟]');
 /** Up to a blank or quote, or the next link in a list such as "https://a.example,https://b.example". */
-const SCHEME = new RegExp(`\\b[a-z][a-z\\d+.-]{1,24}:\\/\\/(?:(?![,;|]+[a-z][a-z\\d+.-]{1,24}:\\/\\/)${INSIDE})+`, 'giu');
+const SCHEME = new RegExp(`(?<![\\p{L}\\p{N}])[a-z][a-z\\d+.-]{1,24}:\\/\\/(?:(?![,;|]+[a-z][a-z\\d+.-]{1,24}:\\/\\/)${PART})+`, 'giu');
 /** Up to the end of the name and port, in front of the path. */
 const FRONT = /^[^/]*\/\/([^\s/?#@]*@)?(\[[\da-f:.]+\]|[\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)*)(?::\d{1,5})?/iu;
 /** A name without a scheme, and the port and path after it. */
 const NAME = new RegExp(
 	'(?<![\\p{L}\\p{M}\\p{N}@_/\\\\-]|[\\p{L}\\p{N}]\\.)(?:[\\p{L}\\p{M}\\p{N}_](?:[\\p{L}\\p{M}\\p{N}_-]{0,62}[\\p{L}\\p{M}\\p{N}_])?\\.)+(?:xn--[a-z\\d-]+|[\\p{L}\\p{M}]{2,24})(?![\\p{L}\\p{N}@])' +
-		`(?::\\d{2,5})?(?:[/?#]${INSIDE}*)?`,
+		`(?::\\d{2,5})?(?:[/?#]${PART}*)?`,
 	'giu'
 );
 const EMAIL = /(?<![A-Z\d._%+-])[A-Z\d_%+-][A-Z\d._%+-]{0,63}@(?:[A-Z\d](?:[A-Z\d-]{0,61}[A-Z\d])?\.)+[A-Z]{2,24}(?![A-Z\d])/gi;
-const IPV4 = /(?<![\p{L}\p{N}_.])(?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2}(?![\d.]))?(?![\p{L}\p{N}_]|\.\d)/gu;
-const IPV6 = /(?<![\p{L}\p{N}:.])(?:[\da-f]{0,4}:){2,7}(?:(?:\d{1,3}\.){3}\d{1,3}|[\da-f]{1,4})?(?:\/\d{1,3})?(?![\p{L}\p{N}:])/giu;
-const HEX = /(?<![\p{L}\p{N}])[\da-f]{32,128}(?![\p{L}\p{N}])/giu;
+// Only Latin letters and digits join them to something else: Chinese has no blanks around numbers.
+const IPV4 = /(?<![a-z\d_.])(?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2}(?![\d.]))?(?![a-z\d_]|\.\d)/gi;
+const IPV6 = /(?<![a-z\d:.])(?:[\da-f]{0,4}:){2,7}(?:(?:\d{1,3}\.){3}\d{1,3}|[\da-f]{1,4})?(?:\/\d{1,3})?(?![a-z\d:])/gi;
+const HEX = /(?<![a-z\d])[\da-f]{32,128}(?![a-z\d])/gi;
 /** How long hashes are, from MD5 to SHA-512. */
 const LENGTHS = [32, 40, 56, 64, 96, 128];
 /** Word and PDF files often have a longer dash in it. */
-const CVE = /(?<![\p{L}\p{N}])CVE[-‐‑–](\d{4})[-‐‑–](\d{4,7})(?!\d)/giu;
-const DATE = /(?<![\p{L}\p{N}-])\d{4}-\d{2}-\d{2}(?!\d|-|[A-SU-Z_])/giu;
+const CVE = /(?<![a-z\d])CVE[-‐‑–](\d{4})[-‐‑–](\d{4,7})(?!\d)/gi;
+const DATE = /(?<![a-z\d-])\d{4}-\d{2}-\d{2}(?![\d-]|[a-su-z_])/gi;
 const TAGS = /(?<=^|[\s(<["'“‘«,;:!?…])(?:#[\p{L}\p{N}][\p{L}\p{M}\p{N}_]*)+/gu;
+
+/** What surrounds a word in italics in Markdown. */
+const ITALICS = /(?<![^\s(["'*])_(\S+?)_(?=[\s.,;:!?)\]"'*]|$)/g;
+const COLOUR = /^#(?=.*\d)(?=.*[a-f])[\da-f]{6}(?:[\da-f]{2})?$/i;
 
 /** `user:demo@example.com` is a login, but `Email:asha@example.com` isn't. */
 const LOGIN = /(?:^|[\s"'(<,;])(?![^\s:]*(?:mail|to|from|cc|id|contact|address):$)[\w.-]+:$/i;
@@ -60,15 +67,15 @@ function withoutMarks(text: string): string {
 	for (const mark of [';', ',']) {
 		const counts = lines.map((line) => line.split(mark).length);
 		if (lines.length > 1 && counts[0]! > 1 && counts.every((count) => count === counts[0]))
-			return text.replace(mark === ';' ? /"[^"\n]*"|;/g : /"[^"\n]*"|,/g, (part) => (part === mark ? ' ' : part));
+			return text.replace(mark === ';' ? /"[^"\n]*"|;/g : /"[^"\n]*"|,/g, (part) => (part === mark ? '\t' : part));
 	}
 	return text;
 }
 
 /** Everything in a text, each once and in the order of the text. */
 export function itemsIn(text: string): TextItem[] {
-	// In the JSON that PHP writes, slashes have a backslash in front.
-	const plain = withoutMarks(refang(text)).replace(/\\\//g, '/');
+	// In the JSON that PHP writes, slashes have a backslash in front. In HTML, an & is written &amp;.
+	const plain = withoutMarks(refang(text)).replace(/\\\//g, '/').replace(/&amp;/g, '&').replace(ITALICS, ' $1 ');
 	const found: { at: number; kind: Kind; key: string; text: string }[] = [];
 	const add = (kind: Kind, at: number, key: string | undefined, text: string) => key && found.push({ at, kind, key, text });
 	const addHost = (at: number, host: string) => add('Domains', at, host.toLowerCase(), host.toLowerCase());
@@ -111,10 +118,11 @@ export function itemsIn(text: string): TextItem[] {
 	for (const { 0: match, index } of plain.matchAll(HEX)) if (LENGTHS.includes(match.length) && /[a-f]/i.test(match)) add('File hashes', index, match.toLowerCase(), match);
 	for (const { 1: year, 2: number, index } of plain.matchAll(CVE)) add('CVE numbers', index, `CVE-${year}-${number}`, `CVE-${year}-${number}`);
 	for (const { 0: date, index } of rest.matchAll(DATE)) if (attempt(() => new Date(date).toISOString().startsWith(date))) add('ISO dates', index, date, date);
-	for (const { 0: tags, index } of rest.matchAll(TAGS)) for (const { 0: tag, index: inside } of tags.matchAll(/#[^#]+/g)) add('Hashtags', index + inside, tag.normalize('NFC').toLowerCase(), tag);
+	for (const { 0: tags, index } of rest.matchAll(TAGS)) for (const { 0: tag, index: inside } of tags.matchAll(/#[^#]+/g)) if (!COLOUR.test(tag)) add('Hashtags', index + inside, tag.normalize('NFC').toLowerCase(), tag);
 
 	// At last, when everything else with long numbers in it is out of the way: CVE-2014-0160 isn't a phone.
-	rest = rest.replace(HEX, blank).replace(CVE, blank).replace(DATE, blank);
+	// And no number goes on in the next cell of a table.
+	rest = rest.replace(HEX, blank).replace(CVE, blank).replace(DATE, blank).replace(/\t/g, '\n');
 	for (const { start, end } of findPhones(rest)) {
 		if (/[A-Z\d_]$/i.test(rest.slice(Math.max(0, start - 1), start)) || /^[A-Z\d_]/i.test(rest.slice(end, end + 1))) continue;
 		const number = rest.slice(start, end);

@@ -46,6 +46,15 @@ Also www.example.com/offer?id=5, http://localhost:8080/a and ftp://files.example
 		expect(only(text, 'File hashes')).toEqual([sha256.toUpperCase(), 'da39a3ee5e6b4b0d3255bfef95601890afd80709', 'd41d8cd98f00b204e9800998ecf8427e']);
 		expect(only(text, 'CVE numbers')).toEqual(['CVE-2014-0160', 'CVE-2021-44228']);
 	});
+	it('leaves out what belongs to the text around', () => {
+		expect(only('<a href="https://example.com/a?x=1&amp;y=2">Hi</a> color:#ff0000 #1a2b3c #एकता #facade', 'Web links')).toEqual(['https://example.com/a?x=1&y=2']);
+		expect(only('color:#ff0000; #1a2b3c #एकता #facade #123456', 'Hashtags')).toEqual(['#एकता', '#facade', '#123456']);
+		expect(itemsIn('_www.example.net_, **https://example.org/a_b** and _https://example.com/x_. _asha@example.com_').map((item) => item.text)).toEqual(['www.example.net', 'www.example.net', 'https://example.org/a_b', 'example.org', 'https://example.com/x', 'example.com', 'asha@example.com']);
+		expect(only('_dmarc.example.com', 'Domains')).toEqual(['_dmarc.example.com']);
+		expect(only('网站：https://example.cn/路径，电话。देखो example.in/मेनू।फिर', 'Web links')).toEqual(['https://example.cn/路径', 'example.in/मेनू']);
+		expect(itemsIn('日期2027-01-02，地址203.0.113.7和2001:db8::7，编号CVE-2014-0160。').map((item) => item.text)).toEqual(['2027-01-02', '203.0.113.7', '2001:db8::7', 'CVE-2014-0160']);
+		expect(only('hxxp://a.example[.com/x b.example.]net', 'Domains')).toEqual(['a.example.com', 'b.example.net']);
+	});
 	it('takes commas in a table for the borders of its cells', () => {
 		const csv = 'page,visits,contact\nhttps://example.com/p,12,asha@example.com\n"https://example.com/@12.9,77.5,15z",7,"Rao, Ravi <ravi@example.com>"';
 		expect(only(csv, 'Web links')).toEqual(['https://example.com/p', 'https://example.com/@12.9,77.5,15z']);
@@ -58,6 +67,8 @@ Also www.example.com/offer?id=5, http://localhost:8080/a and ftp://files.example
 	it('finds phone numbers, and no other long numbers', () => {
 		const text = 'Asha: +91 98765 43210, office 022-2345 6789 or 9876543210. Order no. 123456789012, 2024-01-26, 203.0.113.17, https://example.com/9876543211 d41d8cd98f00b204e98009987654321f CVE-2014-0160 CVE-2017-11882';
 		expect(only(text, 'Phone numbers')).toEqual(['+91 98765 43210', '022-2345 6789']);
+		expect(only('Asha\t9876543210\t29ABCDE1234F1Z5\nRavi\t9876543211\t\n', 'Phone numbers')).toEqual(['9876543210', '9876543211']);
+		expect(only('name,phone,id\nAsha,9876543210,29ABCDE1234F1Z5\nRavi,9876543211,7', 'Phone numbers')).toEqual(['9876543210', '9876543211']);
 	});
 	it('reads addresses that were written safely, and writes them like that', () => {
 		const text = `hxxps://login[.]example[.]com/a?b=1 198[.]51[.]100[.]7 asha(at)example(dot)org evil[.]example[.]net 2024-01-26 #sun`;

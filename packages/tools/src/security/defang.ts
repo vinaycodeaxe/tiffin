@@ -25,6 +25,7 @@ export function refang(text: string): string {
 		.replace(/\bh(?:xx|\*\*|\+\+|tt?x)p(s?)(?=\s?[:[])/gi, 'http$1')
 		.replace(/\[:\/\/\]|\[:\]\/\/|(?<=\bhttps?|\bftp):\[\/\/\]/gi, '://')
 		.replace(/\s?[[({]\s?(?:\.|dot|punkt)\s?[\])}]\s?/gi, '.')
+		.replace(/(?<=[\p{L}\p{N}])(?:[[({]\.|\.[\])}])(?=[\p{L}\p{N}])/gu, '.')
 		.replace(/\s?[[({]\s?(?:@|at)\s?[\])}]\s?/gi, '@')
 		.replace(/[[({]:[\])}]/g, ':')
 		.replace(/\[\/\]/g, '/');
