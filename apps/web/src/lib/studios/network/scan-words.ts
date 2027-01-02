@@ -29,10 +29,10 @@ export function factsOf(scan: ScanOverview): [name: string, value: string][] {
 		[
 			tr('Hosts'),
 			scan.total > scan.up
-				? `${scan.up.toLocaleString()} / ${scan.total.toLocaleString()}`
-				: scan.up.toLocaleString()
+				? `${scan.up.toLocaleString(language.intl)} / ${scan.total.toLocaleString(language.intl)}`
+				: scan.up.toLocaleString(language.intl)
 		],
-		[tr('Open ports'), scan.open.toLocaleString()],
+		[tr('Open ports'), scan.open.toLocaleString(language.intl)],
 		[tr('Command that was run'), scan.command]
 	];
 	return facts.filter(([, value]) => value);

@@ -3,7 +3,7 @@
 	import { HexDocument } from '@tiffin/tools/lib/hex-document';
 	import { DIFFERENCES_MOST, type Differences } from '@tiffin/tools/lib/hex-compare';
 	import { hexByte } from '@tiffin/tools/lib/hex-text';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import TaskStatus from '../data/TaskStatus.svelte';
@@ -122,14 +122,16 @@
 				{tr('No differences were found')}
 			{:else}
 				{tr('Differences: {count}. Bytes that differ: {bytes}', {
-					count: found.total.toLocaleString(),
-					bytes: found.bytes.toLocaleString()
+					count: found.total.toLocaleString(language.intl),
+					bytes: found.bytes.toLocaleString(language.intl)
 				})}
 			{/if}
 		</p>
 		{#if found.total > DIFFERENCES_MOST}
 			<p class="hint">
-				{tr('The first {count} are listed.', { count: DIFFERENCES_MOST.toLocaleString() })}
+				{tr('The first {count} are listed.', {
+					count: DIFFERENCES_MOST.toLocaleString(language.intl)
+				})}
 			</p>
 		{/if}
 		{#if found.at.length}
@@ -141,7 +143,8 @@
 				item={(i: number) => ({
 					place: showOffset(found.at[i]!, decimal),
 					text: both(found.at[i]!, found.length[i]!),
-					tag: found.length[i]! > 1 ? `× ${found.length[i]!.toLocaleString()}` : undefined
+					tag:
+						found.length[i]! > 1 ? `× ${found.length[i]!.toLocaleString(language.intl)}` : undefined
 				})}
 			/>
 			<div class="actions">

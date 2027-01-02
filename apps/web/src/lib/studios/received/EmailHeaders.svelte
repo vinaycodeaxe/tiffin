@@ -89,7 +89,7 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const clock = $derived(
-		new Intl.DateTimeFormat(language.current, { dateStyle: 'medium', timeStyle: 'medium' })
+		new Intl.DateTimeFormat(language.intl, { dateStyle: 'medium', timeStyle: 'medium' })
 	);
 	const title = $derived(
 		result ? tr(TITLES[result.state], { domain: result.domain, other: result.other }) : ''
@@ -173,7 +173,7 @@
 					: seconds < 172_800
 						? [Math.round(seconds / 3600), 'hour']
 						: [Math.round(seconds / 86_400), 'day'];
-		return new Intl.NumberFormat(language.current, {
+		return new Intl.NumberFormat(language.intl, {
 			style: 'unit',
 			unit,
 			unitDisplay: 'short'

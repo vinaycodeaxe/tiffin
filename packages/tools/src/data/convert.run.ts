@@ -1,4 +1,4 @@
-import { phrase, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
+import { formatCount, phrase, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { parse as parseYaml, stringify as toYaml } from 'yaml';
 import { jsonToRows, parseDelimited, parseJson, rowsToDelimited, tableToObjects, type Row } from '../lib/table';
 import { bool, makeFile, str, u8Part } from '../lib/util';
@@ -91,7 +91,7 @@ export const run: RunFn = async (files, params, ctx) => {
 				throw new ToolError(phrase('Unknown format "{to}".', { to }));
 		}
 		ctx.log(
-			phrase('{name}: {count} rows → {to}', { name: sheet.name, count: sheet.rows.length.toLocaleString(), to: to.toUpperCase() })
+			phrase('{name}: {count} rows → {to}', { name: sheet.name, count: formatCount(sheet.rows.length), to: to.toUpperCase() })
 		);
 	}
 	return out;

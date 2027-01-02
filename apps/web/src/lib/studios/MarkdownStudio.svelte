@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { messageDetail, phrase, type UiMessage, type TFile } from '@tiffin/core';
 
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount, tick } from 'svelte';
 
 	import { blocksToDocx, DOCX_MIME } from '@tiffin/tools/lib/docx';
@@ -373,7 +373,7 @@ ${body}
 					words === 1
 						? '{words} word · stays on this device'
 						: '{words} words · stays on this device',
-					{ words: words.toLocaleString() }
+					{ words: words.toLocaleString(language.intl) }
 				)}
 			</p>
 		</div>

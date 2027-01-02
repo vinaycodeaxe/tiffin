@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { messageDetail, phrase, type UiMessage, type TFile } from '@tiffin/core';
 
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 
 	import { readTable, rowsToDelimited, type Row } from '@tiffin/tools/lib/data';
@@ -166,7 +166,7 @@
 			? profileColumns(table.headers, table.rows, showOutliers)
 			: []
 	);
-	const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+	const fmt = (n: number) => n.toLocaleString(language.intl, { maximumFractionDigits: 2 });
 
 	function exportAs(kind: 'csv' | 'tsv' | 'json') {
 		if (!table) return;
@@ -232,10 +232,10 @@
 					{tr('{value} rows · {value2} columns{value3}', {
 						value:
 							view.length === table.rows.length
-								? table.rows.length.toLocaleString()
+								? table.rows.length.toLocaleString(language.intl)
 								: tr('{count} of {count2}', {
-										count: view.length.toLocaleString(),
-										count2: table.rows.length.toLocaleString()
+										count: view.length.toLocaleString(language.intl),
+										count2: table.rows.length.toLocaleString(language.intl)
 									}),
 						value2: table.headers.length,
 						value3: table.sheet ? ' ' + tr('· sheet “{sheet}”', { sheet: table.sheet }) : ''
@@ -326,10 +326,12 @@
 							<dt>{tr('Filled')}</dt>
 							<dd>{Math.round((s.filled / Math.max(1, table.rows.length)) * 100)}%</dd>
 							<dt>{tr('Missing')}</dt>
-							<dd>{s.missing.toLocaleString()}</dd>
+							<dd>{s.missing.toLocaleString(language.intl)}</dd>
 							<dt>{tr('Unique')}</dt>
 							<dd>
-								{s.uniqueCapped ? `${(10_000).toLocaleString()}+` : s.unique.toLocaleString()}
+								{s.uniqueCapped
+									? `${(10_000).toLocaleString(language.intl)}+`
+									: s.unique.toLocaleString(language.intl)}
 							</dd>
 							{#if s.mean !== undefined && s.min !== undefined && s.max !== undefined}<dt>
 									{tr('Min–max')}

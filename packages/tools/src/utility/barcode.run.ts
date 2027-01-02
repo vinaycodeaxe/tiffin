@@ -1,4 +1,4 @@
-import { phrase, ToolError, uniqueNames, type RunFn, type TFile } from '@tiffin/core';
+import { formatCount, phrase, ToolError, uniqueNames, type RunFn, type TFile } from '@tiffin/core';
 import { barcodeFileName, barcodeInputs, formatLabel, moduleScale, normalizeFormat, prepareValue, writeCode } from '../lib/barcode';
 import { readText } from '../lib/text';
 import { bool, makeFile, str, throwIfAborted } from '../lib/util';
@@ -14,7 +14,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	if (values.length > MAX_CODES) throw new ToolError(
 		phrase('“{name}” has {count} lines.', {
 			name: f.name,
-			count: values.length.toLocaleString()
+			count: formatCount(values.length)
 		}),
 		phrase('Make up to {MAX_CODES} codes at a time — split the list into smaller files.', {
 			MAX_CODES
@@ -50,7 +50,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	);
 	ctx.log(
 		phrase('Made {value} {format} code(s)', {
-			value: (values.length - skipped.length).toLocaleString(),
+			value: formatCount(values.length - skipped.length),
 			format: phrase(formatLabel(format))
 		})
 	);

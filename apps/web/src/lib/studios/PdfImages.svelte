@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { type TFile, type UiMessage } from '@tiffin/core';
 
 	import { exportImages, MAX_IMAGE_KIB } from '@tiffin/tools/lib/pdf-images';
@@ -84,7 +84,7 @@
 			{tr('{count} of {count2} image objects ready · {bytes} bytes', {
 				count: result.files.length,
 				count2: result.count,
-				bytes: result.bytes.toLocaleString()
+				bytes: result.bytes.toLocaleString(language.intl)
 			})}
 		</p>
 		{#if !result.files.length}<p>
@@ -105,7 +105,7 @@
 						<strong>
 							{tr('{width} × {height} px', { width: item.width, height: item.height })}
 						</strong>
-						{tr('· {size} bytes', { size: item.file.blob.size.toLocaleString() })}
+						{tr('· {size} bytes', { size: item.file.blob.size.toLocaleString(language.intl) })}
 						<br />{item.pages.length > 1 ? tr('Pages') : tr('Page')}
 						{item.pages.join(', ')}
 					</figcaption>

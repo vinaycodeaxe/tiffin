@@ -3,7 +3,7 @@
 	import { uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { ServiceRow } from '@tiffin/tools/security/nmap/open';
 	import { plain } from '#lib/i18n/languages.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -153,7 +153,9 @@
 					<h3 id="scan-news">{tr('Changes')}</h3>
 					<ul>
 						{#each Object.entries(desk.changes.counts) as [kind, count] (kind)}
-							<li>{tr(KINDS[kind as keyof typeof KINDS])}: {count.toLocaleString()}</li>
+							<li>
+								{tr(KINDS[kind as keyof typeof KINDS])}: {count.toLocaleString(language.intl)}
+							</li>
 						{:else}
 							<li>{tr('Nothing has changed.')}</li>
 						{/each}
@@ -187,7 +189,7 @@
 					>
 						<bdi dir="ltr">{one.service}{one.software ? ` · ${one.software}` : ''}</bdi>
 					</button>
-					<span class="side"><bdi>× {one.hosts.toLocaleString()}</bdi></span>
+					<span class="side"><bdi>× {one.hosts.toLocaleString(language.intl)}</bdi></span>
 					<span class="sub">
 						<bdi dir="ltr">
 							{one.ports.join(', ')} · {one.where.join(', ')}{one.hosts > one.where.length

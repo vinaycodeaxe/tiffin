@@ -203,7 +203,7 @@
 		}
 	}
 
-	const shown = (value: number) => value.toLocaleString(language.current);
+	const shown = (value: number) => value.toLocaleString(language.intl);
 	const minutes = (t: number) =>
 		`${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 

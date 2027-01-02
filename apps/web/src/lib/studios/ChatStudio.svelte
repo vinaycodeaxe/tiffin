@@ -74,10 +74,7 @@
 	let style = $state<'bubbles' | 'list'>('bubbles');
 	let paper = $state<'a4' | 'letter'>('a4');
 
-	/** The visitor's own way of writing dates when the page is in their language. */
-	const locale = $derived(
-		navigator.language.split('-')[0] === language.current ? navigator.language : language.current
-	);
+	const locale = $derived(language.intl);
 	const read = $derived.by((): { chat?: Chat; problem?: UiMessage } => {
 		if (!source) return {};
 		try {

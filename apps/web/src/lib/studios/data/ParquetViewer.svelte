@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, untrack } from 'svelte';
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { ParquetInfo, ParquetRows } from '@tiffin/tools/lib/parquet';
@@ -160,15 +160,15 @@
 			<dl class="facts">
 				<div>
 					<dt>{tr('Rows')}</dt>
-					<dd>{info.rows.toLocaleString()}</dd>
+					<dd>{info.rows.toLocaleString(language.intl)}</dd>
 				</div>
 				<div>
 					<dt>{tr('Columns')}</dt>
-					<dd>{info.columns.length.toLocaleString()}</dd>
+					<dd>{info.columns.length.toLocaleString(language.intl)}</dd>
 				</div>
 				<div>
 					<dt>{tr('Row groups')}</dt>
-					<dd>{info.groups.length.toLocaleString()}</dd>
+					<dd>{info.groups.length.toLocaleString(language.intl)}</dd>
 				</div>
 				<div>
 					<dt>{tr('File size')}</dt>
@@ -187,8 +187,8 @@
 				<Button size="sm" onclick={() => pick(listed, false)}>{tr('Select none')}</Button>
 				<span class="hint muted" aria-live="polite">
 					{tr('{count} of {total}', {
-						count: chosen.length.toLocaleString(),
-						total: info.columns.length.toLocaleString()
+						count: chosen.length.toLocaleString(language.intl),
+						total: info.columns.length.toLocaleString(language.intl)
 					})}
 				</span>
 			</div>
@@ -235,7 +235,7 @@
 						<p class="hint">
 							{tr('Showing the first {shown} of {count} columns. Saving keeps all of them.', {
 								shown: SHOWN,
-								count: chosen.length.toLocaleString()
+								count: chosen.length.toLocaleString(language.intl)
 							})}
 						</p>
 					{/if}
@@ -338,7 +338,7 @@
 									<td class="mono">{column.codecs.join(', ')}</td>
 									<td class="num">{formatBytes(column.compressed)}</td>
 									<td class="num">{formatBytes(column.uncompressed)}</td>
-									<td class="num">{column.nulls?.toLocaleString() ?? '?'}</td>
+									<td class="num">{column.nulls?.toLocaleString(language.intl) ?? '?'}</td>
 									<td class="mono">{column.encodings.join(', ')}</td>
 								</tr>
 							{/each}
@@ -360,8 +360,8 @@
 						<tbody>
 							{#each info.groups.slice(0, 500) as group, i (i)}
 								<tr>
-									<th scope="row">{(i + 1).toLocaleString()}</th>
-									<td class="num">{group.rows.toLocaleString()}</td>
+									<th scope="row">{(i + 1).toLocaleString(language.intl)}</th>
+									<td class="num">{group.rows.toLocaleString(language.intl)}</td>
 									<td class="num">{formatBytes(group.compressed)}</td>
 									<td class="num">{formatBytes(group.uncompressed)}</td>
 								</tr>
@@ -373,7 +373,7 @@
 					<p class="hint muted">
 						{tr('The first {shown} of {count}.', {
 							shown: 500,
-							count: info.groups.length.toLocaleString()
+							count: info.groups.length.toLocaleString(language.intl)
 						})}
 					</p>
 				{/if}
@@ -414,8 +414,8 @@
 				</Button>
 				<span class="hint muted">
 					{tr('All {rows} rows, {count} columns', {
-						rows: info.rows.toLocaleString(),
-						count: chosen.length.toLocaleString()
+						rows: info.rows.toLocaleString(language.intl),
+						count: chosen.length.toLocaleString(language.intl)
 					})}
 				</span>
 			</div>

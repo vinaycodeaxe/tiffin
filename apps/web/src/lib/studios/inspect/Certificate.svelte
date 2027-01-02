@@ -64,7 +64,7 @@
 
 	const covered = $derived(host.trim() && items[0] ? coversName(leaf(), host) : undefined);
 	const when = $derived(
-		new Intl.DateTimeFormat(language.current, {
+		new Intl.DateTimeFormat(language.intl, {
 			dateStyle: 'long',
 			timeStyle: 'medium',
 			timeZone: 'UTC'
@@ -482,7 +482,7 @@
 						{:else}
 							<Chip tone={PERIODS[period.state].tone}>
 								{tr(PERIODS[period.state].text, {
-									days: period.days.toLocaleString(language.current)
+									days: period.days.toLocaleString(language.intl)
 								})}
 							</Chip>
 							{#if problems.length}

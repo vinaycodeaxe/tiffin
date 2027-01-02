@@ -975,6 +975,28 @@ test.describe('display preferences', () => {
 	);
 });
 
+test.describe('for a reader whose browser has other digits', () => {
+	test.use({ locale: 'fa-IR' });
+	test('numbers and dates have the digits 0 to 9, like the rest of the page', async ({ page }) => {
+		await page.addInitScript(() => localStorage.setItem('tiffin:prefs', '{"language":"fa"}'));
+		const main = page.getByRole('main');
+		await page.goto('tools/timestamp-date-converter');
+		// 1,700,000,000 seconds: 24 Aban 1402 in the calendar of Iran.
+		await main.getByRole('textbox').first().fill('1700000000');
+		await expect(main).toContainText(/24 \p{L}+ 1402/u);
+		await expect(main).not.toContainText(/[^\P{Nd}0-9]/u);
+
+		await page.goto('tools/csv-studio');
+		const rows = Array.from({ length: 1500 }, (_, i) => `${i},x`).join('\n');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles({ name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from(`n,t\n${rows}`) });
+		await expect(main).toContainText('1,500');
+		await expect(main).not.toContainText(/[^\P{Nd}0-9]/u);
+	});
+});
+
 test(
 	'only selected translations are cached and they survive an offline restart',
 	base,

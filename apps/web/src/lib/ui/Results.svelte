@@ -355,7 +355,7 @@
 				{#if target && verdicts}
 					{@const verdict = verdicts[i]}
 					{@const values = {
-						size: f.blob.size.toLocaleString(language.current),
+						size: f.blob.size.toLocaleString(language.intl),
 						value: target.min ? `${target.min}–` : tr('Max') + ' ',
 						max: target.max,
 						value2:

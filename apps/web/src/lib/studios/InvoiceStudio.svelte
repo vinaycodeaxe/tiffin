@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { messageDescription, phrase, type UiMessage, formatBytes } from '@tiffin/core';
 	import {
@@ -387,7 +387,7 @@
 		{ value: 'receipt', label: 'Receipt' }
 	];
 	const ago = (t: number) =>
-		new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+		new Date(t).toLocaleString(language.intl, { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
 <svelte:document onvisibilitychange={() => document.visibilityState === 'hidden' && flush()} />

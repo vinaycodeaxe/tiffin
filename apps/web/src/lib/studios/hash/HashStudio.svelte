@@ -2,7 +2,7 @@
 	import { uiLabel, type UiMessage } from '@tiffin/core';
 	import { identifiedCsv, identify, type Guess } from '@tiffin/tools/lib/hash-kinds';
 	import { plain } from '#lib/i18n/languages.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { studioDownloads } from '../downloads';
@@ -105,7 +105,9 @@
 			{tr('This only names the kind. It doesn’t look for the text or password behind a hash.')}
 		</p>
 		{#if lines.length > LINES}
-			<p role="status">{tr('First {count} lines shown.', { count: LINES.toLocaleString() })}</p>
+			<p role="status">
+				{tr('First {count} lines shown.', { count: LINES.toLocaleString(language.intl) })}
+			</p>
 		{/if}
 		{#if found.length > 1}
 			<div class="head">
@@ -114,7 +116,7 @@
 			</div>
 			<ul class="kinds">
 				{#each kinds as { name, count } (name)}
-					<li><bdi>{name}</bdi> <strong>{count.toLocaleString()}</strong></li>
+					<li><bdi>{name}</bdi> <strong>{count.toLocaleString(language.intl)}</strong></li>
 				{/each}
 			</ul>
 		{/if}
@@ -196,7 +198,9 @@
 		{#if found.length > most}
 			<div>
 				<Button onclick={() => (most += SHOWN)}>
-					{tr('Show more ({count} left)', { count: (found.length - most).toLocaleString() })}
+					{tr('Show more ({count} left)', {
+						count: (found.length - most).toLocaleString(language.intl)
+					})}
 				</Button>
 			</div>
 		{/if}

@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { uiLabel } from '@tiffin/core';
 	import type { Overview } from '@tiffin/tools/security/serverlog/open';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -82,8 +82,8 @@
 		<TaskStatus task={making} />
 		{#if list}
 			<p role="status">
-				{tr('Addresses: {count}', { count: list.count.toLocaleString() })}{list.left
-					? ` · ${tr('Left out: {count}', { count: list.left.toLocaleString() })}`
+				{tr('Addresses: {count}', { count: list.count.toLocaleString(language.intl) })}{list.left
+					? ` · ${tr('Left out: {count}', { count: list.left.toLocaleString(language.intl) })}`
 					: ''}
 			</p>
 			{#if list.count}

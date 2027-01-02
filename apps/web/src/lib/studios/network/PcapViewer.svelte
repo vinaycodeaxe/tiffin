@@ -9,7 +9,7 @@
 		type UiMessage
 	} from '@tiffin/core';
 	import { plain } from '#lib/i18n/languages.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -54,7 +54,7 @@
 			list.push(
 				phrase(
 					'This recording is longer than this page can show at once. These are its first {count} packets.',
-					{ count: overview.packets.toLocaleString() }
+					{ count: overview.packets.toLocaleString(language.intl) }
 				)
 			);
 		if (cut)
@@ -64,20 +64,20 @@
 		if (damaged)
 			list.push(
 				phrase('Damaged places were skipped: {count}. Everything else is here.', {
-					count: damaged.toLocaleString()
+					count: damaged.toLocaleString(language.intl)
 				})
 			);
 		if (dropped)
 			list.push(
 				phrase('The program that recorded this couldn’t keep up and lost {count} packets.', {
-					count: dropped.toLocaleString()
+					count: dropped.toLocaleString(language.intl)
 				})
 			);
 		if (snapped)
 			list.push(
 				phrase(
 					'Only the start of {count} packets was recorded, so some of what was said is missing.',
-					{ count: snapped.toLocaleString() }
+					{ count: snapped.toLocaleString(language.intl) }
 				)
 			);
 		return list;
@@ -109,12 +109,13 @@
 				<div>
 					<dt>{tr('Data packets')}</dt>
 					<dd>
-						{overview.packets.toLocaleString()} · <bdi>{formatBytes(overview.bytes)}</bdi>
+						{overview.packets.toLocaleString(language.intl)} ·
+						<bdi>{formatBytes(overview.bytes)}</bdi>
 					</dd>
 				</div>
 				<div>
 					<dt>{tr('Network conversations')}</dt>
-					<dd>{overview.talks.toLocaleString()}</dd>
+					<dd>{overview.talks.toLocaleString(language.intl)}</dd>
 				</div>
 				{#if overview.links.length || overview.made.length}
 					<div>

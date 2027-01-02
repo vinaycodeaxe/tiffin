@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import {
 		baseName,
@@ -85,7 +85,7 @@
 		const time = new Date(message?.date ?? '');
 		return Number.isNaN(time.getTime())
 			? (message?.date ?? '')
-			: time.toLocaleString(document.documentElement.lang || undefined, {
+			: time.toLocaleString(language.intl, {
 					dateStyle: 'full',
 					timeStyle: 'short'
 				});

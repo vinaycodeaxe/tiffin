@@ -387,8 +387,8 @@
 			{tr(
 				'This PDF has {count} bookmarks, more than this tool can edit. Saving would delete the ones after the first {limit}, so the file stays as it is.',
 				{
-					count: (list.length + over).toLocaleString(language.current),
-					limit: BOOKMARK_LIMIT.toLocaleString(language.current)
+					count: (list.length + over).toLocaleString(language.intl),
+					limit: BOOKMARK_LIMIT.toLocaleString(language.intl)
 				}
 			)}
 		</p>

@@ -2,7 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import { plain } from '#lib/i18n/languages.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -50,8 +50,12 @@
 		return [
 			files.map(({ name, format }) => `${name} (${format})`).join(', '),
 			span(start, end),
-			...(web ? [tr('Web requests: {count}', { count: web.count.toLocaleString() })] : []),
-			...(ssh ? [tr('Failed sign-ins: {count}', { count: ssh.failed.toLocaleString() })] : []),
+			...(web
+				? [tr('Web requests: {count}', { count: web.count.toLocaleString(language.intl) })]
+				: []),
+			...(ssh
+				? [tr('Failed sign-ins: {count}', { count: ssh.failed.toLocaleString(language.intl) })]
+				: []),
 			'',
 			tr('Worth a look'),
 			...findings.map((one) => {
@@ -81,24 +85,28 @@
 				<div>
 					<dt>{tr('Log lines')}</dt>
 					<dd>
-						{overview.files.reduce((sum, { lines }) => sum + lines, 0).toLocaleString()} ·
+						{overview.files
+							.reduce((sum, { lines }) => sum + lines, 0)
+							.toLocaleString(language.intl)} ·
 						<bdi>{formatBytes(overview.files.reduce((sum, { size }) => sum + size, 0))}</bdi>
 					</dd>
 				</div>
 				{#if overview.web}
 					<div>
 						<dt>{tr('Web requests')}</dt>
-						<dd>{overview.web.count.toLocaleString()}</dd>
+						<dd>{overview.web.count.toLocaleString(language.intl)}</dd>
 					</div>
 					<div>
 						<dt>{tr('Visitors')}</dt>
-						<dd>{overview.web.rough ? '> ' : ''}{overview.web.visitors.toLocaleString()}</dd>
+						<dd>
+							{overview.web.rough ? '> ' : ''}{overview.web.visitors.toLocaleString(language.intl)}
+						</dd>
 					</div>
 				{/if}
 				{#if overview.ssh}
 					<div>
 						<dt>{tr('Failed sign-ins')}</dt>
-						<dd>{overview.ssh.failed.toLocaleString()}</dd>
+						<dd>{overview.ssh.failed.toLocaleString(language.intl)}</dd>
 					</div>
 				{/if}
 				<div>
@@ -114,7 +122,9 @@
 				{#if strange}
 					<button type="button" class="link" onclick={() => desk.show('', 'strange')}>
 						{tr(
-							phrase('Lines that weren’t understood: {count}', { count: strange.toLocaleString() })
+							phrase('Lines that weren’t understood: {count}', {
+								count: strange.toLocaleString(language.intl)
+							})
 						)}
 					</button>
 				{/if}

@@ -392,8 +392,8 @@
 			{#if tooLong}
 				<p role="alert">
 					{tr('Too long')} · {tr('{count} of {limit} characters', {
-						count: length.toLocaleString(language.current),
-						limit: most.toLocaleString(language.current)
+						count: length.toLocaleString(language.intl),
+						limit: most.toLocaleString(language.intl)
 					})}
 				</p>
 			{:else}

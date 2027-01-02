@@ -140,17 +140,15 @@ To get your refund of Rs 4,999 open upi://pay?pa=refund.desk@example&pn=KYC%20Re
 	}
 
 	const money = ({ amount, currency }: PaymentRequest) =>
-		new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : language.current, {
+		new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : language.intl, {
 			...(currency ? { style: 'currency', currency } : {}),
 			currencyDisplay: 'narrowSymbol',
-			trailingZeroDisplay: 'stripIfInteger',
-			numberingSystem: 'latn'
+			trailingZeroDisplay: 'stripIfInteger'
 		}).format(amount);
 	const date = (iso: string) =>
-		new Intl.DateTimeFormat(language.current, {
+		new Intl.DateTimeFormat(language.intl, {
 			dateStyle: 'long',
-			timeZone: 'UTC',
-			numberingSystem: 'latn'
+			timeZone: 'UTC'
 		}).format(new Date(iso));
 	function asksFor(payment: PaymentRequest): string {
 		const name = payment.name || payment.to || '?';

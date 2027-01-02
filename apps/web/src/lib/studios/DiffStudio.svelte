@@ -8,7 +8,7 @@
 		type TFile
 	} from '@tiffin/core';
 
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 
 	import {
@@ -295,8 +295,8 @@
 				{:else if stats.same}
 					<Icon name="circle-check" size={18} /> {tr('No differences')}
 				{:else}
-					<span class="add">+{stats.added.toLocaleString()}</span>
-					<span class="del">−{stats.removed.toLocaleString()}</span>
+					<span class="add">+{stats.added.toLocaleString(language.intl)}</span>
+					<span class="del">−{stats.removed.toLocaleString(language.intl)}</span>
 					<span class="muted small">{tr(stats.unit)}</span>
 				{/if}
 			</h2>

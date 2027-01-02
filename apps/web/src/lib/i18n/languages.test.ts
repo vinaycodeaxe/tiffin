@@ -1,6 +1,8 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { phrase, renderMessage, type MessageValues } from '@tiffin/core';
 import { expect, it } from 'vitest';
-import { plain, shield } from './languages';
+import { intlLocale, locales, plain, shield } from './languages';
 
 /** A text as tr() makes it where people read from right to left. [ … | runs from left to right, < … | the other way. */
 const shown = (text: string, values?: MessageValues) =>
@@ -73,4 +75,45 @@ it('takes the marks out of what leaves the page', () => {
 	expect(plain(renderMessage(text, undefined, shield))).toBe('a.pdf: 3');
 	// This one belongs to Persian words.
 	expect(plain('می\u200cشود')).toBe('می\u200cشود');
+});
+
+it('writes numbers and dates as in the reader’s region, with the digits 0 to 9', () => {
+	const day = new Date(Date.UTC(2027, 0, 2));
+	const shown = (locale: string) => [
+		(1234567.5).toLocaleString(locale),
+		day.toLocaleDateString(locale, { timeZone: 'UTC' })
+	];
+	expect(shown(intlLocale('en', ['hi-IN', 'en-IN', 'en-US']))).toEqual(['12,34,567.5', '2/1/2027']);
+	expect(shown(intlLocale('en', ['de-DE', 'en-US@posix']))).toEqual(['1,234,567.5', '1/2/2027']);
+	expect(shown(intlLocale('fa', ['fa-IR']))).toEqual(['1,234,567.5', '1405/10/12']);
+	expect(shown(intlLocale('bn'))).toEqual(['12,34,567.5', '2/1/2027']);
+	expect(intlLocale('ar', ['ar-SA'])).toBe('ar-SA-u-ca-gregory-nu-latn');
+	expect(intlLocale('pt-BR', ['pt-PT'])).toMatch(/^pt-BR-u/);
+});
+
+it('leaves no number or date to the digits of a language', () => {
+	const found = ['src', '../../packages/core/src', '../../packages/tools/src'].flatMap((dir) =>
+		readdirSync(dir, { recursive: true, encoding: 'utf8' })
+			.filter((file) => /\.(ts|svelte)$/.test(file) && !/\.test\.ts$/.test(file))
+			// There, it's about how the browser writes them.
+			.filter((file) => !file.endsWith('fingerprint.ts'))
+			.flatMap((file) =>
+				[
+					...readFileSync(join(dir, file), 'utf8').matchAll(
+						/(?:\.toLocale(?:Date|Time)?String|new Intl\.(?:Number|DateTime|RelativeTime)Format)\(\s*(?:\)|undefined|language\.current\b(?! ===))(?!.*numberingSystem)/g
+					)
+				].map(([call]) => `${join(dir, file)}: ${call}`)
+			)
+	);
+	expect(found, 'Use language.intl on the page, and formatCount() in packages').toEqual([]);
+});
+
+it('has the digits 0 to 9 in translations, too', () => {
+	const found = locales.slice(1).flatMap((locale) => {
+		const pack = JSON.parse(readFileSync(`src/lib/i18n/locales/${locale}.json`, 'utf8')) as object;
+		return Object.entries(pack)
+			.filter(([, text]) => /[^\P{Nd}0-9]/u.test(text as string))
+			.map(([english]) => `${locale}: ${english}`);
+	});
+	expect(found).toEqual([]);
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { phrase, uiLabel, uniqueNames, type TFile, type UiMessage } from '@tiffin/core';
@@ -513,8 +513,8 @@
 					<div>
 						<h3>
 							{tr('{rows} rows, {columns} columns', {
-								rows: preview.total.toLocaleString(),
-								columns: preview.headers.length.toLocaleString()
+								rows: preview.total.toLocaleString(language.intl),
+								columns: preview.headers.length.toLocaleString(language.intl)
 							})}
 						</h3>
 						<p class="hint muted">

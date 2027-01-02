@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { messageDetail, phrase, type UiMessage, type TFile } from '@tiffin/core';
 
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 
@@ -216,7 +216,7 @@
 							>
 								{t.name}
 							</button>
-							<span class="muted small">{t.rows.toLocaleString()}</span>
+							<span class="muted small">{t.rows.toLocaleString(language.intl)}</span>
 							<button
 								type="button"
 								class="x"
@@ -311,7 +311,7 @@
 							? '{count}{value} row · {value3} ms{value4}'
 							: '{count}{value} rows · {value3} ms{value4}',
 						{
-							count: result.rows.length.toLocaleString(),
+							count: result.rows.length.toLocaleString(language.intl),
 							value: result.truncated ? '+' : '',
 							value3: result.ms < 1 ? '<1' : Math.round(result.ms),
 							value4: result.truncated ? ' ' + tr('· showing the first 5,000') : ''

@@ -58,7 +58,7 @@
 	const hosts = $derived(contents?.hosts.filter(({ host }) => !isUsual(host)) ?? []);
 	const usual = $derived(contents?.hosts.filter(({ host }) => isUsual(host)) ?? []);
 	const day = $derived(
-		new Intl.DateTimeFormat(language.current, { dateStyle: 'long', timeZone: 'UTC' })
+		new Intl.DateTimeFormat(language.intl, { dateStyle: 'long', timeZone: 'UTC' })
 	);
 	const facts = $derived(
 		app

@@ -11,7 +11,7 @@
 	} from '@tiffin/core';
 	import { wayName, type BitFind } from '@tiffin/tools/lib/stego-bits';
 	import type { Seen, Shown } from '#lib/engine/jobs/stego.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { catalogue } from '#lib/catalogue.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -349,7 +349,7 @@
 				<details>
 					<summary>
 						{tr('Readable text in the file')}
-						<span class="muted">{words.length.toLocaleString()}</span>
+						<span class="muted">{words.length.toLocaleString(language.intl)}</span>
 					</summary>
 					<PlaceList
 						label={tr('Readable text in the file')}

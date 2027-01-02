@@ -65,7 +65,7 @@
 		hint={limits
 			? tr('Up to {megabytes} MB and {pages} pages · Not saved to the shelf', {
 					megabytes: limits.megabytes,
-					pages: limits.pages.toLocaleString(language.current)
+					pages: limits.pages.toLocaleString(language.intl)
 				})
 			: tr('Up to 25 MB and 100 pages per PDF · Not saved to the shelf')}
 		action={pair ? tr('Choose PDFs') : tr('Choose PDF')}

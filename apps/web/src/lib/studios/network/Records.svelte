@@ -2,7 +2,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { uiLabel, type UiMessage } from '@tiffin/core';
 	import { keepFocus } from '#lib/focus.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Pager from '../data/Pager.svelte';
 	import { Task } from '../data/task.svelte.js';
@@ -82,7 +82,7 @@
 	<section class="card pane records" aria-labelledby={uid}>
 		<h3 id={uid} tabindex="-1" bind:this={heading}>
 			{tr(title)}
-			{#if page}<span class="muted">{page.total.toLocaleString()}</span>{/if}
+			{#if page}<span class="muted">{page.total.toLocaleString(language.intl)}</span>{/if}
 		</h3>
 		{#if hint}<p class="hint muted">{tr(hint)}</p>{/if}
 		{#if all && ((page?.total ?? 0) > 10 || search)}
@@ -118,7 +118,7 @@
 			<p class="muted">{tr('No matches')}</p>
 		{:else if !all && page.total > few}
 			<Button size="sm" variant="ghost" icon="chevron-down" onclick={open}>
-				{tr('Show all {count}', { count: page.total.toLocaleString() })}
+				{tr('Show all {count}', { count: page.total.toLocaleString(language.intl) })}
 			</Button>
 		{:else if all}
 			{#if page.total > SIZE}

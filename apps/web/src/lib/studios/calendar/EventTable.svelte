@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { CalendarEvent } from '@tiffin/tools/lib/ics';
@@ -216,7 +216,9 @@
 			<p>
 				{problems.length === 1
 					? tr('One row can’t be used:')
-					: tr('{count} rows can’t be used:', { count: problems.length.toLocaleString() })}
+					: tr('{count} rows can’t be used:', {
+							count: problems.length.toLocaleString(language.intl)
+						})}
 			</p>
 			<ul>
 				{#each problems.slice(0, 20) as { row, message } (row)}
@@ -240,7 +242,9 @@
 		>
 			{events.length === 1
 				? tr('Add one event to the list')
-				: tr('Add {count} events to the list', { count: events.length.toLocaleString() })}
+				: tr('Add {count} events to the list', {
+						count: events.length.toLocaleString(language.intl)
+					})}
 		</Button>
 	</div>
 {/if}

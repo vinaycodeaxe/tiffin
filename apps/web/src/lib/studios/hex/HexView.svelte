@@ -11,7 +11,7 @@
 	import { messageDescription, type UiMessage } from '@tiffin/core';
 	import type { HexDocument } from '@tiffin/tools/lib/hex-document';
 	import { hexByte, readHex } from '@tiffin/tools/lib/hex-text';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import type { HexEditor, Second, Side } from './editor.svelte.js';
 	import { showOffset } from './offsets';
 	import { areaFor, follow, TALLEST, toScroll } from './scroll';
@@ -429,7 +429,7 @@
 		void fresh;
 		if (!focused) return '';
 		if (editor.count > 1)
-			return `${tr('Chosen: {count} bytes', { count: editor.count.toLocaleString() })} ${showOffset(editor.start, decimal)}–${showOffset(editor.end - 1, decimal)}`;
+			return `${tr('Chosen: {count} bytes', { count: editor.count.toLocaleString(language.intl) })} ${showOffset(editor.start, decimal)}–${showOffset(editor.end - 1, decimal)}`;
 		const byte = editor.doc.peek(editor.cursor, 1)?.[0];
 		const value =
 			byte === undefined

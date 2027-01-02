@@ -319,7 +319,7 @@
 			{tr('Last updated:')}
 			{#if updated}
 				<time datetime={updated.toISOString()}>
-					{updated.toLocaleString(language.current, {
+					{updated.toLocaleString(language.intl, {
 						dateStyle: 'medium',
 						timeStyle: 'long'
 					})}

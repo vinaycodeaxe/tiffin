@@ -1,7 +1,7 @@
 import { CODE_CACHE } from '#lib/cache-names.js';
 import { page } from '$app/state';
 import { phrase, renderMessage, type MessageValues, type UiMessage } from '@tiffin/core';
-import { direction, shield, type Locale } from './languages';
+import { direction, intlLocale, shield, type Locale } from './languages';
 
 interface Index {
 	schema: string;
@@ -124,6 +124,10 @@ class Language {
 	get current(): Locale {
 		if (import.meta.env.SSR) return page.data.prerendered?.locale ?? 'en';
 		return this.messages?.locale ?? 'en';
+	}
+	/** For numbers and dates, in Intl and toLocaleString(). */
+	get intl(): string {
+		return intlLocale(this.current, import.meta.env.SSR ? [] : navigator.languages);
 	}
 	pending = $state<Locale>();
 	messages = $state.raw<Awaited<ReturnType<typeof load>>>();

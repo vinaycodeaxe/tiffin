@@ -53,7 +53,7 @@
 						<strong>{tr('Preview')} <bdi>{file.name}</bdi></strong>
 						<span class:warn={sizes[i] !== 'pass'}>
 							{tr('{size} bytes · {value}{max} KB — {value2}', {
-								size: file.blob.size.toLocaleString(language.current),
+								size: file.blob.size.toLocaleString(language.intl),
 								value: tr('Max') + ' ',
 								max: limit,
 								value2:

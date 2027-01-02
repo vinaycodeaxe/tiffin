@@ -2,7 +2,7 @@
 	import { uiLabel, type UiMessage } from '@tiffin/core';
 
 	import type { LogOverview } from '@tiffin/tools/security/evtx/overview';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Findings from './Findings.svelte';
 	import { behind, tellLog } from './log-findings.js';
 	import type { LogDesk, LogRow } from './log-desk.svelte.js';
@@ -20,7 +20,7 @@
 	);
 	/** The day says enough, unless it's the same one. */
 	const edge = $derived(day(overview.start) === day(overview.end) ? clock : day);
-	const counted = (count: number) => `× ${count.toLocaleString()}`;
+	const counted = (count: number) => `× ${count.toLocaleString(language.intl)}`;
 	const OFTEN = { value: 'count', label: uiLabel('Most often first'), down: true };
 	const TIME = { value: 'time', label: uiLabel('In order of time'), down: false };
 	const PARTS: [part: 'account' | 'program' | 'protection', title: UiMessage][] = [
@@ -53,10 +53,10 @@
 					marked={overview.timeline.bad}
 					label={tr('Log entries over time. Most were at {time}: {count}.', {
 						time: busiest,
-						count: most.toLocaleString()
+						count: most.toLocaleString(language.intl)
 					})}
 					start={edge(overview.start)}
-					most={most.toLocaleString()}
+					most={most.toLocaleString(language.intl)}
 					end={edge(overview.end)}
 				/>
 				{#if overview.timeline.bad.some(Boolean)}
@@ -101,7 +101,11 @@
 						desk.show(one.from ? { text: `"${one.user}" ${one.from}` } : { user: one.user })
 					)}
 					<span class="side">
-						<bdi>{one.failed.toLocaleString()} ✗ {one.worked.toLocaleString()} ✓</bdi>
+						<bdi>
+							{one.failed.toLocaleString(language.intl)} ✗ {one.worked.toLocaleString(
+								language.intl
+							)} ✓
+						</bdi>
 					</span>
 					<span class="sub">
 						{[...one.via.map(viaText), ...one.codes.map(reasonText)].filter(Boolean).join(' · ')}

@@ -291,7 +291,7 @@
 			<dl>
 				<div>
 					<dt>{tr('Files handled')}</dt>
-					<dd class="mono">{stats.data.files.toLocaleString()}</dd>
+					<dd class="mono">{stats.data.files.toLocaleString(language.intl)}</dd>
 				</div>
 				<div>
 					<dt>{tr('Kept off the cloud')}</dt>
@@ -303,7 +303,7 @@
 				</div>
 				<div>
 					<dt>{tr('Recipe runs')}</dt>
-					<dd class="mono">{stats.data.recipeRuns.toLocaleString()}</dd>
+					<dd class="mono">{stats.data.recipeRuns.toLocaleString(language.intl)}</dd>
 				</div>
 			</dl>
 		</div>

@@ -2,7 +2,7 @@
 	import { uiLabel } from '@tiffin/core';
 	import { UNREADABLE } from '@tiffin/tools/security/evtx/codes';
 	import type { LogOverview } from '@tiffin/tools/security/evtx/overview';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import FormulaGuard from '../data/FormulaGuard.svelte';
@@ -160,10 +160,10 @@
 		<p role="status">
 			{desk.filtered
 				? tr('Log entries: {count} of {total}', {
-						count: desk.count.toLocaleString(),
-						total: overview.events.toLocaleString()
+						count: desk.count.toLocaleString(language.intl),
+						total: overview.events.toLocaleString(language.intl)
 					})
-				: tr('Log entries: {count}', { count: overview.events.toLocaleString() })}
+				: tr('Log entries: {count}', { count: overview.events.toLocaleString(language.intl) })}
 			{#if wanted.user}· <bdi>{wanted.user}</bdi>{/if}
 		</p>
 		<div class="actions">

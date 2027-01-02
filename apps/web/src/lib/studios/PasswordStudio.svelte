@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import type { UiMessage } from '@tiffin/core';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { generatePassphrase, generatePassword, WORDLIST_SIZE } from '@tiffin/tools/lib/passwords';
 	import type { PasswordCheck } from '@tiffin/tools/security/password-check';
 	import { StudioWorker } from '#lib/engine/studio-worker.js';
@@ -217,7 +217,7 @@
 			<p class="muted small">
 				{tr(
 					'Words are drawn from the EFF long wordlist ({WORDLIST_SIZE} words, ≈12.9 bits each). Passphrases are easier to type and remember at the same strength.',
-					{ WORDLIST_SIZE: WORDLIST_SIZE.toLocaleString() }
+					{ WORDLIST_SIZE: WORDLIST_SIZE.toLocaleString(language.intl) }
 				)}
 			</p>
 		{/if}

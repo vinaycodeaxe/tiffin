@@ -36,6 +36,16 @@ export const locales = Object.keys(languages).filter(isLocale);
 export const direction = (lang: Locale) =>
 	lang === 'ar' || lang === 'fa' || lang === 'ur' ? 'rtl' : 'ltr';
 
+/**
+ * For Intl: numbers and dates as the page's language writes them, in the reader's region if the browser names one. The digits
+ * are always 0 to 9, as in everything else on the page. Persian, Bengali and some regions have their own.
+ */
+export function intlLocale(lang: Locale, own: readonly string[] = []): string {
+	const tag = own.find((tag) => new RegExp(`^${lang}(-\\w+)*$`).test(tag)) ?? lang;
+	const calendar = lang === 'fa' ? 'persian' : 'gregory';
+	return new Intl.Locale(tag, { calendar, numberingSystem: 'latn' }).toString();
+}
+
 const NUMBER = String.raw`\p{Nd}+(?:[.,٫]\p{Nd}+)*`;
 /** A value with all that touches it: 45%, -3, /24, ₹500, 7:32, UTC+05:30, BEGIN:VCARD, </p>. */
 const VALUE = String.raw`(?:\w[\w:=+/.–-]*|<\/?|[-−+±~≈#@./₹$€£¥]+)?\{\w+\}(?:[\w:=+/.,%×–-]*\{\w+\})*(?:[%‰٪°+>\w]|×(?!\s?[\p{Nd}{])|[.:/–-](?=\w))*`;

@@ -73,8 +73,7 @@
 	const cloud = $derived(CLOUDS[place]);
 	const facts = $derived(network && factsOf(network, cloud));
 
-	const number = (value: bigint | number) =>
-		value.toLocaleString(language.current, { numberingSystem: 'latn' });
+	const number = (value: bigint | number) => value.toLocaleString(language.intl);
 	/** 2⁸ */
 	const power = (bits: number) =>
 		`2${String(bits).replace(/\d/g, (digit) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(digit)]!)}`;

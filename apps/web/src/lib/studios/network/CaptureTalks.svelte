@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { formatBytes, formatDuration, uiLabel } from '@tiffin/core';
 	import type { Rows, TalkState } from '@tiffin/tools/security/pcap/lists';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import { focusOn } from '../data/focus';
@@ -65,7 +65,7 @@
 				{[
 					one.protocol,
 					tr(STATES[one.state]),
-					tr('Data packets: {count}', { count: one.packets.toLocaleString() })
+					tr('Data packets: {count}', { count: one.packets.toLocaleString(language.intl) })
 				]
 					.filter(Boolean)
 					.join(' · ')} · <bdi>{formatDuration(one.length * 1000)}</bdi>
@@ -120,7 +120,9 @@
 						{@const bytes = cut ? turn.bytes.subarray(0, MOST[as]) : turn.bytes}
 						{#if turn.missing}
 							<li class="gap muted">
-								{tr('{count} bytes are missing here', { count: turn.missing.toLocaleString() })}
+								{tr('{count} bytes are missing here', {
+									count: turn.missing.toLocaleString(language.intl)
+								})}
 							</li>
 						{/if}
 						<li class:server={turn.side === 1}>

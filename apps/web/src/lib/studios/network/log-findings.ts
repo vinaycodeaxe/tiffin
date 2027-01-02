@@ -2,7 +2,7 @@ import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
 import type { Wanted } from '@tiffin/tools/security/evtx/find';
 import type { ActRow, Finding } from '@tiffin/tools/security/evtx/overview';
 import type { Guessed } from '@tiffin/tools/security/tries';
-import { tr } from '#lib/i18n/messages.svelte.js';
+import { language, tr } from '#lib/i18n/messages.svelte.js';
 import type { Told } from './told.js';
 
 /** The same in every language, like everything else that's evidence. */
@@ -71,7 +71,7 @@ export function guessedStory(list: Guessed[], when: (ms: number) => string): Tol
 }
 
 export function tellLog(finding: Finding): Told {
-	const count = finding.count.toLocaleString();
+	const count = finding.count.toLocaleString(language.intl);
 	switch (finding.kind) {
 		case 'guessed':
 			return guessedStory(finding.list, stamp);
