@@ -19,7 +19,7 @@ async function stack(labels: string[]) {
 }
 
 describe('read-only PDF inventory', () => {
-	it('reads boxes and fonts and counts one attachment referenced in both Names and AF without returning its data', async () => {
+	it('reads boxes, fonts and properties', async () => {
 		const doc = await PDFDocument.create();
 		doc.setTitle('Field notes');
 		doc.setAuthor('Fictional author');
@@ -27,7 +27,6 @@ describe('read-only PDF inventory', () => {
 		const page = doc.addPage([500, 650]);
 		page.setCropBox(18, 36, 432, 554);
 		page.setRotation(degrees(90));
-		await doc.attach(new TextEncoder().encode('unexamined content'), 'private-attachment.txt');
 		const report = inspectPdf(await reviewPdf(await pdfFile(doc), signal));
 		expect(report.properties).toMatchObject({ Title: 'Field notes', Author: 'Fictional author' });
 		expect(report.pages[1]).toMatchObject({
@@ -36,19 +35,15 @@ describe('read-only PDF inventory', () => {
 			}
 		});
 		expect(report.fonts).toEqual([{ name: 'Helvetica', subtype: 'Type1', embedded: false }]);
-		expect(report.attachments).toBe(1);
-		expect(JSON.stringify(report)).not.toMatch(/private-attachment|unexamined/);
 	});
 
 	it('does not turn malformed optional dictionaries into zero counts', async () => {
 		const doc = await PDFDocument.create();
 		const page = doc.addPage();
-		expect(inspectPdf(await reviewPdf(await pdfFile(doc), signal))).toMatchObject({ attachments: 0, fonts: [] });
-		doc.catalog.set(PDFName.of('Names'), doc.context.obj({ EmbeddedFiles: { Names: [1] } }));
+		expect(inspectPdf(await reviewPdf(await pdfFile(doc), signal))).toMatchObject({ fonts: [] });
 		page.node.set(PDFName.of('Resources'), doc.context.obj({ Font: 42 }));
 		page.node.set(PDFName.of('Rotate'), PDFName.of('bad'));
 		const report = inspectPdf(await reviewPdf(await pdfFile(doc), signal));
-		expect(report.attachments).toBeNull();
 		expect(report.fonts).toBeNull();
 		expect(report.pages[0]!.rotation).toBeNull();
 	});

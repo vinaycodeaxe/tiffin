@@ -104,6 +104,7 @@ const related: Record<string, string[]> = {
 	'security.decrypt': ['security.encrypt', 'security.note', 'archive.unzip', 'pdf.unlock'],
 	'security.email-headers': [
 		'archive.email',
+		'pdf.inspect',
 		'security.macros',
 		'security.apk',
 		'security.clean-link',
@@ -118,13 +119,12 @@ const related: Record<string, string[]> = {
 		'archive.unzip'
 	],
 	'security.macros': [
+		'pdf.inspect',
 		'security.apk',
 		'security.email-headers',
 		'security.file-type',
-		'security.checksum',
 		'security.spreadsheet',
-		'office.excel-to-pdf',
-		'office.word-to-pdf'
+		'office.excel-to-pdf'
 	],
 	'security.note': ['security.encrypt', 'security.decrypt', 'text.notepad', 'archive.zip-encrypt'],
 	'pdf.split': ['pdf.pages', 'pdf.merge', 'pdf.compress', 'pdf.crop', 'pdf.layout'],
@@ -245,10 +245,10 @@ const related: Record<string, string[]> = {
 	],
 	'archive.email': [
 		'security.email-headers',
+		'pdf.inspect',
 		'data.contacts',
 		'utility.calendar',
 		'utility.email-signature',
-		'archive.zip',
 		'pdf.merge'
 	],
 	'utility.calendar': ['dev.timestamp', 'data.contacts', 'dev.cron', 'archive.email'],
@@ -492,11 +492,11 @@ const related: Record<string, string[]> = {
 		'archive.unzip'
 	],
 	'pdf.inspect': [
-		'pdf.annotate',
+		'security.email-headers',
+		'security.macros',
+		'archive.email',
+		'security.scrub',
 		'pdf.repair',
-		'pdf.bookmarks',
-		'pdf.pages',
-		'pdf.crop',
 		'pdf.compare'
 	],
 	'pdf.reader': [
