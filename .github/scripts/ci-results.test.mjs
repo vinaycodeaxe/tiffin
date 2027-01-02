@@ -11,21 +11,12 @@ function passed() {
 		build: { result: 'success', outputs: { artifact: '123', sha256: 'a'.repeat(64) } },
 		desktop: {
 			result: 'success',
-			outputs: {
-				shard1: '123',
-				shard2: '123',
-				shard3: '123',
-				shard4: '123',
-				shard5: '123',
-				shard6: '123',
-				shard7: '123',
-				shard8: '123'
-			}
+			outputs: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`shard${i + 1}`, '123']))
 		}
 	};
 }
 
-test('requires every job and eight passes on the same immutable artifact', () => {
+test('requires every job and twelve passes on the same immutable artifact', () => {
 	assert.deepEqual(results(passed()), { failed: [], tests: [] });
 	for (const job of ['checks', 'build', 'desktop']) {
 		for (const result of ['failure', 'skipped', 'cancelled']) {
@@ -35,17 +26,17 @@ test('requires every job and eight passes on the same immutable artifact', () =>
 		}
 	}
 	// Each shard counts, even if the matrix as a whole reported success.
-	for (let i = 1; i <= 8; i++) {
+	for (let i = 1; i <= 12; i++) {
 		const verdict = (outputs) => {
 			const jobs = passed();
 			Object.assign(jobs.desktop.outputs, outputs);
 			return results(jobs).failed;
 		};
-		const unmatched = [`desktop ${i}/8: no matching result`];
+		const unmatched = [`desktop ${i}/12: no matching result`];
 		assert.deepEqual(verdict({ [`shard${i}`]: undefined }), unmatched);
 		assert.deepEqual(verdict({ [`shard${i}`]: 'previous build' }), unmatched);
 		assert.deepEqual(verdict({ [`failure${i}`]: '{"failed":["end-to-end tests"]}' }), [
-			`desktop ${i}/8: end-to-end tests`
+			`desktop ${i}/12: end-to-end tests`
 		]);
 	}
 });
@@ -83,8 +74,8 @@ test('keeps unexpected test names from every failed runner despite partial or ab
 	const { failed, tests } = results(jobs);
 	assert.deepEqual(tests, ['site.ts:5 › offline (chromium)', 'site.ts:8 › offline (webkit)']);
 	assert.ok(failed.some((s) => s.includes("didn't finish")));
-	assert.ok(failed.includes('desktop 2/8: no matching result'));
-	assert.ok(failed.includes('desktop 8/8: end-to-end tests (incomplete report)'));
+	assert.ok(failed.includes('desktop 2/12: no matching result'));
+	assert.ok(failed.includes('desktop 8/12: end-to-end tests (incomplete report)'));
 });
 
 test('main allows only an unrequested deployment to be skipped and honours Azure retry conclusions', () => {

@@ -32,7 +32,7 @@ jobs:
   # Run these independently of the production build and its desktop shards.
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # The browsers and their system libraries, preinstalled. Keep the tag at the @playwright/test version
     # in apps/web/package.json (the setup action warns when they differ).
     container: &playwright
@@ -183,7 +183,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     env:
       SHARD: ${{ matrix.shard }}
       SUITE: desktop-${{ matrix.shard }}
@@ -198,6 +198,10 @@ jobs:
       shard6: ${{ steps.e2e.outputs.shard6 }}
       shard7: ${{ steps.e2e.outputs.shard7 }}
       shard8: ${{ steps.e2e.outputs.shard8 }}
+      shard9: ${{ steps.e2e.outputs.shard9 }}
+      shard10: ${{ steps.e2e.outputs.shard10 }}
+      shard11: ${{ steps.e2e.outputs.shard11 }}
+      shard12: ${{ steps.e2e.outputs.shard12 }}
       failure1: ${{ steps.failure.outputs.failure1 }}
       failure2: ${{ steps.failure.outputs.failure2 }}
       failure3: ${{ steps.failure.outputs.failure3 }}
@@ -206,6 +210,10 @@ jobs:
       failure6: ${{ steps.failure.outputs.failure6 }}
       failure7: ${{ steps.failure.outputs.failure7 }}
       failure8: ${{ steps.failure.outputs.failure8 }}
+      failure9: ${{ steps.failure.outputs.failure9 }}
+      failure10: ${{ steps.failure.outputs.failure10 }}
+      failure11: ${{ steps.failure.outputs.failure11 }}
+      failure12: ${{ steps.failure.outputs.failure12 }}
     steps:
       - *checkout
       - id: setup
@@ -269,7 +277,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - name: Require all checks and eight passing shards of this build
+      - name: Require all checks and twelve passing shards of this build
         env:
           JOBS: ${{ toJSON(needs) }}
         run: node .github/scripts/ci-results.mjs check
