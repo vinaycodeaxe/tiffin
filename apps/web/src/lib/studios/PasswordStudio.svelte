@@ -73,7 +73,7 @@
 	);
 
 	/** Average time to guess at 10 billion guesses per second (a large GPU rig vs. a fast hash). */
-	const crackTime = (b: number) => timeText(2 ** (b - 1) / 1e10);
+	const crackSeconds = $derived(2 ** (bits - 1) / 1e10);
 
 	// Checker
 	let check = $state('');
@@ -146,9 +146,13 @@
 		</div>
 		<p class="muted small strength">
 			<Chip tone={rating.tone}>{tr(rating.label)}</Chip>
-			{tr('≈ {bits} bits · a well-funded attacker would need about', { bits })}
-			<strong>{crackTime(bits)}</strong>
-			{tr('on average.')}
+			{#if crackSeconds < 1}
+				{tr('Guessing it takes less than a second.')}
+			{:else}
+				{tr('≈ {bits} bits · a well-funded attacker would need about', { bits })}
+				<strong>{timeText(crackSeconds)}</strong>
+				{tr('on average.')}
+			{/if}
 		</p>
 
 		<div class="actions">
@@ -253,9 +257,13 @@
 			<div class="score" aria-live="polite">
 				<Strength score={checked.score} />
 				<span class="muted">
-					{tr('· cracked in {crackTime} against a slow-hashed database', {
-						crackTime: timeText(checked.seconds.slow)
-					})}
+					{#if checked.seconds.slow < 1}
+						{tr('Guessing it takes less than a second.')}
+					{:else}
+						{tr('· cracked in {crackTime} against a slow-hashed database', {
+							crackTime: timeText(checked.seconds.slow)
+						})}
+					{/if}
 				</span>
 			</div>
 			{#if checked.warning}<p class="warn">

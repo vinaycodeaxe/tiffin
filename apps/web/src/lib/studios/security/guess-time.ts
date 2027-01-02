@@ -18,18 +18,23 @@ export function timeText(sec: number, locale: string = language.current): string
 					? ['day', day]
 					: ['year', year];
 	const count = sec / length;
-	return new Intl.NumberFormat(locale, {
-		style: 'unit',
-		unit,
-		unitDisplay: 'long',
-		// Like all other numbers on the site.
-		numberingSystem: 'latn',
-		maximumFractionDigits: 0,
-		...(unit === 'year' && count >= 1000 && { notation: 'compact', compactDisplay: 'long' })
-	})
-		.formatToParts(count)
-		.map(({ type, value }) =>
-			type === 'unit' && count >= 999_500 ? (OF[locale] ?? '') + value : value
-		)
-		.join('');
+	return (
+		new Intl.NumberFormat(locale, {
+			style: 'unit',
+			unit,
+			unitDisplay: 'long',
+			// Like all other numbers on the site.
+			numberingSystem: 'latn',
+			maximumFractionDigits: 0,
+			// Not before 1,500: “1 thousand years” is wrong in many languages.
+			...(unit === 'year' && count >= 1500 && { notation: 'compact', compactDisplay: 'long' })
+		})
+			.formatToParts(count)
+			.map(({ type, value }) =>
+				type === 'unit' && count >= 999_500 ? (OF[locale] ?? '') + value : value
+			)
+			.join('')
+			// A billion is “mil millones” in Spanish, not “1 mil millones”.
+			.replace(/^1\s(?=mil\s)/, '')
+	);
 }
