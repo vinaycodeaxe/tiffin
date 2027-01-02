@@ -4,7 +4,7 @@
  */
 import { bytesToBase64 } from '../../lib/codec';
 import type { Apk } from './app';
-import { Unreadable } from './archive';
+import { Unreadable } from '../archive';
 import { attribute, DYNAMIC, named, numberOf, readXml, REFERENCE, STRING, type Attribute, type Element } from './binary-xml';
 
 const MAX_BYTES = 4 * 1024 * 1024;

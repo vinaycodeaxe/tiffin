@@ -16,10 +16,13 @@ export const OFFICE_TYPES = {
 	rtf: 'application/rtf',
 	xls: 'application/vnd.ms-excel',
 	xlt: 'application/vnd.ms-excel',
+	xla: 'application/vnd.ms-excel',
 	xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 	xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
 	xlsb: 'application/vnd.ms-excel.sheet.binary.macroEnabled.12',
 	xltx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.template',
+	xltm: 'application/vnd.ms-excel.template.macroEnabled.12',
+	xlam: 'application/vnd.ms-excel.addin.macroEnabled.12',
 	ods: 'application/vnd.oasis.opendocument.spreadsheet',
 	ots: 'application/vnd.oasis.opendocument.spreadsheet-template',
 	ppt: 'application/vnd.ms-powerpoint',
@@ -29,6 +32,9 @@ export const OFFICE_TYPES = {
 	pptm: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12',
 	ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
 	potx: 'application/vnd.openxmlformats-officedocument.presentationml.template',
+	ppsm: 'application/vnd.ms-powerpoint.slideshow.macroEnabled.12',
+	potm: 'application/vnd.ms-powerpoint.template.macroEnabled.12',
+	ppam: 'application/vnd.ms-powerpoint.addin.macroEnabled.12',
 	odp: 'application/vnd.oasis.opendocument.presentation',
 	otp: 'application/vnd.oasis.opendocument.presentation-template'
 } as const;
@@ -38,7 +44,7 @@ const APP_TYPE = 'application/vnd.android.package-archive';
 const APP_EXTS = ['apk', 'xapk', 'apks', 'apkm'];
 
 /** Extensions of Office files stored as an OLE compound file (legacy binary formats). */
-const CFB_EXTS = new Set(['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot']);
+const CFB_EXTS = new Set(['doc', 'dot', 'xls', 'xlt', 'xla', 'ppt', 'pps', 'pot']);
 
 const EXT_TO_MIME: Record<string, string> = {
 	...OFFICE_TYPES,

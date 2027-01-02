@@ -1,4 +1,5 @@
 /** For everybody who got a file or a mail and isn't sure about it. */
+import { OFFICE_TYPES } from '@tiffin/core';
 import { defineTool } from '../lib/util';
 
 export const apk = defineTool({
@@ -32,6 +33,43 @@ export const apk = defineTool({
 			{ q: 'I already installed it. What should I do?', a: 'Turn off mobile data and Wi-Fi, then uninstall the app in the phone’s settings. Call your bank, and change your passwords and UPI PIN on another device. In India, call 1930 or report it at cybercrime.gov.in.' },
 			{ q: 'Does “no warning signs” mean that the app is safe?', a: 'No. Only signs that can be read in the file are shown. An app can look harmless and fetch the harmful part after you install it. Get apps from the Play Store, and keep Play Protect on.' },
 			{ q: 'Why does an app that I trust have warning signs?', a: 'Some apps need powers that fake apps misuse. One that shows your SMS on a computer has to read them. The signs are questions to ask, not a verdict.' }
+		]
+	}
+});
+
+const T = OFFICE_TYPES;
+
+export const macros = defineTool({
+	id: 'security.macros',
+	version: 1,
+	title: 'Macro viewer',
+	summary: 'Read the macros of a Word, Excel or PowerPoint file without opening it, and save a copy without them.',
+	category: 'security',
+	keywords: [
+		'excel macro viewer online', 'extract vba code from excel without opening', 'vba viewer', 'view vba code online', 'xlsm viewer', 'open xlsm without excel', 'docm viewer', 'pptm viewer', 'vba extractor', 'vba code', 'excel macro', 'word macro', 'macro checker',
+		'remove macros from excel', 'remove macros', 'xlsm to xlsx', 'docm to docx', 'pptm to pptx', 'excel 4 macro', 'xlam', 'enable content', 'is this excel file safe', 'suspicious word document', 'dde'
+	],
+	icon: 'file-code',
+	kind: 'studio',
+	accepts: [...new Set([T.xlsm, T.xlsb, T.xlam, T.xltm, T.xls, T.docm, T.dotm, T.doc, T.pptm, T.ppsm, T.potm, T.ppam, T.ppt, T.xlsx, T.xltx, T.docx, T.dotx, T.pptx, T.ppsx, T.potx])],
+	maxFiles: 1,
+	produces: [T.xlsx, T.docx, T.pptx],
+	batch: 'none',
+	env: 'main',
+	ui: 'macros',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Macro viewer — read VBA code without opening the file',
+		answer: 'Did you get a Word, Excel or PowerPoint file that asks you to enable content? Open it here first. You see the code of its macros, which of them run by themselves and what they can do, and you can save a copy without macros. The file stays on your device, and nothing in it runs.',
+		steps: ['Choose the file before you open it in Office: .xlsm, .xls, .docm, .doc, .pptm, .ppt and others.', 'Read its signs, when its macros run and what they can do. Click a line to see it in the code.', 'Save a copy without macros to read the document, or save the code.'],
+		limits: ['It isn’t a virus scanner. It shows what’s in the file, and can’t tell whether a file is safe.', 'Some macros put their commands together only while they run. You see their code, but not what comes out.', 'Copies without macros are for files in the formats since 2007, up to 200 MB. An .xlsb file with Excel 4 macros can only be read.'],
+		faq: [
+			{ q: 'How can I see the VBA code of an Excel file without opening it?', a: 'Choose the file here. The code is read from the file itself, module by module, so you don’t need Excel. You can search it, copy it and save it as .bas and .cls files.' },
+			{ q: 'An invoice asks me to enable content. What should I do?', a: 'Don’t click it. Invoices, price lists and applications don’t need macros. Look at the file here to see what its macros would do, and ask the sender by phone.' },
+			{ q: 'How do I turn .xlsm into .xlsx without the macros?', a: 'Choose the file and save a copy without macros. .xlsm becomes .xlsx, .docm becomes .docx and .pptm becomes .pptx. The contents stay as they are, but buttons that start macros don’t do anything any more.' },
+			{ q: 'Why does my antivirus program react to the code I saved?', a: 'The code of a harmful macro can be recognised in a text file, too. It can’t run there. Delete the file if you don’t need it.' }
 		]
 	}
 });

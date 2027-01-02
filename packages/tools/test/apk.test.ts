@@ -1,9 +1,9 @@
 import { strFromU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { renderMessage, ToolError, type TFile } from '@tiffin/core';
-import { Addresses, defanged } from '../src/security/apk/addresses';
+import { Addresses, defanged } from '../src/security/addresses';
 import { describe as about, openApp, type Component } from '../src/security/apk/app';
-import { viewOf } from '../src/security/apk/archive';
+import { viewOf } from '../src/security/archive';
 import { lookThrough } from '../src/security/apk/contents';
 import { abilitiesOf, androidVersion, isUsual, signsOf } from '../src/security/apk/meaning';
 import { pack, sampleApp, signApk, writeCode, writeXml, type Tag } from '../src/security/apk/sample';

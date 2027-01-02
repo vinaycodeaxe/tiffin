@@ -1,8 +1,8 @@
 /** Looks through all that's in an app, once: addresses, other apps, and whether its code is there. */
 import { visible } from '../certificate';
-import { Addresses, type Host } from './addresses';
+import { Addresses, type Host } from '../addresses';
 import type { Apk } from './app';
-import { openArchive, Unreadable, type Archive, type Part } from './archive';
+import { openArchive, Unreadable, type Archive, type Part } from '../archive';
 import { readClasses, readTexts } from './dex';
 
 export interface Contents {

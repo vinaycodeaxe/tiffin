@@ -3,7 +3,7 @@
  * has no code that could run: only the parts that say what an app is and may do. Tests make their own apps with this, too.
  */
 import { zipSync } from 'fflate';
-import { openArchive, viewOf } from './archive';
+import { openArchive, viewOf } from '../archive';
 import { ANDROID, BOOLEAN, DECIMAL, NAMES, REFERENCE, STRING } from './binary-xml';
 import { contentDigest } from './signing';
 

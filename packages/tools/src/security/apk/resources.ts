@@ -1,5 +1,5 @@
 /** An app's resources.arsc: what @string/app_name says, and which files @mipmap/ic_launcher has. */
-import { viewOf } from './archive';
+import { viewOf } from '../archive';
 import { DYNAMIC, REFERENCE, STRING, stringPool } from './binary-xml';
 
 export interface Value {

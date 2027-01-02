@@ -1,4 +1,4 @@
-/** Addresses in an app's code and files. They're only collected and shown: nothing is ever looked up or opened. */
+/** Addresses in an app or a document. They're only collected and shown: nothing is ever looked up or opened. */
 
 /** Ways to reach another computer. What's stored on the phone or opens an app, such as content:// or market://, isn't one. */
 const SCHEME = /(?:https?|wss?|ftps?|sftp|tcp|udp|tls|ssl|mqtts?|amqps?|rtmps?|rtsps?|socks[45]?|telnet|smtps?|socket)$/i;

@@ -6,7 +6,7 @@
 import type { IHasher } from 'hash-wasm';
 import { bytesOf } from '../../lib/util';
 import { readCertificates, signedBy, type Certificate } from '../certificate';
-import { Unreadable, viewOf, type Archive, type Part } from './archive';
+import { Unreadable, viewOf, type Archive, type Part } from '../archive';
 
 export type Scheme = 'v1' | 'v2' | 'v3' | 'v3.1';
 /** Android goes by the newest one that it knows. */

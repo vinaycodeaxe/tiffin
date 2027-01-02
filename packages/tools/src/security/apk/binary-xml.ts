@@ -2,7 +2,7 @@
  * Android's binary XML, the way Android itself reads it (ResXMLTree): chunks it doesn't know are skipped, sizes come from
  * the file, and an attribute is known by its number. The names beside the numbers can say anything.
  */
-import { Unreadable, viewOf } from './archive';
+import { Unreadable, viewOf } from '../archive';
 
 export interface Attribute {
 	name: string;

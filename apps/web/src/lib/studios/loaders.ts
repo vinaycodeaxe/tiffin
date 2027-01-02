@@ -23,6 +23,7 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	har: () => import('./inspect/Har.svelte'),
 	certificate: () => import('./inspect/Certificate.svelte'),
 	apk: () => import('./received/ApkChecker.svelte'),
+	macros: () => import('./received/MacroViewer.svelte'),
 	'spreadsheet-privacy': () => import('./SpreadsheetPrivacyStudio.svelte'),
 	'mask-data': () => import('./DataMaskerStudio.svelte'),
 	'backup-integrity': () => import('./BackupStudio.svelte'),

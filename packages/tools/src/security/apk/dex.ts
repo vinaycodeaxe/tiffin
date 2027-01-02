@@ -1,5 +1,5 @@
 /** The names of the classes in an app's code (classes.dex), and the texts in it. Nothing in it runs. */
-import { viewOf } from './archive';
+import { viewOf } from '../archive';
 
 const utf8 = new TextDecoder();
 const START = 0x6465780a; // "dex\n"

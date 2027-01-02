@@ -1,10 +1,10 @@
 /**
- * ZIP files as Android reads them: the list at the end, then only the parts that are asked for. lib/zip.ts refuses files
- * whose headers contradict each other. Here that's a finding: some apps are made that way, so that programs which look
- * into them fail while Android still installs them.
+ * ZIP files for tools that look into something they don't trust: the list at the end, then only the parts that are asked
+ * for, the way Android reads an app. lib/zip.ts refuses files whose headers contradict each other. Here that's a finding:
+ * some are made that way, so that programs which look into them fail while a phone or Office still opens them.
  */
 import { inflateSync } from 'fflate';
-import { bytesOf } from '../../lib/util';
+import { bytesOf } from '../lib/util';
 
 /** Why a part can't be read. Only for developers: what people get to see is written where it's caught. */
 export class Unreadable extends Error {}
@@ -15,6 +15,8 @@ export interface Part {
 	method: number;
 	packed: number;
 	size: number;
+	/** Its checksum (CRC-32), which nobody has to keep to. */
+	sum: number;
 	/** Where its own header starts. */
 	at: number;
 }
@@ -158,7 +160,7 @@ export async function openArchive(blob: Blob): Promise<Archive | null> {
 		if (method !== 0 && method !== 8) odd.add('method');
 		if (names.has(name)) odd.add('twice');
 		names.add(name);
-		parts.push({ name, method, packed: entries.getUint32(at + 20, true), size: entries.getUint32(at + 24, true), at: entries.getUint32(at + 42, true) });
+		parts.push({ name, method, sum: entries.getUint32(at + 16, true), packed: entries.getUint32(at + 20, true), size: entries.getUint32(at + 24, true), at: entries.getUint32(at + 42, true) });
 		at += 46 + entries.getUint16(at + 28, true) + entries.getUint16(at + 30, true) + entries.getUint16(at + 32, true);
 	}
 	return parts.length ? new Archive(blob, parts, list, end, odd) : null;

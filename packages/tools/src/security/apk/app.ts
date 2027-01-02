@@ -1,7 +1,7 @@
 /** What an Android app's file says about the app: its name, what it may do and which parts it has. Nothing in it runs. */
 import { phrase, ToolError, uiLabel, type TFile } from '@tiffin/core';
 import { visible } from '../certificate';
-import { openArchive, type Archive, type Part } from './archive';
+import { openArchive, type Archive, type Part } from '../archive';
 import { attribute, DYNAMIC, named, readXml, REFERENCE, STRING, xmlText, type Attribute, type Element } from './binary-xml';
 import { drawIcon } from './icon';
 import { Resources } from './resources';

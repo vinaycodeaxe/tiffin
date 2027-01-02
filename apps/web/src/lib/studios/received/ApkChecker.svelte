@@ -2,7 +2,7 @@
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
-	import { defanged, type Host } from '@tiffin/tools/security/apk/addresses';
+	import { defanged, type Host } from '@tiffin/tools/security/addresses';
 	import type { Kind } from '@tiffin/tools/security/apk/app';
 	import type { Contents } from '@tiffin/tools/security/apk/contents';
 	import {

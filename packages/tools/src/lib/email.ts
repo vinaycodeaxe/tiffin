@@ -61,6 +61,9 @@ const RUNS = new Set(
 		'iso img vhd vhdx doc dot docm dotm xls xlt xla xlsb xlsm xltm xlam xll ppt pot pps ppa pptm potm ppam ppsm sldm mdb accdb one chm html htm shtml xhtml mht mhtml svg swf scpt workflow terminal py rb pl php').split(' ')
 );
 
+/** Whether a file can run code when it's opened, going by the end of its name. */
+export const canRun = (name: string): boolean => RUNS.has(extOf(name));
+
 /** The mail app decides what an attachment is called. Bidi marks can make "exe" look like "pdf". */
 export function attachmentName(raw: string | null | undefined, type: string, index: number): string {
 	const leaf = (raw ?? '').split(/[\\/]/).at(-1)!.replace(/[\u200b-\u200f\u2060\ufeff]/g, '');
@@ -86,7 +89,7 @@ function attachment(raw: { name?: string | null; type: string; blob: Blob; cid?:
 		cid: (raw.cid ?? '').trim().replace(/^<|>$/g, ''),
 		inline: !!raw.inline,
 		message,
-		runs: RUNS.has(ext) && !message
+		runs: canRun(name) && !message
 	};
 }
 

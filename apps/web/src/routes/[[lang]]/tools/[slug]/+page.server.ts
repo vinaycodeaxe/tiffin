@@ -43,7 +43,8 @@ const related: Record<string, string[]> = {
 		'security.scrub',
 		'security.spreadsheet',
 		'image.exif',
-		'security.apk'
+		'security.apk',
+		'security.macros'
 	],
 	'security.text-redactor': [
 		'security.mask',
@@ -102,10 +103,19 @@ const related: Record<string, string[]> = {
 	],
 	'security.decrypt': ['security.encrypt', 'security.note', 'archive.unzip', 'pdf.unlock'],
 	'security.apk': [
+		'security.macros',
 		'security.file-type',
 		'security.checksum',
 		'security.certificate',
 		'archive.unzip'
+	],
+	'security.macros': [
+		'security.apk',
+		'security.file-type',
+		'security.checksum',
+		'security.spreadsheet',
+		'office.excel-to-pdf',
+		'office.word-to-pdf'
 	],
 	'security.note': ['security.encrypt', 'security.decrypt', 'text.notepad', 'archive.zip-encrypt'],
 	'pdf.split': ['pdf.pages', 'pdf.merge', 'pdf.compress', 'pdf.crop', 'pdf.layout'],
