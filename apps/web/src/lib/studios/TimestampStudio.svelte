@@ -81,7 +81,7 @@
 					.toFixed(6)
 					.replace(/\.?0+$/, '')
 			},
-			{ label: 'Relative', value: relative(ms, now) }
+			{ label: 'Relative', value: relative(ms, now, language.intl) }
 		];
 	});
 
