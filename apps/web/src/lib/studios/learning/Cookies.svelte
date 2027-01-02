@@ -6,6 +6,8 @@
 	/** The cookies in the made-up browser, which belong to its visitor. A token shows what's in it. */
 	let { cookies = $bindable() }: { cookies: Record<string, string> } = $props();
 	const quiet = { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off' } as const;
+	/** A new object each time: that's how the browser window hears of it. */
+	const change = (name: string, value: string) => (cookies = { ...cookies, [name]: value });
 </script>
 
 <p class="hint">{tr('What you change here counts from the next page you open.')}</p>
@@ -19,7 +21,7 @@
 				{...quiet}
 				spellcheck="false"
 				maxlength="2000"
-				bind:value={() => value, (next: string) => (cookies[name] = plainSigns(next))}
+				bind:value={() => value, (next: string) => change(name, plainSigns(next))}
 			/>
 		</label>
 		{#if token}
@@ -40,7 +42,7 @@
 							maxlength="1000"
 							bind:value={
 								() => token.claims,
-								(next: string) => (cookies[name] = withClaims(value, plainSigns(next)))
+								(next: string) => change(name, withClaims(value, plainSigns(next)))
 							}></textarea>
 					</dd>
 				</div>

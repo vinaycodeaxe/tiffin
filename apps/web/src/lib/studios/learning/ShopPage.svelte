@@ -193,7 +193,8 @@
 		border-bottom: 1px solid var(--line);
 		text-align: start;
 		vertical-align: top;
-		overflow-wrap: anywhere;
+		/* A column is at least as wide as its longest word. */
+		overflow-wrap: break-word;
 	}
 	form {
 		display: grid;

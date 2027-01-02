@@ -467,7 +467,7 @@ export const levels: Level[] = [
 			{ label: 'Write {sign} as {safe} when a comment goes into the page.', why: 'The comment then stays plain text, as it was written. Cookies marked {cookie} and a Content Security Policy protect as well.', right: true }
 		],
 		before: 'page += `<p>${comment}</p>`;',
-		after: "page += `<p>${escape(comment)}</p>`;\n\nconst escape = (text) =>\n  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');",
+		after: "const escape = (text) =>\n  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');\n\npage += `<p>${escape(comment)}</p>`;",
 		flag: 'flag{escape-what-others-write}',
 		start: '/guest-book',
 		panels: ['page', 'source'],

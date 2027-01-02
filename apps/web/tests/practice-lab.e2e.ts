@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { levels } from '@tiffin/tools/security/lab/levels';
 import { expect, test } from './fixtures';
 import { expectAccessible, pngSize } from './formats';
@@ -103,6 +104,42 @@ test('the repaired shop withstands the same trick, and the database is a real on
 	await expect(page.getByText("document.title='changed'", { exact: true })).toBeVisible();
 	await expect(shop.locator('img, script, b')).toHaveCount(0);
 	await expect(page).toHaveTitle(/^Learn web security/);
+});
+
+test('cookies and a token can be changed by hand', async ({ page }) => {
+	await page.goto(lab);
+	await page.getByRole('button', { name: 'Start', exact: true }).click();
+	const shop = page.getByRole('group', { name: 'Made-up browser' });
+	const type = async (box: Locator, text: string) => {
+		await box.press('ControlOrMeta+a');
+		await box.press('Delete');
+		await box.pressSequentially(text);
+	};
+	const openStaff = async () => {
+		await type(shop.getByLabel('Address'), '/staff');
+		await shop.getByLabel('Address').press('Enter');
+	};
+	await page.getByRole('button', { name: /^4: / }).click();
+	await shop.getByText('Cookies').click();
+	await type(shop.getByLabel('role'), 'owner');
+	await openStaff();
+	await expect(shop.getByText('owner')).toBeVisible();
+	await shop.getByText('Cookies').click();
+	await type(shop.getByLabel('role'), 'staff');
+	await openStaff();
+	await expect(page.getByRole('button', { name: /^flag\{cookies-belong/ })).toBeVisible();
+
+	await page.getByRole('button', { name: /^9: / }).click();
+	await shop.getByText('Cookies').click();
+	const before = await shop.getByLabel('token', { exact: true }).inputValue();
+	await type(shop.getByLabel('Second part of the token'), '{"name":"guest","role":"staff"}');
+	const after = await shop.getByLabel('token', { exact: true }).inputValue();
+	expect(after.split('.')[1]).toBe(
+		Buffer.from('{"name":"guest","role":"staff"}').toString('base64url')
+	);
+	expect(after.split('.')[2], 'the old signature stays').toBe(before.split('.')[2]);
+	await openStaff();
+	await expect(page.getByRole('button', { name: /^flag\{check-the/ })).toBeVisible();
 });
 
 test('progress is kept only for those who ask, and can be erased', async ({ page }) => {

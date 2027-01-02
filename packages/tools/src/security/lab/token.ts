@@ -11,9 +11,10 @@ export async function signToken(claims: object, key: string): Promise<string> {
 /** The first two parts as text, or null if it isn't such a token. */
 export function readToken(token: string): { head: string; claims: string; signature: string } | null {
 	const [head, claims, signature, more] = token.trim().split('.');
-	if (!head || !claims || signature === undefined || more !== undefined) return null;
+	// The middle one may be empty for a moment, while somebody writes another.
+	if (!head || signature === undefined || more !== undefined) return null;
 	try {
-		return { head: base64ToUtf8(head), claims: base64ToUtf8(claims), signature };
+		return { head: base64ToUtf8(head), claims: base64ToUtf8(claims!), signature };
 	} catch {
 		return null;
 	}
