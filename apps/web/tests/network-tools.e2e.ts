@@ -162,3 +162,66 @@ test.describe('EVTX viewer', () => {
 		await expect(files).toHaveText('new-user.evtx, forwarded.evtx');
 	});
 });
+
+test.describe('Server log analyser', () => {
+	test('the sample: what the server gave away, the lines behind it and a list to block', async ({
+		page
+	}) => {
+		await page.goto('tools/server-log-analyser');
+		await layout(page);
+		await button(page, 'Try a sample').click();
+		const look = page.getByRole('region', { name: 'Worth a look' });
+		await expect(look).toContainText('Attempts answered with success: 1');
+		await expect(look).toContainText('GET /backup.zip → 200');
+		await expect(look).toContainText('backup signed in from 203.0.113.50 after 41 failed sign-ins');
+		await expect(page.getByRole('region', { name: /^Names that were tried/ })).toContainText(
+			'root'
+		);
+		await layout(page);
+
+		await button(page, 'Lines: Attempts answered with success: 1').click();
+		await expect(page.getByText('Lines: 1', { exact: true })).toBeVisible();
+		await expect(page.getByRole('list').filter({ hasText: 'backup.zip' })).toContainText(
+			'"GET /backup.zip HTTP/1.1" 200 48213077'
+		);
+		await page.getByRole('searchbox', { name: 'Search' }).fill('"post /sign-in"');
+		await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption('Errors');
+		await button(page, 'Apply filter').click();
+		await expect(page.getByText('Lines: 48', { exact: true })).toBeVisible();
+		await layout(page);
+		const lines = await save(page, 'Save these lines');
+		expect(lines.name).toBe('server-logs-lines.txt');
+		expect(lines.bytes.toString().trim().split('\n')).toHaveLength(48);
+
+		await view(page, 'Block list').click();
+		const list = page.getByRole('textbox', { name: 'Addresses to block' });
+		await expect(list).toHaveValue('203.0.113.99\n');
+		await page
+			.getByRole('combobox', { name: 'Reason to block', exact: true })
+			.selectOption('Failed sign-ins');
+		await view(page, 'Nginx').click();
+		await expect(list).toHaveValue(/^deny 198\.51\.100\.21\d;\n/);
+		// Somebody signed in from here, which may have been the owner.
+		await expect(list).not.toHaveValue(/203\.0\.113\.50/);
+		await layout(page);
+		await nothingStored(page, /203\.0\.113|backup\.zip/);
+		await button(page, 'Close').click();
+		await expect(button(page, 'Try a sample')).toBeVisible();
+	});
+
+	test('packed and joined logs are counted together, and a letter is no log', async ({ page }) => {
+		const line = (address: string) =>
+			`${address} - - [02/Jan/2026:12:00:01 +0100] "GET / HTTP/1.1" 200 5 "-" "-"\n`;
+		await page.goto('tools/server-log-analyser');
+		const joined = Buffer.concat([
+			gzipSync(line('198.51.100.7').repeat(3)),
+			gzipSync(line('198.51.100.8').repeat(4))
+		]);
+		await choose(page, 'access.log.2.gz', joined);
+		const files = page.getByRole('region', { name: 'access.log.2.gz' });
+		await expect(files).toContainText('Apache / Nginx');
+		await expect(page.getByRole('region', { name: /^Visitors/ })).toContainText('198.51.100.8');
+		await choose(page, 'letter.txt', Buffer.from('Dear Anna,\nhow are you?\n'));
+		await expect(page.getByText('“letter.txt” isn’t a log that this page knows.')).toBeVisible();
+	});
+});

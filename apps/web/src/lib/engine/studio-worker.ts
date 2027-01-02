@@ -11,6 +11,7 @@ interface Groups {
 	email: typeof import('./jobs/email.js');
 	events: typeof import('./jobs/events.js');
 	krutidev: typeof import('./jobs/krutidev.js');
+	logs: typeof import('./jobs/logs.js');
 	parquet: typeof import('./jobs/parquet.js');
 	sheets: typeof import('./jobs/sheets.js');
 }

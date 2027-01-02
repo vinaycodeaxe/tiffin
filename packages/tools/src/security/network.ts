@@ -71,3 +71,38 @@ export const evtx = defineTool({
 		]
 	}
 });
+
+export const serverLog = defineTool({
+	id: 'security.server-log',
+	version: 1,
+	title: 'Server log analyser',
+	summary: 'See who tried to get into your server, and whether it gave something away. For web server and SSH logs.',
+	category: 'security',
+	keywords: ['log analyzer', 'log analyser', 'server log', 'access log', 'access.log', 'nginx log', 'apache log', 'iis log', 'auth.log', 'ssh log', 'journalctl', 'secure log', 'goaccess', 'log viewer', 'failed ssh logins', 'brute force', 'block ip list', 'web server statistics'],
+	icon: 'server',
+	kind: 'studio',
+	accepts: ['text/plain', 'application/gzip', 'application/json'],
+	produces: ['text/csv', 'text/plain'],
+	batch: 'none',
+	env: 'main',
+	ui: 'server-log',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Server log analyser — access.log and SSH logs online',
+		answer: 'Open the logs of a web server or of SSH in your browser. See requests, errors and bots, who tried to get in, and above all whether the server answered an attempt with success. It works for Apache, Nginx, IIS, JSON logs, auth.log and journalctl. Nothing is uploaded.',
+		steps: ['Choose one or more logs, also packed as .gz, or try the sample.', 'Start with what’s worth a look, and open the lines behind it.', 'Save tables as CSV, or a list of addresses to block for Nginx or ufw.'],
+		limits: [
+			'It finds attempts by what’s in the address. What was sent in a form, and attacks without a trace in the log, can’t be seen.',
+			'An answer with success isn’t always a break-in. Open the address yourself, and decide.',
+			'Error logs and logs with a format of your own aren’t read. Lines that weren’t understood are counted and shown.',
+			'Addresses aren’t looked up, because that would send them to somebody else. So there are no countries.'
+		],
+		faq: [
+			{ q: 'Which logs does it read?', a: 'Access logs of Apache and Nginx (common and combined), IIS and others in the W3C format, JSON lines as from Caddy, Traefik or Nginx, and sign-ins with SSH from auth.log, secure or journalctl. It finds the format by itself, and several files are counted together.' },
+			{ q: 'How large can a log be?', a: 'Gigabytes, because it’s read piece by piece and only the counts stay in memory. A log of 1 GB takes some seconds on a computer.' },
+			{ q: 'Should I block every address that tried something?', a: 'Hardly. There are new ones every day, and most give up by themselves. Keep your programs up to date, use keys for SSH, and limit how often one address may try. A list helps when a few of them make most of the trouble.' }
+		]
+	}
+});
