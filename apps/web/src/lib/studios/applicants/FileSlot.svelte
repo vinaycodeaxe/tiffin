@@ -4,6 +4,7 @@
 	import { uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 
 	import {
+		canShrink,
 		formats,
 		invalidRule,
 		report,
@@ -69,9 +70,7 @@
 	const checked = $derived(current && report(rule, current.reading, preset));
 	const previewed = $derived(candidate && report(rule, candidate.reading, preset));
 	const after = $derived(previewed?.result);
-	const pageMismatch = $derived(
-		checked?.rows.some((r) => r.label === 'Pages' && r.verdict === 'fail')
-	);
+	const fixable = $derived(!!current && !!checked && canShrink(current.reading, checked.rows));
 	const chooseLabel = $derived(
 		tr('Choose {value}', {
 			value: isPDF ? 'PDF' : (role === 'photo' ? tr('Photo') : tr('Signature')).toLowerCase()
@@ -104,13 +103,7 @@
 				: isPDF
 					? tr('Preview compression')
 					: tr('Preview fix');
-			if (
-				outcome.result === 'fail' &&
-				!previewed &&
-				!pageMismatch &&
-				!(current?.reading.format === 'pdf' && current.reading.signed)
-			)
-				fields.push(fix);
+			if (outcome.result === 'fail' && !previewed && fixable) fields.push(fix);
 			return {
 				tone: outcome.result,
 				label: outcome.result === 'fail' ? tr('Needs a fix') : tr('Review manually'),
@@ -412,7 +405,7 @@
 						</Button>
 					{/if}
 				</div>
-				{#if !applied && !pageMismatch && !(current.reading.format === 'pdf' && current.reading.signed)}
+				{#if !applied && fixable}
 					<div class="fix">
 						{#if image}
 							<div class="fields">

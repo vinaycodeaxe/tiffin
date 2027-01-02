@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ToolRegistry, resolveParams, validateRecipe } from '@tiffin/core';
 import { tools } from '../src';
-import { checklist, decodeChecklist, encodeChecklist, invalidRule, report, type Reading } from '../src/lib/application';
+import { canShrink, checklist, decodeChecklist, encodeChecklist, invalidRule, report, type Reading, type Rule } from '../src/lib/application';
 import { checkKB, checkSize, meetsSizeTarget, sizeTarget } from '../src/lib/byte-limits';
 
 describe('application checks', () => {
@@ -51,7 +51,14 @@ describe('application checks', () => {
 		expect(report(rules.pdf!, { ...pdf, name: 'CATEGORY.pdf' }, preset).result).toBe('pass');
 		expect(report(rules.pdf!, pdf, 'custom').result).toBe('pass');
 		expect(report({ format: 'pdf', maxPages: 1 }, pdf, 'custom').result).toBe('fail');
-		expect(report({ format: 'pdf' }, { ...pdf, signed: true }, 'custom').result).toBe('review');
+	});
+
+	it('offers a smaller copy of a signed PDF only when the original is too large', () => {
+		const pdf: Reading = { format: 'pdf', name: 'notice.pdf', bytes: 300_000, pages: 2, signed: true };
+		const offered = (rule: Omit<Rule, 'format'>, reading = pdf) => canShrink(reading, report({ format: 'pdf', ...rule }, reading, 'custom').rows);
+		expect(report({ format: 'pdf', maxKB: 500 }, pdf, 'custom').result).toBe('pass');
+		expect([offered({ maxKB: 200 }), offered({ maxKB: 500 }), offered({})]).toEqual([true, false, false]);
+		expect([offered({ maxKB: 200, maxPages: 1 }), offered({ maxKB: 500 }, { ...pdf, signed: false })]).toEqual([false, true]);
 	});
 
 	it('treats SSC live capture separately and does not impose pixel or ratio rules', () => {

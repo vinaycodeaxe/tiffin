@@ -10,7 +10,8 @@
 		kindOf,
 		uiLabel,
 		type TFile,
-		type ToolMeta
+		type ToolMeta,
+		type UiMessage
 	} from '@tiffin/core';
 
 	import { checkSize, kbReview, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
@@ -44,6 +45,8 @@
 		inputs: TFile[];
 		inputBytes: number;
 		outputBytes: number;
+		/** What nobody should miss. */
+		warnings?: UiMessage[];
 		/** What this was the first time for. */
 		milestone?: string;
 		publicPath?: PublicTaskPath;
@@ -70,6 +73,7 @@
 		inputs,
 		inputBytes,
 		outputBytes,
+		warnings = [],
 		milestone,
 		publicPath,
 		sample = false,
@@ -293,6 +297,11 @@
 		{/if}
 	</div>
 
+	<!-- Phones show this before the button. -->
+	{#each warnings as text, i (i)}
+		<p class="warning"><Icon name="info" size={16} /> {tr(text)}</p>
+	{/each}
+
 	{@render review?.()}
 
 	{#if compare}
@@ -515,6 +524,17 @@
 		grid-column: 2;
 		align-self: center;
 		min-inline-size: 200px;
+	}
+	.warning {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		color: var(--warning);
+		font-size: var(--fs-14);
+		line-height: var(--lines, 1.4);
+	}
+	.warning > :global(svg) {
+		flex: none;
 	}
 	.files {
 		list-style: none;

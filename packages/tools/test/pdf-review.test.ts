@@ -117,15 +117,13 @@ describe('duplex scans', () => {
 			}
 		});
 
-		it('fails closed on impossible margins, signature markers and cancellation', async () => {
+		it('fails closed on impossible margins and cancellation', async () => {
 			const doc = await PDFDocument.create();
 			doc.addPage([80, 80]);
 			const file = await pdfFile(doc);
 			await expect(layoutPdf(file, { ...fit, paper: 'original' }, signal)).rejects.toThrow(/printable area/);
 			await expect(layoutPdf(file, { ...fit, binding: NaN }, signal)).rejects.toThrow(/margin/);
 			await expect(layoutPdf(file, fit, AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
-			doc.context.register(doc.context.obj({ Type: 'Sig', ByteRange: [0, 1, 3, 8] }));
-			await expect(layoutPdf(await pdfFile(doc), fit, signal)).rejects.toThrow(/signed/);
 		});
 	});
 
@@ -177,7 +175,7 @@ describe('duplex scans', () => {
 describe('PDF markup', () => {
 	const highlight: Mark = { kind: 'highlight', page: 1, x: 40, y: 60, width: 75, height: 25 };
 
-	it('leaves signed PDFs check-only but permits a blank signature field', async () => {
+	it('tells a signed PDF from one with a blank signature field', async () => {
 		const doc = await PDFDocument.create();
 		const field = doc.context.obj({ FT: 'Sig', Subtype: 'Widget', Rect: [0, 0, 40, 20] });
 		doc.addPage().node.addAnnot(doc.context.register(field));
@@ -185,8 +183,6 @@ describe('PDF markup', () => {
 		field.set(PDFName.of('V'), doc.context.obj({ ByteRange: [0, 10, 12, 40] }));
 		const signed = await reviewPdf(await pdfFile(doc), signal);
 		expect(inspectPdf(signed).signed).toBe(true);
-		await expect(annotatePdf(signed.file, [highlight], ctx(), signal)).rejects.toThrow(/digitally signed/);
-		await expect(interleave(signed, signed, true, '', signal)).rejects.toThrow(/digitally signed/);
 		const direct = await PDFDocument.create();
 		direct.addPage();
 		direct.catalog.set(PDFName.of('AcroForm'), direct.context.obj({ Fields: [{ FT: 'Sig', V: { Type: 'Sig' } }] }));

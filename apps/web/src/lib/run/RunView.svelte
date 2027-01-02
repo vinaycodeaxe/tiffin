@@ -33,7 +33,8 @@
 	{#if run.shown && !run.waiting}<WorkCard {run} {onanother} />{/if}
 	{#if run.shown}{@render warnings()}{/if}
 {:else if run.status === 'done'}
-	{@render warnings()}
+	<!-- With a result, its card says them. -->
+	{#if !run.results.length}{@render warnings()}{/if}
 	<section class="card" aria-label={tr('What happened')}>
 		<RunNotes
 			title={tr('Finished in {time}. Nothing was uploaded.', {

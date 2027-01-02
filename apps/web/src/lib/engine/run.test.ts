@@ -482,6 +482,27 @@ describe('a run over a refresh', () => {
 	});
 });
 
+it('always shows what a tool calls important, and once for all files', async () => {
+	const run = new RunState();
+	const steps = [{ tool: 'a.one' }, { tool: 'a.two' }];
+	void run.start(steps, [file('a'), file('b')], { registry, executor });
+	await pass(1);
+	for (const { hooks } of jobs) {
+		hooks.onLog('Not signed any more', true);
+		hooks.onLog('3 MB → 1 MB');
+	}
+	for (let i = 0; i < 4; i++) {
+		jobs[i]!.done();
+		await pass(1);
+	}
+	expect(run.status).toBe('done');
+	expect(Object.values(run.warnings)).toEqual(['Not signed any more']);
+	expect(run.notes.filter(({ finding }) => finding).map(({ text }) => text)).toEqual([
+		'3 MB → 1 MB',
+		'3 MB → 1 MB'
+	]);
+});
+
 it('knows whether everything that is finished has been saved', async () => {
 	const run = new RunState();
 	const files = ['a', 'b', 'c'].map(file);

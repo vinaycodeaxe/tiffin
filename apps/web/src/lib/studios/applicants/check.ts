@@ -110,7 +110,7 @@ export async function fixCopy(
 	signal: AbortSignal,
 	progress: (message: UiMessage) => void
 ): Promise<TFile> {
-	const { file, reading } = original;
+	const { file } = original;
 	const { registry } = await catalogue();
 	const tool = registry.require(image ? 'image.resize' : 'pdf.compress');
 	let params: Params;
@@ -133,8 +133,6 @@ export async function fixCopy(
 			targetBytes: (rule.maxKB ?? 0) * 1000
 		};
 	} else {
-		if (reading.format !== 'pdf' || reading.signed)
-			throw new ToolError('Keep this original. Check only.');
 		params = rule.maxKB ? { mode: 'target-kb', targetKB: rule.maxKB } : { mode: 'balanced' };
 	}
 	const [result] = await executor.run(tool, [file], params, {

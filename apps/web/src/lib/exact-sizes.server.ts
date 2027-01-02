@@ -108,7 +108,7 @@ function scan({ kb, pages, faq, ...copy }: Scan): [string, ExactSize] {
 			rows: pages.map(([count, taken, result]) => [String(count), `${taken}\u00a0KB`, result]),
 			note: 'Measured with this tool on A4 pages scanned in colour at 200 DPI, about 580 KB each. “Readable” means normal text: small print needs fewer pages or a larger size. Pages with photos need more.',
 			steps: [
-				'Choose an unsigned PDF. Keep digitally signed originals: rewriting a PDF can invalidate its signature.',
+				'Choose a PDF. If it’s digitally signed, keep the original, too: in a smaller copy, the signature can’t be verified any more.',
 				phrase(
 					'The maximum size is already {size}. If your form allows more, choose a larger size: the pages look better.',
 					{ size }

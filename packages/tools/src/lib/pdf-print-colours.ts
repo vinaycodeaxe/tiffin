@@ -1,8 +1,9 @@
 /** PDF print colours in the browser: finds dark pages, recolours the chosen ones and rewrites their pictures. */
 import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFRawStream } from '@cantoo/pdf-lib';
 import { parsePageRanges, phrase, ToolError, type RunContext } from '@tiffin/core';
-import { dropUnused, loadPdf, mayBeSigned, savePdf } from './pdf';
+import { dropUnused, loadPdf, savePdf } from './pdf';
 import { pageTone, PrintRecolourer, type PictureCodec, type PrintMode, type RecolourReport } from './pdf-colours';
+import { flattenSignatures } from './pdf-signatures';
 import { canvasToBlob, closePdfjs, openPdfjs, renderPage, type PDFDocumentProxy } from './pdfjs';
 import { throwIfAborted, tick } from './util';
 
@@ -27,6 +28,8 @@ export interface PrintReport extends RecolourReport {
 	light: number[];
 	/** Chosen, but not readable enough to change, so left alone. */
 	kept: number[];
+	/** The copy isn't signed any more. */
+	signed: boolean;
 }
 
 type Assets = Pick<RunContext, 'assetUrl' | 'signal'> & Partial<Pick<RunContext, 'progress'>>;
@@ -97,7 +100,7 @@ export async function printColours(bytes: Uint8Array, name: string, options: Pri
 	const { mode } = options;
 	const progress = ctx.progress ?? (() => {});
 	const doc = await loadPdf(bytes, name, options.password);
-	if (mayBeSigned(doc)) throw new ToolError('This PDF may be digitally signed.', 'Changing its colours would break the signature. Use an unsigned copy.');
+	const signed = await flattenSignatures(doc);
 	const chosen = parsePageRanges(options.pages, doc.getPageCount());
 	if (!chosen.length) throw new ToolError('No pages match that range.', 'Try “all” or something like 1-3, 5.');
 	const dark = new Map<number, number>();
@@ -146,7 +149,7 @@ export async function printColours(bytes: Uint8Array, name: string, options: Pri
 		await tick();
 	});
 	throwIfAborted(ctx.signal);
-	const report = { ...recolourer.report, changed, light, kept };
+	const report = { ...recolourer.report, changed, light, kept, signed };
 	if (!changed.length) return { bytes, report };
 	// The pictures and drawing instructions that were replaced.
 	await dropUnused(doc);

@@ -34,6 +34,7 @@ interface WorkerReply {
 	id: number;
 	fraction?: number;
 	message?: UiMessage;
+	important?: boolean;
 	stage?: 'prepare';
 	look?: Look;
 	state?: unknown;
@@ -154,7 +155,7 @@ class WorkerPool {
 		if (msg.look) return show(msg.look, job?.hooks);
 		if (!job) return;
 		if (msg.type === 'progress') job.hooks.onProgress(msg.fraction ?? 0, msg.message, msg.stage);
-		else if (msg.type === 'log') job.hooks.onLog(msg.message ?? '');
+		else if (msg.type === 'log') job.hooks.onLog(msg.message ?? '', msg.important);
 		else if (msg.type === 'keep') job.hooks.onKeep?.(msg.state);
 		else if (msg.type === 'disk') work?.begun(msg.name!);
 		else if (msg.type === 'done' || msg.type === 'error') {
