@@ -74,9 +74,9 @@ it('sees what’s worth a look, and leaves normal things alone', async () => {
 	expect(await kinds(port(6379, 'name="redis"', 'open', script('redis-info', 'ERROR: Script execution failed')))).toEqual(['inside: 6379/tcp redis']);
 });
 
-it('compares two scans like ndiff, whichever was opened first', async () => {
+it('compares two scans like ndiff, and shows the later one whichever was opened first', async () => {
 	const { scans, changes } = await sample();
-	expect(changes).toMatchObject({ older: 'office-october.xml', newer: 'office-november.xml', same: 4, unsure: 0, other: false, swapped: false, counts: { 'host-new': 1, 'port-new': 1, changed: 3, 'port-gone': 1, 'host-gone': 1 } });
+	expect(changes).toMatchObject({ older: 'office-october.xml', newer: 'office-november.xml', same: 4, unsure: 0, other: false, counts: { 'host-new': 1, 'port-new': 1, changed: 3, 'port-gone': 1, 'host-gone': 1 } });
 	expect(scans.changes.map(({ kind, host: at, port: number, before, after }) => [kind, at, number, before, after])).toEqual([
 		['host-new', '192.168.10.66', '', '', '8000/tcp'],
 		['port-new', '192.168.10.10', '3306/tcp', '', 'mysql · MySQL 8.0.40'],
@@ -88,8 +88,16 @@ it('compares two scans like ndiff, whichever was opened first', async () => {
 	]);
 	const [now, before] = sampleScans();
 	const other = await Scans.open(before!.blob, before!.name);
-	expect(await other.add(now!.blob, now!.name, 'address')).toMatchObject({ older: 'office-october.xml', swapped: true });
+	expect(other.overview.name).toBe('office-october.xml');
+	expect(await other.add(now!.blob, now!.name, 'address')).toEqual(changes);
 	expect(other.changes).toEqual(scans.changes);
+	expect(other.overview).toEqual(scans.overview);
+	expect(other.lists.hosts.page({ search: 'directory listing', sort: 'address', down: false, from: 0, count: 5 }).rows).toMatchObject([{ address: '192.168.10.66' }]);
+	expect(await portTable(other, true).text()).toBe(await portTable(scans, true).text());
+	// A third one is compared with what's shown, and a scan that can't be read changes nothing.
+	expect(await other.add(before!.blob, 'again.xml', 'address')).toMatchObject({ older: 'again.xml', newer: 'office-november.xml' });
+	await expect(other.add(new Blob(['x']), 'x.xml', 'address')).rejects.toThrow('isn’t a scan by Nmap');
+	expect([other.overview.name, other.other!.name]).toEqual(['office-november.xml', 'again.xml']);
 });
 
 it('doesn’t call a port new that the first scan never looked at', async () => {

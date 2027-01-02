@@ -40,10 +40,15 @@ export const rest = () =>
 export const sample = async () =>
 	(await import('@tiffin/tools/security/nmap/sample')).sampleScans();
 
-export const add = (
+/** With an overview, as the later of both scans is the one that's shown. */
+export async function add(
 	{ file, by }: { file: TFile; by: MatchBy },
 	ctx: WorkContext
-): Promise<Changes> => current().add(file.blob, file.name, by, ctx);
+): Promise<{ changes: Changes; overview: ScanOverview }> {
+	const scans = current();
+	const changes = await scans.add(file.blob, file.name, by, ctx);
+	return { changes, overview: scans.overview };
+}
 export const match = ({ by }: { by: MatchBy }): Changes => current().match(by);
 
 export interface ScanRows {

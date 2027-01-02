@@ -19,7 +19,6 @@ export class ScanDesk {
 	readonly saving = new Task();
 	private readonly downloads = studioDownloads();
 
-	file = $state.raw<TFile>();
 	overview = $state.raw<ScanOverview>();
 	view = $state<View>('overview');
 	changes = $state.raw<Changes>();
@@ -29,12 +28,12 @@ export class ScanDesk {
 	id = $state(-1);
 	search = $state('');
 	safe = $state(true);
+	private added = 0;
 
 	async open(file: TFile): Promise<void> {
 		this.close();
 		await this.opening.run(phrase('Reading {name}…', { name: file.name }), async (progress) => {
 			this.overview = await this.worker.run('open', { file }, { keep: 'file', progress });
-			this.file = file;
 		});
 	}
 	async sample(): Promise<void> {
@@ -48,11 +47,18 @@ export class ScanDesk {
 		await this.add(older);
 		this.view = 'overview';
 	}
-	/** The other scan, whichever is older. */
+	/** Another scan. From then on, the page is about the later of both. */
 	async add(file: TFile): Promise<void> {
 		this.view = 'changes';
 		await this.reading.run(phrase('Reading {name}…', { name: file.name }), async (progress) => {
-			this.changes = await this.worker.run('add', { file, by: this.by }, { progress });
+			// Which one is shown depends on all that came before, so a new worker adds them all again.
+			const keep = `added ${++this.added}`;
+			const both = await this.worker.run('add', { file, by: this.by }, { keep, progress });
+			this.changes = both.changes;
+			this.overview = both.overview;
+			this.host = undefined;
+			this.id = -1;
+			this.search = '';
 		});
 	}
 	async match(by: MatchBy): Promise<void> {
@@ -63,7 +69,7 @@ export class ScanDesk {
 		this.worker.close();
 		this.downloads.reset();
 		for (const task of [this.opening, this.reading, this.saving]) task.clear();
-		this.file = this.overview = this.changes = this.host = undefined;
+		this.overview = this.changes = this.host = undefined;
 		this.view = 'overview';
 		this.by = 'address';
 		this.id = -1;
@@ -108,7 +114,7 @@ export class ScanDesk {
 		};
 	}
 	private put(blob: Blob, part: string, extension: string): void {
-		const name = `${baseName(this.file!.name.replace(/\.gz$/i, ''))}${part}.${extension}`;
+		const name = `${baseName(this.overview!.name.replace(/\.gz$/i, ''))}${part}.${extension}`;
 		this.downloads.save({ name, type: blob.type, blob });
 	}
 	save(as: ScanSavedAs, words: ReportWords, scripts: boolean): Promise<boolean> {
