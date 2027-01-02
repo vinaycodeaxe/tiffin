@@ -25,6 +25,7 @@ import {
 } from '../src/lib/media';
 import { TARGET_MB } from '../src/media/compress.run';
 import { run as convert } from '../src/media/convert.run';
+import { openRecording } from '../src/media/recording';
 import { ctx, device, file } from './helpers';
 
 describe('video edits', () => {
@@ -102,10 +103,10 @@ describe('a file that can’t be read', () => {
 	const clip = readFileSync(new URL('../../../apps/web/tests/media/clip.mp4', import.meta.url));
 
 	it('says so when it was cut off before the list of its tracks', async () => {
-		await expect(openMedia(file('clip.mp4', 'video/mp4', clip.subarray(0, 600)))).rejects.toMatchObject({
-			detail: { values: { name: 'clip.mp4' } },
-			advice: 'The format may not be supported, or the file is damaged.'
-		});
+		const cut = clip.subarray(0, 600);
+		const damaged = { detail: { values: { name: 'clip.mp4' } }, advice: 'The format may not be supported, or the file is damaged.' };
+		await expect(openMedia(file('clip.mp4', 'video/mp4', cut))).rejects.toMatchObject(damaged);
+		await expect(openRecording(new File([cut], 'clip.mp4'), false, false)).rejects.toMatchObject(damaged);
 	});
 
 	it('isn’t called damaged when it was only moved, or when the page goes', async () => {
