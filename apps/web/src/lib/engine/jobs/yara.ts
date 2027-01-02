@@ -1,12 +1,6 @@
 /** YARA rules, and the files they run on. The rules stay in the worker, ready for the next file. */
 import type { TFile } from '@tiffin/core';
-import {
-	compile,
-	loadYara,
-	type Matched,
-	type Problem,
-	type RuleSet
-} from '@tiffin/tools/lib/yara';
+import { compile, loadYara, type Problem, type RuleSet } from '@tiffin/tools/lib/yara';
 import { openZip, zipLimits, type ListedZipFile, type OpenZip } from '@tiffin/tools/lib/zip';
 import type { WorkContext } from '../work.js';
 
@@ -65,7 +59,7 @@ export async function scan({
 }: {
 	path: string;
 	from: TFile | (Zip & { inside: string });
-}): Promise<Matched[]> {
+}): Promise<ReturnType<RuleSet['scan']>> {
 	if (!rules) throw new Error('There are no rules to run.');
 	const bytes =
 		'inside' in from

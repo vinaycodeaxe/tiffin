@@ -10,7 +10,7 @@
  *    PBKDF2 (SHA-256, 600,000 rounds), and everything in front of the nonce is protected from changes too.
  * The content is a byte for its kind, for a file its name, and the data, packed with deflate if that makes it smaller.
  */
-import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
+import { deflateSync, Inflate, strFromU8, strToU8 } from 'fflate';
 import { ToolError } from '@tiffin/core';
 import { crc32 } from './office-package';
 import { joinBytes, type Raster } from './png-raw';
@@ -25,8 +25,11 @@ const LOCKED = HEADER + 16 + 12 + 16;
 const OPEN = HEADER + 4;
 /** Nothing larger comes out, whatever a picture says. */
 const UNPACKED_MOST = 200 * 1024 * 1024;
+/** As much of a text as is shown. */
+const TEXT_MOST = 20_000;
 
-export type Hidden = { text: string } | { name: string; data: Uint8Array<ArrayBuffer> };
+/** Of a text that's too long to be shown, `text` is the start and `data` has all of it. */
+export type Hidden = { text: string; data?: Uint8Array<ArrayBuffer> } | { name: string; data: Uint8Array<ArrayBuffer> };
 
 const big = (value: number) => Uint8Array.from([value >>> 24, value >>> 16, value >>> 8, value]);
 const readBig = (b: Uint8Array, at: number) => ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
@@ -61,6 +64,19 @@ function pack(hidden: Hidden): Uint8Array {
 
 const damaged = () => new ToolError('What’s hidden here is damaged.', 'The picture was changed or compressed after something was hidden in it. Ask for the original file.');
 
+/** Takes in a little at a time, as each byte can become a thousand, and stops soon after the limit. */
+function inflated(data: Uint8Array): Uint8Array<ArrayBuffer> {
+	const step = 16_384;
+	const parts: Uint8Array[] = [];
+	let size = 0;
+	const inflate = new Inflate((part) => {
+		if ((size += part.length) > UNPACKED_MOST) throw damaged();
+		parts.push(part);
+	});
+	for (let at = 0; at < data.length; at += step) inflate.push(data.subarray(at, at + step), at + step >= data.length);
+	return joinBytes(parts);
+}
+
 function unpack(content: Uint8Array): Hidden {
 	const kind = content[0];
 	if (kind === undefined || kind > 3) throw damaged();
@@ -74,13 +90,15 @@ function unpack(content: Uint8Array): Hidden {
 	let data = content.slice(at);
 	if (kind & 2)
 		try {
-			data = new Uint8Array(inflateSync(data, { out: undefined }));
+			data = inflated(data);
 		} catch {
 			throw damaged();
 		}
-	if (data.length > UNPACKED_MOST) throw damaged();
 	// Only the last part of a path: a name must not point anywhere.
-	return kind & 1 ? { name: name.replace(/^.*[\\/]/, '').replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, '') || 'hidden.bin', data } : { text: strFromU8(data) };
+	if (kind & 1) return { name: name.replace(/^.*[\\/]/, '').replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, '') || 'hidden.bin', data };
+	// No letter takes more than four bytes.
+	const text = strFromU8(data.subarray(0, TEXT_MOST * 4));
+	return text.length > TEXT_MOST ? { text: text.slice(0, TEXT_MOST), data } : { text };
 }
 
 async function keyFor(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {

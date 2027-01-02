@@ -1,5 +1,5 @@
 /** YARA rules, checked and run with YARA-X, the engine that VirusTotal made to follow YARA. */
-import { ToolError, uiLabel, type UiMessage } from '@tiffin/core';
+import { formatCount, phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import type { Compiler, Rules, Scanner } from '@virustotal/yara-x';
 import { hexByte } from './hex-text';
 import { csvField } from './money';
@@ -76,6 +76,8 @@ export interface Matched {
 /** This many places of each pattern are listed, with this many bytes of each. */
 export const PLACES_MOST = 100;
 const BYTES = 24;
+/** Conditions count up to this many, as in YARA itself. */
+const COUNTED_MOST = 1_000_000;
 
 /** What a scan gives, as its documentation has it. The types only say `any`. */
 interface Result {
@@ -91,6 +93,37 @@ interface Result {
 /** Values that conditions can use, by the names that other YARA programs give them. */
 const GLOBALS = ['filename', 'filepath', 'extension'] as const;
 
+/** Comments, texts and expressions, in which a word means nothing. And where a rule and its parts start. */
+const PARTS = /\/\/[^\n]*|\/\*[^]*?\*\/|"""(?:\\.|[^"\\])*"""|"(?:\\.|[^"\\\n])*"|\/(?:\\.|[^/\\\n])+\/|\brule\s+(\w+)|\b(strings|condition)\s*:/g;
+/** A count that's only compared with a number. */
+const COMPARED = /([(:]|\b(?:and|or|not))\s*#\w*\s*(?:[<>]=?|[!=]=)\s*(\d+)\s*(?=[)}]|\b(?:and|or)\b)/g;
+const FULL = 'Counted up to the limit: ';
+
+/** How many places of a pattern the conditions need. With one more, comparing with a number is right however many there are. */
+function needed(code: string): number {
+	let most = PLACES_MOST;
+	const rest = code.replace(PARTS, (_, name, part) => (part ? ':' : ' ')).replace(COMPARED, (_, before: string, count: string) => {
+		most = Math.max(most, Number(count));
+		return before;
+	});
+	// Whatever else counts places or asks where they are can need all of them.
+	return /[#@]|!(?!=)|\b(?:at|in)\b/.test(rest) ? COUNTED_MOST : Math.min(most, COUNTED_MOST);
+}
+
+/**
+ * A rule that doesn't match says nothing about its patterns. So each one that needs all places gets a second one with the same
+ * patterns, which speaks up when it can't count them all. It never matches, as all those places would be handed over.
+ */
+function watchers(source: string): string {
+	const parts = [...source.matchAll(PARTS)].filter(([, name, part]) => name || part);
+	const rules = parts.flatMap(([, name], i) => {
+		const [strings, condition, next] = parts.slice(i + 1, i + 4);
+		if (!name || strings?.[2] !== 'strings' || condition?.[2] !== 'condition' || needed(source.slice(condition.index, next?.index)) < COUNTED_MOST) return [];
+		return `rule ${name} { ${source.slice(strings.index, condition.index)} condition: for any of them : (# > ${COUNTED_MOST}) and not console.log("${FULL}${name}") }`;
+	});
+	return rules.length ? ['import "console"', ...rules].join('\n') : '';
+}
+
 /** Rules that are ready to run. They're outside of JavaScript's memory, so they have to be freed. */
 export class RuleSet {
 	private readonly scanner: Scanner;
@@ -100,16 +133,25 @@ export class RuleSet {
 		// Setting one takes longer than scanning a small file.
 		this.used = GLOBALS.filter((name) => source.includes(name));
 		this.scanner = rules.scanner();
-		this.scanner.setMaxMatchesPerPattern(PLACES_MOST + 1);
+		// All places are handed over, and a million of them take seconds.
+		this.scanner.setMaxMatchesPerPattern(needed(source) + 1);
 		// Its time limit does nothing in WebAssembly. Who runs this has to end the worker.
 	}
 
-	scan(path: string, bytes: Uint8Array): Matched[] {
+	scan(path: string, bytes: Uint8Array): Pick<Checked, 'matches' | 'failed'> {
 		const filename = path.replace(/^.*[\\/]/, '');
 		const values = { filename, filepath: path, extension: /.\.([^.]+)$/.exec(filename)?.[1]?.toLowerCase() ?? '' };
 		for (const name of this.used) this.scanner.setGlobal(name, values[name]);
-		const { matches } = this.scanner.scan(bytes) as Result;
-		return matches
+		const full: string[] = [];
+		const { log } = console;
+		console.log = (text: string) => void (text.startsWith(FULL) ? full.push(text.slice(FULL.length)) : log(text));
+		let result: Result;
+		try {
+			result = this.scanner.scan(bytes) as Result;
+		} finally {
+			console.log = log;
+		}
+		const matches: Matched[] = result.matches
 			.filter(({ isPrivate }) => !isPrivate)
 			.map(({ identifier: rule, tags, metadata, patterns }) => ({
 				rule,
@@ -123,6 +165,9 @@ export class RuleSet {
 						places: places.slice(0, PLACES_MOST).map(({ offset: at, length }) => ({ at, length, bytes: bytes.slice(at, at + Math.min(length, BYTES)) }))
 					}))
 			}));
+		if (!full.length) return { matches };
+		const rules = full.slice(0, 5).join(', ') + (full.length > 5 ? ' …' : '');
+		return { matches, failed: phrase('Patterns are counted up to {count} times. One is in this file more often, so these rules may be wrong: {rules}', { count: formatCount(COUNTED_MOST), rules }) };
 	}
 
 	free(): void {
@@ -132,8 +177,8 @@ export class RuleSet {
 }
 
 /** Checks rules. With errors there's nothing to run. */
-export function compile({ Compiler }: Yara, source: string): { rules: RuleSet | null; problems: Problem[] } {
-	const compiler = new Compiler();
+export function compile(yara: Yara, source: string, watching = watchers(source)): { rules: RuleSet | null; problems: Problem[] } {
+	const compiler = new yara.Compiler();
 	try {
 		for (const name of GLOBALS) compiler.defineGlobal(name, '');
 		try {
@@ -143,7 +188,17 @@ export function compile({ Compiler }: Yara, source: string): { rules: RuleSet | 
 		}
 		const { errors, warnings } = compiler;
 		const problems = [...new Set([...errors, ...warnings])].map(readProblem).sort((a, b) => a.line - b.line || a.column - b.column);
-		return { rules: errors.length ? null : new RuleSet(compiler.build(), source), problems };
+		if (errors.length) return { rules: null, problems };
+		if (watching) {
+			compiler.newNamespace('watching');
+			try {
+				compiler.addSource(watching);
+			} catch {
+				// Without them, the rules can still run.
+				return compile(yara, source, '');
+			}
+		}
+		return { rules: new RuleSet(compiler.build(), source), problems };
 	} finally {
 		compiler.free();
 	}
@@ -160,7 +215,7 @@ export interface Checked {
 	path: string;
 	size: number;
 	matches: Matched[];
-	/** Why it couldn't be checked. */
+	/** Why it couldn't be checked, or not for sure. */
 	failed?: UiMessage;
 }
 

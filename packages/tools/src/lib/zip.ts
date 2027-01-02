@@ -172,13 +172,15 @@ export function safeEntryName(name: string): string {
 
 export interface ListedZipFile {
 	path: string;
+	/** What it's called in the ZIP, if that's the name of a file before it. */
+	name?: string;
 	size: number;
 	encrypted: boolean;
 }
 
 /**
  * Use the same decoder and admission checks for the preview and the worker, including ZIP64.
- * @param inMemory nothing is written under these names, so odd ones are fine
+ * @param inMemory nothing is written under these names, so odd and equal ones are fine
  */
 async function zipDirectory(reader: ZipReader<Blob>, name: string, limits: ZipReadLimits, inMemory = false) {
 	const files: { entry: FileEntry; path: string }[] = [];
@@ -206,18 +208,17 @@ async function zipDirectory(reader: ZipReader<Blob>, name: string, limits: ZipRe
 		for await (const entry of reader.getEntriesGenerator({ filenameValidation: inMemory ? 'tolerant' : 'balanced' })) {
 			limits.signal?.throwIfAborted();
 			if (++count > limits.maxEntries) throw new ToolError('This archive has too many entries to open safely.');
-			if (entry.directory) continue;
+			// Many programs unpack a file that's only marked as a folder or a link like any other.
+			if (entry.directory && !(inMemory && entry.uncompressedSize)) continue;
 			const path = inMemory ? entry.filename : safeEntryName(entry.filename);
 			if (!inMemory) admit(path, !!entry.symlink);
-			else if (entry.symlink || paths.has(path)) continue;
-			else paths.add(path);
 			if (limits.skip?.(path)) continue;
 			const { compressedSize, uncompressedSize } = entry;
 			total += uncompressedSize;
 			if (![compressedSize, uncompressedSize].every((v) => Number.isSafeInteger(v) && v >= 0) ||
 				total > limits.maxTotal || (uncompressedSize > 50 * 1024 * 1024 && uncompressedSize > compressedSize * limits.maxRatio))
 				throw new ToolError('This archive expands to an unsafe size (possible “zip bomb”).', 'If you trust this archive, open it with an app on your computer.');
-			files.push({ entry, path });
+			files.push({ entry: entry as FileEntry, path });
 		}
 	} catch (err) {
 		limits.signal?.throwIfAborted();
@@ -306,14 +307,33 @@ export interface OpenZip {
 	close(): Promise<void>;
 }
 
+/** Tells files of the same name apart: a.txt and a (2).txt. The first one keeps it. */
+function apart(names: string[]): string[] {
+	const taken = new Set(names);
+	const counts = new Map<string, number>();
+	return names.map((name) => {
+		let n = counts.get(name) ?? 0;
+		let path = name;
+		if (n) {
+			const [, stem = name, ending = ''] = /^(.*[^/\\])(\.[^./\\]+)$/s.exec(name) ?? [];
+			do path = `${stem} (${++n})${ending}`;
+			while (taken.has(path));
+			taken.add(path);
+		}
+		counts.set(name, n || 1);
+		return path;
+	});
+}
+
 /** A ZIP whose files are unpacked one at a time, when they're needed. Close it when done. */
 export async function openZip(file: TFile, limits: ZipReadLimits, password = ''): Promise<OpenZip> {
 	const { BlobReader, ZipReader } = await zipjs();
 	const reader = new ZipReader(new BlobReader(file.blob), password ? { password } : {});
 	try {
-		const entries = new Map((await zipDirectory(reader, file.name, limits, true)).map(({ entry, path }) => [path, entry]));
+		const listed = (await zipDirectory(reader, file.name, limits, true)).map(({ entry }) => entry);
+		const entries = new Map(apart(listed.map(({ filename }) => filename)).map((path, i) => [path, listed[i]!]));
 		return {
-			files: [...entries].map(([path, entry]) => ({ path, size: entry.uncompressedSize, encrypted: entry.encrypted })),
+			files: [...entries].map(([path, { filename, uncompressedSize: size, encrypted }]) => ({ path, ...(path !== filename && { name: filename }), size, encrypted })),
 			async read(path, signal) {
 				const entry = entries.get(path);
 				if (!entry) throw new ToolError(phrase('“{path}” isn’t in this ZIP.', { path }));

@@ -3,11 +3,14 @@ import { renderMessage, type TFile } from '@tiffin/core';
 import { cellText, readBook, writeWorkbook } from '@tiffin/tools/lib/sheets';
 import { listZip } from '@tiffin/tools/lib/zip';
 import { sampleParquet } from '@tiffin/tools/lib/parquet-sample';
+import { writePng } from '@tiffin/tools/lib/png-raw';
+import { hide } from '@tiffin/tools/lib/stego';
 import { compareSamples, mergeSamples, splitSample } from '#lib/studios/data/samples.js';
 import * as calendar from './calendar';
 import * as contacts from './contacts';
 import * as parquet from './parquet';
 import * as sheets from './sheets';
+import * as stego from './stego';
 
 const file = (name: string, text: string): TFile => ({
 	name,
@@ -239,6 +242,31 @@ describe('split', () => {
 			headers: ['City', 'Our cost', 'Item'],
 			total: 2
 		});
+	});
+});
+
+describe('a picture with something in it', () => {
+	const look = async (text: string, change = 0) => {
+		const samples = new Uint8Array(100 * 100 * 3).fill(120);
+		const raster = { width: 100, height: 100, channels: 'rgb', depth: 8, samples };
+		await hide(raster, { text });
+		samples[200]! ^= change;
+		const blob = new Blob([await writePng(raster)]);
+		return stego.look({ file: { name: 'a.png', type: 'image/png', blob } });
+	};
+
+	it('says so when that was damaged later', async () => {
+		const { ours, damaged } = await look('Meet me at nine, where the tiffins are washed.', 1);
+		expect(ours).toBeNull();
+		expect(renderMessage(damaged!)).toMatch(/^What’s hidden here is damaged\. The picture was/);
+		expect(await look('Meet me at nine.')).toMatchObject({ ours: { text: 'Meet me at nine.' } });
+	});
+
+	it('gives a long text as a file, and its start to read', async () => {
+		const { ours } = await look('long '.repeat(9000));
+		const { text, blob } = ours as { text: string; blob: Blob };
+		expect(text).toBe('long '.repeat(4000));
+		expect(await blob.text()).toBe('long '.repeat(9000));
 	});
 });
 

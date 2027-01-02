@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { deflateSync } from 'node:zlib';
+import { constants, deflateRawSync, deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { crc32 } from '../src/lib/office-package';
 import { joinBytes, pictureData, pieceData, readPng, readRaster, writePng, type Raster } from '../src/lib/png-raw';
@@ -26,13 +26,18 @@ const smooth = (width: number, height: number): Raster => ({
 	samples: Uint8Array.from({ length: width * height * 3 }, (_, i) => 120 + 90 * Math.sin((i % (width * 3)) / 70) * Math.cos(i / width / 200) + (noise(1)[0]! & 3))
 });
 const big = (n: number) => Uint8Array.from([n >>> 24, n >>> 16, n >>> 8, n]);
+const encode = (text: string) => new TextEncoder().encode(text);
+const piece = (type: string, body: Uint8Array) => {
+	const whole = joinBytes([encode(type), body]);
+	return joinBytes([big(body.length), whole, big(crc32(whole))]);
+};
 /** A PNG with this header and data, whatever they say. */
-const pngWith = (width: number, height: number, data: Uint8Array) => {
-	const piece = (type: string, body: Uint8Array) => {
-		const whole = joinBytes([new TextEncoder().encode(type), body]);
-		return joinBytes([big(body.length), whole, big(crc32(whole))]);
-	};
-	return joinBytes([Uint8Array.from([0x89, 80, 78, 71, 13, 10, 26, 10]), piece('IHDR', joinBytes([big(width), big(height), Uint8Array.from([8, 2, 0, 0, 0])])), piece('IDAT', data), piece('IEND', new Uint8Array(0))]);
+const pngWith = (width: number, height: number, data: Uint8Array, ...others: Uint8Array[]) =>
+	joinBytes([Uint8Array.from([0x89, 80, 78, 71, 13, 10, 26, 10]), piece('IHDR', joinBytes([big(width), big(height), Uint8Array.from([8, 2, 0, 0, 0])])), ...others, piece('IDAT', data), piece('IEND', new Uint8Array(0))]);
+/** Puts bytes into the lowest bits. */
+const put = (raster: Raster, bytes: Uint8Array) => {
+	for (let bit = 0; bit < bytes.length * 8; bit++) raster.samples[bit] = (raster.samples[bit]! & ~1) | ((bytes[bit >> 3]! >> (7 - (bit & 7))) & 1);
+	return raster;
 };
 const only = async <K extends Extra['kind']>(bytes: Uint8Array<ArrayBuffer>, kind: K) => (await lookInto(bytes)).extras.filter((extra): extra is Extract<Extra, { kind: K }> => extra.kind === kind);
 
@@ -107,6 +112,22 @@ describe('hiding in a picture', () => {
 		expect(bitsOut(again, way, 90).subarray(38)).not.toEqual(bitsOut(raster, way, 90).subarray(38));
 	});
 
+	it('shows only the start of a long text, and gives all of it as a file', async () => {
+		const raster = picture(60, 60);
+		await hide(raster, { text: 'ल'.repeat(20_000) });
+		expect(await reveal(raster)).toEqual({ text: 'ल'.repeat(20_000) });
+		await hide(raster, { text: 'ल'.repeat(50_000) });
+		expect(await reveal(raster)).toEqual({ text: 'ल'.repeat(20_000), data: encode('ल'.repeat(50_000)) });
+	});
+
+	it('stops when a few bytes become too much', { timeout: 20_000 }, async () => {
+		// 10 MB of zeros a hundred times, in 1 MB.
+		const zeros = deflateRawSync(new Uint8Array(10_000_000), { finishFlush: constants.Z_FULL_FLUSH });
+		const content = joinBytes([Uint8Array.from([3, 0, 1, 97]), ...Array.from({ length: 100 }, () => zeros), Uint8Array.from([3, 0])]);
+		const raster = put(picture(1800, 1600), joinBytes([encode('Tifn'), Uint8Array.from([1, 0]), big(content.length), big(crc32(content)), content]));
+		await expect(reveal(raster)).rejects.toThrow('damaged');
+	});
+
 	it('notices when the picture was changed afterwards', async () => {
 		const raster = picture(50, 50);
 		await hide(raster, { text: 'a text that is long enough to be hit by the change' });
@@ -133,14 +154,9 @@ describe('looking for what others hid', () => {
 	});
 
 	it('finds whole files, codes and flags there', async () => {
-		const put = (content: Uint8Array | string) => {
-			const raster = smooth(120, 90);
-			const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
-			for (let bit = 0; bit < bytes.length * 8; bit++) raster.samples[bit] = (raster.samples[bit]! & ~1) | ((bytes[bit >> 3]! >> (7 - (bit & 7))) & 1);
-			return raster;
-		};
-		expect((await searchBits(put(load('plte1.png'))))[0]!.format).toEqual({ name: 'PNG', ext: 'png', length: 246, exact: true });
-		for (const text of ['practice{th3_f1rst_one}', 'SGVsbG8gZnJvbSBhIHBpY3R1cmUsIGluIEJhc2U2NC4=', '01001000 01101001 00100001', 'गुप्त संदेश यहाँ है']) expect((await searchBits(put(`${text}\0`)))[0]?.text, text).toBe(text);
+		const search = (content: Uint8Array) => searchBits(put(smooth(120, 90), content));
+		expect((await search(load('plte1.png')))[0]!.format).toEqual({ name: 'PNG', ext: 'png', length: 246, exact: true });
+		for (const text of ['practice{th3_f1rst_one}', 'SGVsbG8gZnJvbSBhIHBpY3R1cmUsIGluIEJhc2U2NC4=', '01001000 01101001 00100001', 'गुप्त संदेश यहाँ है']) expect((await search(encode(`${text}\0`)))[0]?.text, text).toBe(text);
 	});
 
 	it('takes the bits of an ordinary picture for what they are', async () => {
@@ -182,8 +198,11 @@ describe('looking for what others hid', () => {
 			expect(found!.file, name).toEqual(bytes);
 		}
 		const narrower = bytes.slice();
-		narrower.set(big(33), 16);
-		expect((await only(narrower, 'size'))[0]!.is).toEqual({ width: 60, height: 50 });
+		for (const width of [33, 4_000_000_000]) {
+			narrower.set(big(width), 16);
+			expect((await only(narrower, 'size'))[0]!.is, `${width}`).toEqual({ width: 60, height: 50 });
+			expect((await lookInto(narrower)).raster, `${width}`).toEqual(whole);
+		}
 	});
 
 	it('repairs wrong checksums and first bytes', async () => {
@@ -204,7 +223,37 @@ describe('looking for what others hid', () => {
 		const bomb = pngWith(16, 16, deflateSync(new Uint8Array(100_000_000)));
 		const { extras } = await lookInto(bomb);
 		expect(extras.map(({ kind }) => kind)).toEqual(['size']);
+		// Four times the rows that it should have, and 4,096 more. What's unpacked beyond that is less than a megabyte.
+		const png = readPng(bomb)!;
+		const data = pictureData(bomb, png);
+		expect([data.length, data.buffer.byteLength < 1_300_000]).toEqual([49 * (16 * 4 + 4096) + 64, true]);
+		for (const [width, height] of [[4_000_000_000, 1], [4_000_000_000, 0], [1, 4_000_000_000], [9000, 9000]] as const) expect(pictureData(bomb, { ...png, header: { ...png.header, width, height } }), `${width} × ${height}`).toHaveLength(0);
 		for (const name of ['comment.gif', 'behind.jpg', 'texts.png']) for (let cut = 1; cut < load(name).length; cut += 97) await lookInto(load(name).slice(0, cut));
 		expect((await lookInto(new Uint8Array(0))).format).toBe('');
+	});
+
+	it('lists so many pieces and no more, in every format', { timeout: 20_000 }, async () => {
+		const many = <T>(one: T, count = 1500) => Array.from({ length: count }, () => one);
+		const note = (sign: number[]) => Uint8Array.from([...sign, ...encode('a note'), 0]);
+		const rows = deflateSync(new Uint8Array(310));
+		const riff = (type: string, ...parts: Uint8Array[]) => joinBytes([encode(type), big(joinBytes(parts).length).reverse(), ...parts]);
+		const files = {
+			PNG: pngWith(10, 10, rows, ...many(piece('abCd', encode('a note')), 750), ...many(piece('tEXt', encode('a\0note')), 750)),
+			'PNG with nothing to say': pngWith(10, 10, rows, ...many(piece('eXIf', new Uint8Array(0)))),
+			JPEG: joinBytes([Uint8Array.from([0xff, 0xd8]), ...many(note([0xff, 0xfe, 0, 9])), ...many(note([0xff, 0xec, 0, 9])), Uint8Array.from([0xff, 0xda, 0, 2, 0xff, 0xd9])]),
+			GIF: joinBytes([encode('GIF89a'), Uint8Array.from([1, 0, 1, 0, 0, 0, 0]), ...many(note([0x21, 0xfe, 6])), Uint8Array.from([0x3b])]),
+			WebP: riff('RIFF', encode('WEBP'), ...many(riff('note', encode('a note'))))
+		};
+		for (const [name, file] of Object.entries(files)) {
+			const { extras, more } = await lookInto(file);
+			expect([extras.length, more], name).toEqual([name.startsWith('PNG with') ? 0 : 200, true]);
+		}
+		expect((await lookInto(load('texts.png'))).more).toBe(false);
+	});
+
+	it('leaves out what’s only chance in many parts of a picture', { timeout: 20_000 }, async () => {
+		const both = joinBytes([piece('IDAT', encode('\0by chance\0')), piece('tIME', encode('\0on purpose\0'))]);
+		const { words } = await lookInto(pngWith(10, 10, new Uint8Array(0), ...Array.from({ length: 30_000 }, () => both)));
+		expect([words.length, [...new Set(words.map(({ text }) => text))]]).toEqual([2000, ['on purpose']]);
 	});
 });

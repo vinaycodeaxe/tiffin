@@ -12,13 +12,14 @@ const problems = (source: string) => {
 	rules?.free();
 	return found;
 };
-/** Rule by rule, the places of each pattern. */
-const run = (source: string, bytes: Uint8Array | string, path = 'file.bin'): Matched[] => {
+const scan = (source: string, bytes: Uint8Array | string, path = 'file.bin') => {
 	const { rules } = compile({ Compiler }, source);
 	const found = rules!.scan(path, typeof bytes === 'string' ? encode(bytes) : bytes);
 	rules!.free();
 	return found;
 };
+/** Rule by rule, the places of each pattern. */
+const run = (...file: Parameters<typeof scan>): Matched[] => scan(...file).matches;
 const places = (found: Matched[]) => Object.fromEntries(found.map(({ rule, patterns }) => [rule, patterns.flatMap(({ id, places: list }) => list.map(({ at, length }) => `${id} ${at}+${length}`))]));
 
 describe('checking rules', () => {
@@ -77,6 +78,27 @@ rule never { strings: $a = "absent" condition: $a }`;
 		expect(many!.patterns[0]).toMatchObject({ more: true });
 		expect(many!.patterns[0]!.places).toHaveLength(PLACES_MOST);
 		expect(run('rule a { strings: $a = "ab" condition: $a }', 'ab'.repeat(PLACES_MOST))[0]!.patterns[0]!.more).toBe(false);
+	});
+
+	it('lets conditions count all places, not only the ones that are listed', () => {
+		const found = (condition: string) => run(`rule a { strings: $a = "ab" condition: ${condition} }`, 'ab'.repeat(1000));
+		for (const condition of ['#a > 150', '#a == 1000', 'not #a < 1000 and (#a != 999)', '1100 - #a < 200', '#a > 499 * 2', '@a[1000] == 1998', '!a[999] == 2', '$a in (1998..1999)']) expect(found(condition)[0]?.patterns[0]!.places, condition).toHaveLength(PLACES_MOST);
+		for (const condition of ['#a < 150', '#a == 999', '#a > 1000']) expect(found(condition), condition).toEqual([]);
+	});
+
+	it('says so when there are more than it counts, also for a rule that doesn’t match', { timeout: 20_000 }, () => {
+		const source = `
+private global rule small { condition: filesize < 9MB }
+rule many : tag { meta: a = "rule b { strings: $a = 1" b = """a
+b""" strings: $a = "ab" $b = /"c\\/ab/ condition: #a + #b > 2000000 }
+// rule c { strings: $a = "ab" condition: #a > 3000000 }
+rule plain { strings: $a = "ab" $b = { 61 /* " */ 62 } condition: filesize < 9 and $a /* not #a */ and $b }
+rule few { strings: $a = "xy" condition: #a != 0 }`;
+		expect(scan(source, 'ab'.repeat(1_000_000))).toEqual({ matches: [] });
+		const { matches, failed } = scan(source, 'ab'.repeat(1_000_001));
+		expect([matches, renderMessage(failed!)]).toEqual([[], 'Patterns are counted up to 1,000,000 times. One is in this file more often, so these rules may be wrong: many']);
+		// For this one it makes no difference.
+		expect(scan('rule a { strings: $a = "ab" condition: #a > 150 }', 'ab'.repeat(1_000_001)).failed).toBeUndefined();
 	});
 
 	it('tells conditions the name of each file', () => {

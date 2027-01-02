@@ -23,6 +23,8 @@
 	let kind = $state<'text' | 'file'>('text');
 	let text = $state('');
 	let file = $state.raw<TFile>();
+	/** Counts the files that were chosen. A corrected one can have the same name and size. */
+	let picks = $state(0);
 	let encrypted = $state(false);
 	let passphrase = $state('');
 	let visible = $state(false);
@@ -30,9 +32,7 @@
 	let made = $state.raw<{ file: TFile; of: string }>();
 	let done = $state<HTMLDivElement>();
 
-	const now = $derived(
-		JSON.stringify([picture?.url, kind, text, file?.name, file?.blob.size, encrypted && passphrase])
-	);
+	const now = $derived(JSON.stringify([picture?.url, kind, text, picks, encrypted && passphrase]));
 	const used = $derived(
 		kind === 'text' ? new TextEncoder().encode(text).length : (file?.blob.size ?? 0)
 	);
@@ -126,7 +126,11 @@
 					multiple={false}
 					title={file ? file.name : tr('File to hide')}
 					hint={file && ltr(formatBytes(file.blob.size))}
-					onfiles={([blob]: File[]) => blob && (file = { name: blob.name, type: blob.type, blob })}
+					onfiles={([blob]: File[]) => {
+						if (!blob) return;
+						file = { name: blob.name, type: blob.type, blob };
+						picks++;
+					}}
 					onreject={(message: string) => (refused = message)}
 				/>
 			{/if}

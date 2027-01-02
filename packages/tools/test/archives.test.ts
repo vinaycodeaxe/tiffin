@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zstdCompressSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { gzipSync, zipSync } from 'fflate';
+import { gzipSync, strToU8, zipSync } from 'fflate';
 import { CANT_DECRYPT, encryptedZip, friendly, gunzippedName, gzipName, isTar, prepareArchive } from '../src/lib/archive';
 import { extractFiles, listEntries, TOO_LARGE } from '../src/archive/libarchive-engine';
 // The engine's worker loads this with import(); tests may import it directly.
@@ -64,6 +64,21 @@ function tarball(files: [name: string, body: string][]): Uint8Array {
 		at += p.length;
 	}
 	return out;
+}
+
+/** A ZIP with these files, in which several can have the same name. `mark` is what a file says about itself: a link, a folder. */
+function zipOf(files: [name: string, text: string, mark?: number][]): Uint8Array {
+	const raw = Buffer.from(zipSync(Object.fromEntries(files.map(([name, text], i) => [String(i).padStart(name.length, '~'), strToU8(text)])), { level: 0 }));
+	// Each name is there twice: in front of the file, and in the list at the end.
+	for (const [sign, start] of [['PK\x03\x04', 30], ['PK\x01\x02', 46]] as const) {
+		let at = -1;
+		for (const [name, , mark] of files) {
+			at = raw.indexOf(sign, at + 1, 'latin1');
+			raw.write(name, at + start);
+			if (mark && start === 46) raw.writeUInt32LE(mark, at + 38);
+		}
+	}
+	return raw;
 }
 
 describe('password-protected ZIP', () => {
@@ -308,6 +323,27 @@ describe('ZIP names', () => {
 		expect(new TextDecoder().decode(await open.read(names[1]!))).toBe(names[1]);
 		await open.close();
 		await expect(listZip(source, new AbortController().signal)).rejects.toThrow(/unsafe/);
+	});
+
+	it('reads each file in memory, also if another one has its name or it’s marked as something else', async () => {
+		const files: Parameters<typeof zipOf>[0] = [
+			['docs/a.b.txt', 'first'], ['docs/a.b.txt', 'second'], ['docs/a.b (2).txt', 'a name of its own'], ['docs/a.b.txt', 'third'], ['docs/.env', 'x'], ['docs/.env', 'y'],
+			['link.exe', 'a file marked as a link', 0xa1ed0000], ['folder.exe', 'a file marked as a folder', 0x10], ['folder/', '', 0x10]
+		];
+		const open = await openZip(file('a.zip', 'application/zip', zipOf(files) as BlobPart), limits);
+		const read = async ({ path, name }: (typeof open.files)[number]) => [path, name, new TextDecoder().decode(await open.read(path))];
+		expect(await Promise.all(open.files.map(read))).toEqual([
+			['docs/a.b.txt', undefined, 'first'], ['docs/a.b (3).txt', 'docs/a.b.txt', 'second'], ['docs/a.b (2).txt', undefined, 'a name of its own'], ['docs/a.b (4).txt', 'docs/a.b.txt', 'third'],
+			['docs/.env', undefined, 'x'], ['docs/.env (2)', 'docs/.env', 'y'], ['link.exe', undefined, 'a file marked as a link'], ['folder.exe', undefined, 'a file marked as a folder']
+		]);
+		await open.close();
+		await expect(listZip(file('a.zip', 'application/zip', zipOf(files.slice(0, 2)) as BlobPart), ctx().signal)).rejects.toThrow('Two ZIP paths would collide');
+	});
+
+	it('doesn’t take long when thousands have the same name', { timeout: 20_000 }, async () => {
+		const open = await openZip(file('a.zip', 'application/zip', zipOf(Array.from({ length: 10_000 }, () => ['a.txt', ''])) as BlobPart), { ...limits, maxEntries: 10_000 });
+		expect([open.files.length, open.files.at(-1)!.path]).toEqual([10_000, 'a (10000).txt']);
+		await open.close();
 	});
 
 	it('keeps non-Latin file names in the ZIPs it writes (also "Download all")', async () => {
