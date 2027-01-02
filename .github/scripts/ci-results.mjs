@@ -48,10 +48,11 @@ export function results({ checks, build, desktop, ci, deploy }) {
 	else {
 		const { artifact, sha256 } = build.outputs ?? {};
 		if (!artifact || !sha256) failed.push('missing build artifact or checksum');
-		// Matrix result alone cannot attest that every shard passed on this artifact.
+		// Matrix result alone cannot attest that every shard passed on this artifact. After "Re-run failed jobs", the
+		// merged outputs still hold the failure of a shard's first try, although it has passed by now.
 		for (let i = 1; i <= SHARDS; i++) {
 			const detail = desktop.outputs?.[`failure${i}`];
-			if (desktop.outputs?.[`shard${i}`] !== artifact || detail)
+			if (desktop.outputs?.[`shard${i}`] !== artifact || (detail && desktop.result !== 'success'))
 				add(`desktop ${i}/${SHARDS}`, 'no matching result', detail);
 		}
 	}

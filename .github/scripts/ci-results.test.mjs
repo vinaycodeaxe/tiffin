@@ -27,17 +27,21 @@ test('requires every job and twelve passes on the same immutable artifact', () =
 	}
 	// Each shard counts, even if the matrix as a whole reported success.
 	for (let i = 1; i <= 12; i++) {
-		const verdict = (outputs) => {
+		const verdict = (outputs, result = 'success') => {
 			const jobs = passed();
 			Object.assign(jobs.desktop.outputs, outputs);
+			jobs.desktop.result = result;
 			return results(jobs).failed;
 		};
 		const unmatched = [`desktop ${i}/12: no matching result`];
 		assert.deepEqual(verdict({ [`shard${i}`]: undefined }), unmatched);
 		assert.deepEqual(verdict({ [`shard${i}`]: 'previous build' }), unmatched);
-		assert.deepEqual(verdict({ [`failure${i}`]: '{"failed":["end-to-end tests"]}' }), [
-			`desktop ${i}/12: end-to-end tests`
-		]);
+		const failed = { [`failure${i}`]: '{"failed":["end-to-end tests"]}' };
+		const reported = `desktop ${i}/12: end-to-end tests`;
+		assert.deepEqual(verdict(failed, 'failure'), [reported, 'desktop: failure']);
+		assert.deepEqual(verdict({ ...failed, [`shard${i}`]: undefined }), [reported]);
+		// GitHub keeps the first try's failure among the outputs when only that shard runs again and passes.
+		assert.deepEqual(verdict(failed), []);
 	}
 });
 
