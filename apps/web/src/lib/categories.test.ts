@@ -3,13 +3,14 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { expect, it } from 'vitest';
-import { categoryIcons, popularTools } from './categories';
+import { categoryIcons, popularTools, toolGroups } from './categories';
 import { ENGINE_BYTES } from './engine-bytes';
 import { example } from './home/example';
 import { categoryLinks, popularLinks } from './nav';
 import { recipeIcon, recipeIconChoices } from './recipes/icons';
 import {
 	CATEGORIES,
+	categoryGroups,
 	categoryPath,
 	categoryTools,
 	recipeCard,
@@ -71,6 +72,30 @@ it('starts each category with popular tools of its own, and lists every tool onc
 				.toSorted()
 		);
 	}
+});
+
+it('puts every tool of a large category into one group', () => {
+	for (const { id } of CATEGORIES) {
+		const groups = toolGroups[id];
+		if (!groups) continue;
+		const own = registry.byCategory(id).map((tool) => tool.id);
+		expect(
+			groups.flatMap(({ tools }) => tools).toSorted(),
+			`add each tool to one group of ${id} in categories.ts`
+		).toEqual(own.toSorted());
+		expect(new Set([...groups.map((group) => group.id), 'more']).size).toBe(groups.length + 1);
+	}
+});
+
+it('lists a tool that has no group yet at the end', () => {
+	const [first] = toolGroups.pdf!;
+	const tool = first!.tools.pop()!;
+	try {
+		expect(categoryGroups('pdf').at(-1)).toMatchObject({ title: 'More', tools: [{ id: tool }] });
+	} finally {
+		first!.tools.push(tool);
+	}
+	expect(categoryGroups('office')).toEqual([]);
 });
 
 it("keeps the footer's written-out links in step with the catalogue", () => {

@@ -57,7 +57,21 @@
 				)}
 			</p>
 		{/if}
-		<ToolList tools={data.tools} label={!data.shared} />
+		{#if data.groups.length}
+			<nav aria-labelledby="all-h">
+				<ul class="groups links">
+					{#each data.groups as { id, title } (id)}
+						<li><a href="#{id}">{tr(title)}</a></li>
+					{/each}
+				</ul>
+			</nav>
+			{#each data.groups as { id, title, tools } (id)}
+				<h3 {id}>{tr(title)}</h3>
+				<ToolList {tools} columns={4} label={!data.shared} />
+			{/each}
+		{:else}
+			<ToolList tools={data.tools} label={!data.shared} />
+		{/if}
 	</section>
 
 	<section class="card know" aria-labelledby="know-h">
@@ -125,6 +139,18 @@
 	.section-head h2 {
 		margin: 0;
 	}
+	h3 {
+		margin-block: var(--s-5) var(--s-3);
+		font-size: 1.125rem;
+		/* The category bar, on top of the header's own share (app.css), and some room. */
+		scroll-margin-block-start: 60px;
+	}
+	/* The bar has two rows here. */
+	@media (800px <= width < 1180px) {
+		h3 {
+			scroll-margin-block-start: 98px;
+		}
+	}
 	ul {
 		margin: 0;
 		padding: 0;
@@ -164,6 +190,48 @@
 	}
 	.jobs .muted {
 		font-size: 0.8125rem;
+	}
+	.groups {
+		display: grid;
+		gap: var(--s-2);
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		list-style: none;
+	}
+	.groups a {
+		display: flex;
+		align-items: center;
+		block-size: 100%;
+		min-block-size: 44px;
+		padding: 6px var(--s-3);
+		border: 1px solid var(--line);
+		border-radius: var(--r-btn);
+		background: var(--surface);
+		color: var(--text);
+		font-size: var(--fs-14);
+		font-weight: 550;
+		line-height: var(--lines, 1.25);
+	}
+	.groups a:hover {
+		background: var(--tile);
+		text-decoration: none;
+	}
+	@media (width >= 640px) {
+		.groups {
+			display: flex;
+			flex-wrap: wrap;
+		}
+		.groups a {
+			padding-inline: 10px;
+			font-size: 0.8125rem;
+		}
+		h3 {
+			margin-block-start: var(--s-6);
+		}
+	}
+	@media (pointer: fine) {
+		.groups a {
+			min-block-size: 38px;
+		}
 	}
 	.note {
 		display: flex;
