@@ -1,5 +1,6 @@
 /** Office files, for the macro viewer. One stays open here, to make a copy of it without macros. */
-import type { TFile } from '@tiffin/core';
+import { ToolError, type TFile } from '@tiffin/core';
+import { goneMessage } from '@tiffin/tools/lib/gone';
 import { hashBlob } from '@tiffin/tools/security/checksum.run';
 import { canClean, withoutMacros } from '@tiffin/tools/security/macros/clean';
 import { codeFile } from '@tiffin/tools/security/macros/export';
@@ -23,15 +24,20 @@ export async function open({
 	password?: string;
 }): Promise<OpenedOffice | Asks> {
 	office = null;
-	const opened = await openOfficeFile(file, password);
-	if ('asks' in opened) return opened;
-	office = opened;
-	const { blob: _blob, auto: _auto, differs: _differs, ...rest } = opened;
-	return { ...rest, ...meaningOf(opened), cleanable: canClean(opened) };
+	const found = await openOfficeFile(file, password);
+	if ('asks' in found) return found;
+	office = found;
+	const { blob: _blob, auto: _auto, differs: _differs, ...rest } = found;
+	return { ...rest, ...meaningOf(found), cleanable: canClean(found) };
 }
 
-export const clean = ({ name }: { name: string }) => withoutMacros(office!, name);
-export const code = ({ title }: { title: string }) => codeFile(office!.modules, title);
+/** After “Cancel”, the file is opened again, unless it's gone by then. */
+function opened(): Office {
+	if (!office) throw new ToolError(goneMessage);
+	return office;
+}
+export const clean = async ({ name }: { name: string }) => withoutMacros(opened(), name);
+export const code = ({ title }: { title: string }) => codeFile(opened().modules, title);
 
 export const hash = ({ file }: { file: TFile }, ctx: WorkContext) =>
 	hashBlob(file.blob, 'sha256', (done) => ctx.progress(done));

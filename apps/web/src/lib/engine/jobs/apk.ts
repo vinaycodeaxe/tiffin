@@ -1,5 +1,6 @@
 /** Android apps. Each step is a job of its own, so the first answers are there before a large file has been read. */
-import type { TFile } from '@tiffin/core';
+import { ToolError, type TFile } from '@tiffin/core';
+import { goneMessage } from '@tiffin/tools/lib/gone';
 import { hashBlob } from '@tiffin/tools/security/checksum.run';
 import { describe, openApp, type Apk, type App } from '@tiffin/tools/security/apk/app';
 import { lookThrough } from '@tiffin/tools/security/apk/contents';
@@ -52,8 +53,14 @@ export async function open({ file }: { file: TFile }, ctx: WorkContext): Promise
 	};
 }
 
+/** After “Cancel”, the file is opened again, unless it's gone by then. Nothing is not the same as nothing bad. */
+function needApp() {
+	if (!apks.length) throw new ToolError(goneMessage);
+}
+
 /** Whether anything was changed after it was signed. All files of a bundle need the same signer. */
 export async function signed(_: void, ctx: WorkContext): Promise<Intact> {
+	needApp();
 	const id = ({ signatures }: Apk) =>
 		signatures.certificates.map(({ der }) => der.join()).join(' ') || 'none';
 	let intact: Intact = true;
@@ -68,8 +75,10 @@ export async function signed(_: void, ctx: WorkContext): Promise<Intact> {
 	return intact;
 }
 
-export const look = (_: void, ctx: WorkContext) =>
-	lookThrough(apks, runs, (done) => ctx.progress(done));
+export function look(_: void, ctx: WorkContext) {
+	needApp();
+	return lookThrough(apks, runs, (done) => ctx.progress(done));
+}
 
 export const hash = ({ file }: { file: TFile }, ctx: WorkContext) =>
 	hashBlob(file.blob, 'sha256', (done) => ctx.progress(done));

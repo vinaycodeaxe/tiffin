@@ -7,6 +7,7 @@ import {
 	writeCode,
 	writeXml
 } from '../../../packages/tools/src/security/apk/sample';
+import { compound } from '../../../packages/tools/src/security/macros/sample';
 import { signedV2V3 } from '../../../packages/tools/test/apk-files';
 import { locked, oldSheets } from '../../../packages/tools/test/macro-files';
 import { msg } from '../../../packages/tools/test/make-files';
@@ -35,7 +36,7 @@ test('APK checker shows the signs of a fake app before anybody installs it @smok
 	await button(page, 'Try a sample').click();
 	const signs = page.getByRole('region', { name: /^Signs of a fake app/ });
 	await expect(signs.locator('.signs li')).toHaveCount(5);
-	await expect(signs).toContainText('It can read your SMS and use the internet.');
+	await expect(signs).toContainText('It can read your SMS and pass them on.');
 	await expect(signs).toContainText('which it can install later: assets/update.apk');
 	await expect(page.getByRole('heading', { name: 'Wedding invitation' })).toBeVisible();
 	await expect(signs).toContainText('If that isn’t com.example.invitation, this is another app.');
@@ -112,7 +113,10 @@ test('APK checker reads an app made with Android’s own tools, and notices a ch
 	const manifest = writeXml({
 		tag: 'manifest',
 		attributes: { package: 'com.example.notes' },
-		children: [{ tag: 'application', attributes: { label: 'Notes' }, children: [main] }]
+		children: [
+			{ tag: 'uses-sdk', attributes: { minSdkVersion: 24, targetSdkVersion: 36 } },
+			{ tag: 'application', attributes: { label: 'Notes' }, children: [main] }
+		]
 	});
 	const code = writeCode(['com.example.notes.Main'], []);
 	const parts = pack({ 'AndroidManifest.xml': manifest, 'classes.dex': code });
@@ -204,6 +208,21 @@ test('Macro viewer opens old and locked workbooks, and says what it can’t do',
 		'No warning signs found. That doesn’t prove it’s safe.'
 	);
 
+	// Nobody can say what's in one whose contents are locked, or in a file of another kind.
+	const sheets = Uint8Array.from([9, 8, 4, 0, 0, 6, 5, 0, 0x2f, 0, 2, 0, 0, 0]);
+	await pick(page, 'sealed.xls', await compound({ Workbook: sheets }));
+	await expect(file).toContainText('Not everything in it could be checked');
+	await expect(file).toContainText('so old Excel 4 macros in it can’t be seen here.');
+	await expect(page.getByRole('region', { name: /^Signs of a harmful file/ })).toContainText(
+		'Part of it couldn’t be looked at.'
+	);
+	await layout(page);
+	await pick(page, 'invoice.doc', Buffer.from('{\\rtf1\\ansi Pay now}'));
+	await expect(page.getByRole('alert')).toContainText(
+		'“invoice.doc” is another kind of file, such as RTF or a web page.'
+	);
+	await expect(file).not.toContainText('could be checked');
+
 	await pick(page, 'photo.docm', readFileSync('static/favicon.ico'));
 	await expect(page.getByRole('alert')).toContainText('“photo.docm” isn’t a Word, Excel or');
 	await expect(file).not.toContainText('No macros found');
@@ -226,7 +245,9 @@ test('Email header analyser says who really sent a mail @smoke', async ({ page }
 	await expect(found).toContainText('Neither the server nor the signature belongs to bank.example');
 	const signature = page.getByRole('region', { name: 'Check the signature here' });
 	await expect(signature).toContainText('The text is still the one that was signed.');
-	await expect(signature).toContainText('The signature fits. mailer.example signed these headers');
+	await expect(signature).toContainText(
+		'The signature fits. mailer.example signed these lines, and nobody changed them: From, '
+	);
 	await expect(page.locator('main .findings a')).toHaveCount(0);
 	await layout(page);
 
@@ -243,8 +264,9 @@ test('Email header analyser says who really sent a mail @smoke', async ({ page }
 	// One word is enough to notice that somebody changed the text.
 	const input = page.getByLabel('Paste the headers');
 	await input.fill((await input.inputValue()).replace('with your phone', 'with your card'));
-	await expect(signature).toContainText('The text isn’t the one that was signed.');
-	await expect(odd).toContainText('The text was changed after mailer.example signed it.');
+	await expect(signature).toContainText('The text doesn’t match what was signed. If you copied it');
+	// A part may be missing in what somebody pasted, so nobody is accused.
+	await expect(odd.locator('.signs li')).toHaveCount(1);
 	await nothingStored(page, /bank\.example/i);
 	await button(page, 'Clear').click();
 	await expect(who).toHaveCount(0);
@@ -256,8 +278,8 @@ test('Email header analyser opens files, and says when there’s nothing to see'
 	page
 }) => {
 	const headers = [
-		'Received: from mail.shop.example (mail.shop.example [203.0.113.9]) by mx.b.example with ESMTPS; Sat, 2 Jan 2027 04:10:08 +0000',
 		'Received-SPF: pass (mx.b.example: domain of a@shop.example designates it) client-ip=203.0.113.9',
+		'Received: from mail.shop.example (mail.shop.example [203.0.113.9]) by mx.b.example with ESMTPS; Sat, 2 Jan 2027 04:10:08 +0000',
 		'From: Shop <a@shop.example>'
 	].join('\r\n');
 	await page.goto('tools/email-header-analyser');

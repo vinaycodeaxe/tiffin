@@ -37,6 +37,9 @@ export class Addresses {
 	/** There were more than this keeps. */
 	cut = false;
 
+	/** `always`: hosts that are kept even then. */
+	constructor(private readonly always: (host: string) => boolean = () => false) {}
+
 	add(address: string, hidden = false): void {
 		const match = /^([a-z\d]+):\/\/(?:[^/?#@]*@)?(\[[\da-f:.]+\]|[^/?#:@[\]]+)/i.exec(address);
 		const host = match?.[2]!.toLowerCase().replace(/\.$/, '');
@@ -44,7 +47,7 @@ export class Addresses {
 		if (!host || !/^(?:\[.*\]|(?!www\.[^.]+$)[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.(?:[\p{L}\p{N}-]{2,}|\d))$/u.test(host) || isLocal(host)) return;
 		let entry = this.hosts.get(host);
 		if (!entry) {
-			if (this.count >= MOST) return void (this.cut = true);
+			if (this.count >= MOST && !this.always(host)) return void (this.cut = true);
 			this.hosts.set(host, (entry = { host, number: host.startsWith('[') || isNumber(host), plain: false, addresses: [], more: false, hidden: false }));
 		}
 		entry.hidden ||= hidden;
@@ -56,8 +59,8 @@ export class Addresses {
 		entry.addresses.push(text);
 	}
 
-	/** Looks for :// in any kind of file, also where every letter takes two bytes. */
-	scan(bytes: Uint8Array): void {
+	/** Looks for :// in any kind of file, also where every letter takes two bytes. `isPart`: it goes on after these bytes. */
+	scan(bytes: Uint8Array, isPart = false): void {
 		for (let at = bytes.indexOf(58); at >= 0; at = bytes.indexOf(58, at + 1)) {
 			const step = bytes[at + 1] === 47 ? 1 : bytes[at + 1] === 0 && bytes[at + 3] === 0 ? 2 : 0;
 			if (!step || bytes[at + step] !== 47 || bytes[at + 2 * step] !== 47) continue;
@@ -66,6 +69,8 @@ export class Addresses {
 			let to = at;
 			const end = Math.min(bytes.length, at + LONGEST * step);
 			while (to < end && TEXT[bytes[to]!] && (step === 1 || bytes[to + 1] === 0)) to += step;
+			// The rest of it comes with the next piece.
+			if (isPart && to >= bytes.length - 1 && to < at + LONGEST * step) return;
 			let text = '';
 			for (let i = from; i < to; i += step) text += String.fromCharCode(bytes[i]!);
 			const colon = (at - from) / step;

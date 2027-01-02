@@ -97,7 +97,8 @@ export function bodyFor(body: Uint8Array, relaxed: boolean): Uint8Array {
 function headerFor(raw: string, relaxed: boolean): string {
 	if (!relaxed) return raw;
 	const colon = raw.indexOf(':');
-	return `${raw.slice(0, colon).trim().toLowerCase()}:${raw.slice(colon + 1).replace(/\r\n/g, '').replace(/[ \t]+/g, ' ').trim()}`;
+	// Not trim(): one character is one byte here, and that takes the end of a letter for a space.
+	return `${raw.slice(0, colon).trim().toLowerCase()}:${raw.slice(colon + 1).replace(/\r\n/g, '').replace(/[ \t]+/g, ' ').replace(/^ | $/g, '')}`;
 }
 
 const canon = (tags: Tags): [headers: boolean, body: boolean] => {
@@ -140,6 +141,8 @@ export async function isSameText({ headers, body }: Mail, { at, algorithm, lengt
 export type Verdict =
 	/** The key fits, and everything it covers is as it was signed. */
 	| 'yes'
+	/** So does this one, but others can work out such a key, and mail providers don't accept it any more (RFC 8301). */
+	| 'weak'
 	| 'no'
 	/** That isn't a key record. */
 	| 'record'
@@ -187,7 +190,9 @@ export async function isSigned({ headers }: Mail, { at, algorithm }: Signature, 
 		const signature = bytesFrom(atob(dense(tagsOf(headers[at]!.value).b)));
 		const text = bytesFrom(signedText(headers, at));
 		// The newer kind signs the sum of the text, not the text.
-		return (await crypto.subtle.verify(method.name, own, signature, kind === 'rsa' ? text : await crypto.subtle.digest('SHA-256', text))) ? 'yes' : 'no';
+		if (!(await crypto.subtle.verify(method.name, own, signature, kind === 'rsa' ? text : await crypto.subtle.digest('SHA-256', text)))) return 'no';
+		const { modulusLength } = own.algorithm as RsaHashedKeyAlgorithm;
+		return kind === 'rsa' && (hash === '1' || modulusLength < 1024) ? 'weak' : 'yes';
 	} catch {
 		return 'no';
 	}

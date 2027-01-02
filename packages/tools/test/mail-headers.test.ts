@@ -39,6 +39,14 @@ describe('splits a mail', () => {
 		expect(names(mailOf('Just some text', 'and more'))).toBe('');
 	});
 
+	it('whatever a line looks like', () => {
+		// Signatures have such lists, and a line without a word goes on with the one before.
+		expect(names(mailOf('Received: by a', 'DKIM-Signature: v=1;', 'h=from:to:subject;', 'From: b'))).toBe('Received,DKIM-Signature,From');
+		expect(names(mailOf('Received: by a', ' \t', 'From: b', '', 'Text: c'))).toBe('Received,From');
+		const many = mailOf('Received: by a', ...Array.from({ length: 2100 }, (_, i) => `X-${i}: a`), 'From: b');
+		expect([many.cut, many.headers.length]).toEqual([true, 2000]);
+	});
+
 	it('of Outlook, which keeps the headers on their own', () => {
 		expect(msgHeaders(msg({ '007D001F': 'Microsoft Mail Internet Headers Version 2.0\r\nReceived: by a\r\nFrom: b' }))).toBe('Received: by a\r\nFrom: b');
 		expect(msgHeaders(msg({ '0037001F': 'Hello' }))).toBe('');
@@ -52,7 +60,7 @@ it('reads times as servers write them', () => {
 });
 
 it('knows what belongs to one owner', () => {
-	for (const [domain, own] of [['mail.a.example', 'a.example'], ['a.example', 'a.example'], ['www.bank.co.in', 'bank.co.in'], ['mail.gov.in', 'mail.gov.in'], ['x.y.de', 'y.de'], ['192.0.2.1', '192.0.2.1']]) expect(organisation(domain!), domain).toBe(own);
+	for (const [domain, own] of [['mail.a.example', 'a.example'], ['a.example', 'a.example'], ['www.bank.co.in', 'bank.co.in'], ['mail.gov.in', 'mail.gov.in'], ['x.y.de', 'y.de'], ['192.0.2.1', '192.0.2.1'], ['a.lloyds.uk.com', 'lloyds.uk.com'], ['a.b.github.io', 'b.github.io']]) expect(organisation(domain!), domain).toBe(own);
 });
 
 describe('follows the way', () => {
@@ -74,7 +82,7 @@ describe('follows the way', () => {
 		const hops = routeOf(headers);
 		expect(hops.map(({ said, trusted, took }) => [said, trusted, took])).toEqual([['mail.a.example', false, null], ['real.c.example', true, -2_990_000], ['in.mail.b.example', true, 1000]]);
 		expect(handover(hops)).toMatchObject({ ip: '203.0.113.5', encrypted: false });
-		expect(resultsOf(headers, hops).map(({ method, result, trusted, facts }) => [method, result, trusted, facts['smtp.mailfrom']])).toEqual([['dkim', 'fail', true, undefined], ['spf', 'pass', true, 'x@c.example'], ['dkim', 'pass', false, undefined]]);
+		expect(resultsOf(headers, hops).map(({ method, result, trusted, doubtful, facts }) => [method, result, trusted, doubtful, facts['smtp.mailfrom']])).toEqual([['dkim', 'fail', true, undefined, undefined], ['spf', 'pass', false, true, 'x@c.example'], ['dkim', 'pass', false, undefined, undefined]]);
 	});
 });
 
@@ -108,6 +116,19 @@ describe('checks signatures', () => {
 		const mail = splitMail(bytes(SAMPLE_MAIL));
 		const [own] = signaturesIn(mail.headers);
 		expect([await isSameText(mail, own!), await isSigned(mail, own!, SAMPLE_RECORD)]).toEqual([true, 'yes']);
+	});
+
+	it('made with a key or a way that others can work out', async () => {
+		const pem = { name: 'RSASSA-PKCS1-v1_5', publicExponent: new Uint8Array([1, 0, 1]) };
+		const verdict = async (modulusLength: number, hash: string, subject = 'Voil\u00e0') => {
+			const { publicKey, privateKey } = await crypto.subtle.generateKey({ ...pem, modulusLength, hash }, true, ['sign', 'verify']);
+			const head = [`DKIM-Signature: v=1; a=rsa-${hash.toLowerCase().replace('-', '')}; c=relaxed/relaxed; d=x.example; s=a; h=from:subject; bh=; b=`, 'From: a@x.example', `Subject: ${subject}`, 'To: b'];
+			const text = `from:a@x.example\r\nsubject:${subject}\r\n${head[0]!.replace('DKIM-Signature: ', 'dkim-signature:')}`;
+			const signature = Buffer.from(await crypto.subtle.sign(pem.name, privateKey, bytes(text))).toString('base64');
+			const mail = mailOf(head[0] + signature, ...head.slice(1));
+			return isSigned(mail, signaturesIn(mail.headers)[0]!, `v=DKIM1; p=${Buffer.from(await crypto.subtle.exportKey('spki', publicKey)).toString('base64')}`);
+		};
+		expect([await verdict(1024, 'SHA-256'), await verdict(1024, 'SHA-1'), await verdict(512, 'SHA-256')]).toEqual(['yes', 'weak', 'weak']);
 	});
 
 	it('with spaces and empty lines counted as the standard says', () => {
@@ -148,6 +169,68 @@ describe('says who sent it', () => {
 		['unknown', 'x=y; iprev=pass']
 	])('%s: %s', async (state, results) => expect(await checked(results)).toMatchObject({ state, domain: 'bank.example', other: state === 'other' ? 'mailer.example' : '', provider: 'b.example', handed: { ip: '203.0.113.24' } }));
 
+	describe('at Gmail, whose own lines are right above those of the sender', () => {
+		const gmail = (own: string[], ...sent: string[]) => about(
+			'Received: by 2002:a05:6a10:ad95:b0:517:4b8f:1c6f with SMTP id x; Fri, 1 Jan 2027 20:10:12 -0800 (PST)', 'Received: from evil.example (evil.example. [203.0.113.5]) by mx.google.com with ESMTPS id y for <me@gmail.com>; Fri, 1 Jan 2027 20:10:11 -0800 (PST)', ...own, ...sent, from
+		);
+		const spf = 'Received-SPF: softfail (google.com: domain of transitioning service@bank.example does not designate 203.0.113.5 as permitted sender) client-ip=203.0.113.5;';
+		const results = 'Authentication-Results: mx.google.com; spf=softfail (google.com: domain of transitioning service@bank.example does not designate 203.0.113.5 as permitted sender) smtp.mailfrom=service@bank.example; dmarc=fail (p=NONE) header.from=bank.example';
+		it('takes only those', async () => {
+			expect(await gmail([spf, results])).toMatchObject({ state: 'failed', provider: 'google.com', claims: [], signs: [] });
+			const good = await gmail(['Received-SPF: pass (google.com: domain of a@bank.example designates 203.0.113.5 as permitted sender) client-ip=203.0.113.5;', 'Authentication-Results: mx.google.com; dkim=pass header.i=@bank.example header.s=a; spf=pass smtp.mailfrom=a@bank.example; dmarc=pass header.from=bank.example']);
+			expect([good.state, good.rows.length, signs(good)]).toEqual(['confirmed', 3, []]);
+		});
+		it.each([
+			['another server’s name', 'Authentication-Results: x; dkim=pass header.d=bank.example'], ['Gmail’s name', 'Authentication-Results: mx.google.com; dkim=pass header.d=bank.example; dmarc=pass header.from=bank.example'],
+			['the older form', 'Received-SPF: pass (google.com: domain of service@bank.example designates 203.0.113.5 as permitted sender) envelope-from=service@bank.example'], ['a later place', 'X-Mailer: a\nAuthentication-Results: mx.google.com; dkim=pass header.d=bank.example']
+		])('and nothing that the sender wrote with %s', async (_, line) => {
+			for (const own of [[spf, results], [spf, results.replace(/; dmarc.*/, '')]]) {
+				const mail = await gmail(own, ...line.split('\n'));
+				expect([mail.state, signs(mail)], line).toEqual(['failed', ['claims']]);
+			}
+		});
+	});
+
+	it('only as far as its own results can be told from others', async () => {
+		// This server writes below its line, where the sender could as well.
+		const own = await about(taken, 'Authentication-Results: mx.b.example; dkim=pass header.d=bank.example', from);
+		expect([own.state, own.unsure, own.rows, own.claims.length, signs(own)]).toEqual(['unknown', true, [], 1, []]);
+		// Without any server's line, nobody knows who wrote it.
+		expect(await about('Authentication-Results: mx.b.example; dkim=pass header.d=bank.example', from)).toMatchObject({ state: 'unknown', unsure: false, signs: [] });
+		// From one customer of a large provider to another: the older results came with the mail.
+		const inside = await about(
+			'Authentication-Results: spf=pass smtp.mailfrom=evil.example; dkim=none header.d=none; dmarc=none header.from=bank.example', 'Received: from A.prod.outlook.com (2603:10a6:208::1) by B.prod.outlook.com (2603:10a6:208::2) with Microsoft SMTP Server; Sat, 2 Jan 2027 04:10:12 +0000',
+			'Authentication-Results: dkim=pass header.d=bank.example; dmarc=pass header.from=bank.example', 'Received: from evil.example (203.0.113.5) by A.mail.protection.outlook.com (10.0.0.1) with Microsoft SMTP Server; Sat, 2 Jan 2027 04:10:10 +0000', from
+		);
+		expect([inside.state, inside.other]).toEqual(['other', 'evil.example']);
+	});
+
+	it.each([
+		['its own name at the provider', 'from out.b.example (evil.example [203.0.113.5]) by mx.b.example with ESMTPS'], ['its own name after EHLO', 'from 203.0.113.5 (EHLO out.b.example) by mx.b.example with SMTPs'],
+		['a name that may be forged', 'from out.b.example (out.b.example [203.0.113.5] (may be forged)) by mx.b.example with ESMTPS'], ['no address', 'from evil.example by mx.b.example with ESMTP']
+	])('whatever it calls itself: %s', async (_, line) => {
+		const time = '; Sat, 2 Jan 2027 04:10:10 +0000';
+		const own = await about('Authentication-Results: mx.b.example; spf=fail smtp.mailfrom=bank.example', `Received: ${line}${time}`, `Received: from mail.bank.example (mail.bank.example [192.0.2.1]) by mx.b.example with ESMTPS${time}`, 'Authentication-Results: mx.b.example; dkim=pass header.d=bank.example; dmarc=pass header.from=bank.example', from);
+		expect([own.state, signs(own)]).toEqual(['failed', ['claims']]);
+	});
+
+	it('by the whole address that was checked', async () => {
+		for (const address of ['"x@bank.example"@evil.example', 'any@bank.example(.evil.example', '"a;b"@evil.example', '"x smtp.mailfrom=y@bank.example"@evil.example']) {
+			const own = await checked(`spf=pass (b: domain of ${address} designates it) smtp.mailfrom=${address}; dkim=none header.d=none`);
+			expect([own.state, own.other], address).toEqual(['other', 'evil.example']);
+			expect((await checked(`spf=pass smtp.mailfrom=${address}; dmarc=fail header.from=bank.example`)).rows.map(({ method }) => method), address).toEqual(['spf', 'dmarc']);
+		}
+	});
+
+	it('and never better than the provider', async () => {
+		const own = await about('Authentication-Results: mx.b.example; dkim=pass header.d=evil.uk.com; dmarc=fail header.from=lloyds.uk.com', taken, 'From: x@lloyds.uk.com');
+		expect([own.state, own.other]).toEqual(['other', 'evil.uk.com']);
+		expect((await checked('dkim=pass header.d=bank.example; dmarc=fail header.from=bank.example')).state).toBe('other');
+		expect((await checked('dkim=pass header.d=bank.example; dmarc=none header.from=bank.example')).state).toBe('confirmed');
+		// Nobody checked anything.
+		expect(renderMessage((await checked('spf=pass smtp.mailfrom=bank.example; compauth=none reason=000')).rows.at(-1)!.text)).toBe('This couldn’t be checked.');
+	});
+
 	it('in Microsoft’s form, without a server’s name', async () => {
 		const own = await about(
 			'Received: from A.prod.exchangelabs.com (2603:10a6:208::1) by B.prod.exchangelabs.com with HTTPS; Sat, 2 Jan 2027 04:10:12 +0000', 'Received: from C.prod.protection.outlook.com (2603:10a6:10::5a) by A.outlook.office365.com (2603:10a6:10::25) with Microsoft SMTP Server (version=TLS1_2); Sat, 2 Jan 2027 04:10:09 +0000',
@@ -175,7 +258,11 @@ describe('says what doesn’t fit', () => {
 		expect(signs(await about('From: "service@bank.example" <a@other.example>'))).toEqual(['name']);
 		expect(signs(await about('From: "a@bank.example" <a@bank.example>'))).toEqual([]);
 		expect(signs(await about('From: A <a@bank.example>, B <b@other.example>'))).toEqual(['two']);
-		expect(signs(await about('From: A <a@b\u0430nk.example>'))).toEqual(['letters']);
+		for (const odd of ['b\u0430nk', '\u0261oogle', 'xn--bnk-5cd']) expect(signs(await about(`From: A <a@${odd}.example>`)), odd).toEqual(['letters']);
+		// Without quotes, mail apps show the first address and send to the second.
+		const shown = await about('From: service@bank.example <a@other.example>');
+		expect([shown.domain, signs(shown)]).toEqual(['other.example', ['name']]);
+		expect(signs(await about('From: a@bank.example', 'Subject: Pay now', 'Subject: News'))).toEqual(['twice']);
 		expect((await about('From: =?UTF-8?B?QmFua+KAriBtb2M=?= <a@gmail.com>')).parties[0]!.text).toBe('Bank moc <a@gmail.com>');
 		expect((await about('From: A <a@gmail.com>')).free).toBe(true);
 	});
@@ -195,6 +282,9 @@ describe('says what doesn’t fit', () => {
 		expect([first.whole, first.same, signs(first)]).toEqual([true, [true], []]);
 		expect(signs(await sign(`h=from; l=4; ${word}`, 'Text and more\n'))).toEqual(['part']);
 		expect(signs(await sign(`h=to; ${line}`, 'Other\n'))).toEqual(['changed', 'loose']);
+		// A part of the text is easily lost in the clipboard.
+		const copied = await analyse(mailOf(`DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=x.example; s=a; h=from; ${line} b=AA==`, 'From: a@x.example', 'To: b@x.example', '', 'Te'), true);
+		expect([copied.pasted, copied.same, signs(copied)]).toEqual([true, [false], []]);
 	});
 });
 
@@ -208,8 +298,14 @@ it('reads the scores of spam filters', () => {
 	expect(scores(`X-Proofpoint-Spam-Details: rule=a policy=b spamscore=99 classifier=spam`, `X-Proofpoint-Spam-Info: ${'aB3/'.repeat(40)}`, 'X-Virus-Scanned: ClamAV')).toEqual(['Proofpoint 99 100 true Spam', 'X-Virus-Scanned    ']);
 });
 
+it('says that it didn’t look at everything', async () => {
+	expect(signs(await about('From: a@b.example', ...Array.from({ length: 2100 }, () => 'X-A: b')))).toEqual(['unseen']);
+	const many = await about('From: a@b.example', ...Array.from({ length: 2000 }, () => 'DKIM-Signature: v=1; a=rsa-sha256; d=b.example; s=a; h=from; bh=AA==; b=AA=='), '', 'x'.repeat(2_000_000));
+	expect([many.signatures.length, signs(many).includes('unseen')]).toEqual([20, true]);
+});
+
 it('doesn’t take long for headers that are written to keep it busy', async () => {
 	const began = performance.now();
-	for (const own of [`Received: from ${'a '.repeat(200_000)}`, `Received: ${'from a by b with '.repeat(20_000)}`, `Received: ${'('.repeat(300_000)}`, `Received: from ${'a.'.repeat(100_000)}`, `Authentication-Results: ${'a=b (;) '.repeat(50_000)}`, `From: ${'"a" <b@c>, '.repeat(50_000)}`, `From: ${'<'.repeat(200_000)}`, `DKIM-Signature: ${'a=b;'.repeat(100_000)}`, `X-Spam-Status: Yes tests=${'a '.repeat(200_000)}`, `Date: ${'1 Jan '.repeat(50_000)}`, 'Received: by a\n'.repeat(50_000), `Subject: ${'=?UTF-8?B?QQ==?= '.repeat(50_000)}`, `From: "${'a@'.repeat(100_000)}" <a@b.c>`]) await about('Received: by x', own, 'To: a');
+	for (const own of [`Received: from ${'a '.repeat(200_000)}`, `Received: ${'from a by b with '.repeat(20_000)}`, `Received: ${'('.repeat(300_000)}`, `Received: from ${'a.'.repeat(100_000)}`, `Authentication-Results: ${'a=b (;) '.repeat(50_000)}`, `From: ${'"a" <b@c>, '.repeat(50_000)}`, `From: ${'<'.repeat(200_000)}`, `DKIM-Signature: ${'a=b;'.repeat(100_000)}`, `X-Spam-Status: Yes tests=${'a '.repeat(200_000)}`, `X-Forefront-Antispam-Report: ${'A'.repeat(200_000)}`, `X-Spamd-Result: ${'A'.repeat(200_000)}`, `X-Proofpoint-Spam-Details: ${'a'.repeat(200_000)}`, `X-My-Spam: ${'a'.repeat(200_000)}`, `Authentication-Results: a; ${'b=c "'.repeat(50_000)}`, `Authentication-Results: a; b=c ${' ('.repeat(50_000)}`, `Authentication-Results: a; b=c x="${'\\"'.repeat(50_000)}`, `Received-SPF: pass (${'a) '.repeat(50_000)}`, `Date: ${'1 Jan '.repeat(50_000)}`, 'Received: by a\n'.repeat(50_000), `Subject: ${'=?UTF-8?B?QQ==?= '.repeat(50_000)}`, `From: "${'a@'.repeat(100_000)}" <a@b.c>`]) await about('Received: by x', own, 'To: a');
 	expect(performance.now() - began).toBeLessThan(10_000);
 }, 60_000);

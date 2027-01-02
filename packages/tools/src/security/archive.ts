@@ -35,7 +35,18 @@ const NEARBY = 4 * 1024 * 1024;
 
 export const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-/** Reads on, and returns what it has when the rest is damaged. */
+/** What a size says when the real one is in an extra field. Some programs write it that way for small parts, too. */
+const ELSEWHERE = 0xffffffff;
+function sizes(extra: Uint8Array, values: readonly number[]): number[] {
+	const view = viewOf(extra);
+	for (let at = 0; at + 4 <= extra.length; at += 4 + view.getUint16(at + 2, true)) {
+		if (view.getUint16(at, true) !== 1) continue;
+		let next = at + 4;
+		return values.map((value) => (value !== ELSEWHERE || next + 8 > extra.length ? value : Number(view.getBigUint64((next += 8) - 8, true))));
+	}
+	return [...values];
+}
+
 async function* inflated(blob: Blob): AsyncGenerator<Uint8Array> {
 	const reader = blob.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
 	try {
@@ -49,6 +60,8 @@ async function* inflated(blob: Blob): AsyncGenerator<Uint8Array> {
 	}
 }
 
+export type Odd = 'locked' | 'method' | 'twice' | 'short';
+
 export class Archive {
 	readonly byName = new Map<string, Part>();
 	private left = MAX_UNPACKED;
@@ -60,8 +73,8 @@ export class Archive {
 		/** Where the list of parts starts, and where it ends. */
 		readonly list: number,
 		readonly end: number,
-		/** Ways in which its headers mislead programs, but not Android. */
-		readonly odd: ReadonlySet<'locked' | 'method' | 'twice'>
+		/** Ways in which its headers mislead programs, but not Android or Office. */
+		readonly odd: ReadonlySet<Odd>
 	) {
 		for (const part of parts) if (!this.byName.has(part.name)) this.byName.set(part.name, part);
 	}
@@ -83,36 +96,72 @@ export class Archive {
 		return [from, from + (part.method === 8 ? part.packed : part.size)];
 	}
 
+	/** Whether a part's own header has the same name and the same way of packing as the list. */
+	async agrees({ name, method, at }: Part): Promise<boolean> {
+		const head = await this.slice(at, at + 30);
+		if (head.length < 30) return false;
+		const view = viewOf(head);
+		const own = new TextDecoder().decode(await this.slice(at + 30, at + 30 + view.getUint16(26, true)));
+		return own === name && view.getUint16(8, true) === method;
+	}
+
 	/** A part as it is in the file, without reading it. Only for one that isn't packed. */
 	async stored(part: Part): Promise<Blob> {
 		const [from, to] = await this.place(part);
 		return this.blob.slice(from, to);
 	}
 
-	/** The contents, piece by piece and never more than the list says. What's unreadable is left out. */
+	/** The contents, piece by piece. Throws when there's less or more than the list says, as something else could read on. */
 	async *pieces(part: Part): AsyncGenerator<Uint8Array> {
+		// A folder, or an empty file.
+		if (!part.size && !part.packed) return;
 		const [from, to] = await this.place(part);
+		// Nothing can be packed this small, or end after the file does. Claiming it costs memory, and would use up what other
+		// parts may take.
+		if (part.method === 8 ? part.size > part.packed * 1100 + 1000 : to > this.blob.size) throw new Unreadable('A part claims an impossible size');
 		if ((this.left -= part.size) < 0) throw new Unreadable('There is too much in this file');
 		if (part.method !== 8) {
 			for (let at = from; at < to; at += NEARBY) yield await this.slice(at, Math.min(to, at + NEARBY));
 			return;
 		}
-		// Nothing can be packed this small. Claiming it costs memory, and nothing else.
-		if (part.size > part.packed * 1100 + 1000) throw new Unreadable('A part claims an impossible size');
 		if (part.packed < SMALL && part.size < 32 * 1024 * 1024) {
-			yield inflateSync(await this.slice(from, to), { out: new Uint8Array(part.size) });
+			// One more, to see whether it goes on.
+			const bytes = inflateSync(await this.slice(from, to), { out: new Uint8Array(part.size + 1) });
+			if (bytes.length !== part.size) throw new Unreadable('A part has another size than the list says');
+			yield bytes;
 			return;
 		}
 		let left = part.size;
-		try {
-			for await (const piece of inflated(this.blob.slice(from, to))) {
-				yield piece.subarray(0, left);
-				left -= piece.length;
-				if (left <= 0) return;
-			}
-		} catch (error) {
-			if (left === part.size) throw error;
+		for await (const piece of inflated(this.blob.slice(from, to))) {
+			if ((left -= piece.length) < 0) break;
+			yield piece;
 		}
+		if (left) throw new Unreadable('A part has another size than the list says');
+	}
+
+	/** How it begins: all of a small part, and the first piece of a larger one. */
+	async start(part: Part): Promise<Uint8Array> {
+		for await (const piece of this.pieces(part)) return piece;
+		return new Uint8Array();
+	}
+
+	/** A ZIP within this one, such as an app in a bundle. Null when it isn't a ZIP. */
+	async inside(part: Part): Promise<Archive | null> {
+		if (part.method !== 8) return openArchive(await this.stored(part));
+		// It's packed already, so packing it again saves next to nothing.
+		if (part.size > part.packed * 20 + 1_000_000) throw new Unreadable('A part claims an impossible size');
+		// Blobs in pieces, which the browser may keep on the disk.
+		const blobs: Blob[] = [];
+		let pieces: BlobPart[] = [];
+		let size = 0;
+		for await (const piece of this.pieces(part)) {
+			pieces.push(piece.slice());
+			if ((size += piece.length) < 16 * 1024 * 1024) continue;
+			blobs.push(new Blob(pieces));
+			pieces = [];
+			size = 0;
+		}
+		return openArchive(new Blob([...blobs, ...pieces]));
 	}
 
 	async read(part: Part, limit = 64 * 1024 * 1024): Promise<Uint8Array> {
@@ -150,18 +199,22 @@ export async function openArchive(blob: Blob): Promise<Archive | null> {
 	const bytes = await bytesOf(blob.slice(list, end));
 	const entries = viewOf(bytes);
 	const parts: Part[] = [];
-	const odd = new Set<'locked' | 'method' | 'twice'>();
+	const odd = new Set<Odd>();
 	const names = new Set<string>();
 	const decoder = new TextDecoder();
 	for (let at = 0; parts.length < count && at + 46 <= bytes.length && entries.getUint32(at, true) === ENTRY; ) {
-		const name = decoder.decode(bytes.subarray(at + 46, at + 46 + entries.getUint16(at + 28, true)));
+		const from = at + 46 + entries.getUint16(at + 28, true);
+		const to = from + entries.getUint16(at + 30, true);
+		const name = decoder.decode(bytes.subarray(at + 46, from));
 		const method = entries.getUint16(at + 10, true);
 		if (entries.getUint16(at + 8, true) & 1) odd.add('locked');
 		if (method !== 0 && method !== 8) odd.add('method');
 		if (names.has(name)) odd.add('twice');
 		names.add(name);
-		parts.push({ name, method, sum: entries.getUint32(at + 16, true), packed: entries.getUint32(at + 20, true), size: entries.getUint32(at + 24, true), at: entries.getUint32(at + 42, true) });
-		at += 46 + entries.getUint16(at + 28, true) + entries.getUint16(at + 30, true) + entries.getUint16(at + 32, true);
+		const [size, packed, start] = sizes(bytes.subarray(from, to), [24, 20, 42].map((place) => entries.getUint32(at + place, true))) as [number, number, number];
+		parts.push({ name, method, sum: entries.getUint32(at + 16, true), packed, size, at: start });
+		at = to + entries.getUint16(at + 32, true);
 	}
+	if (parts.length < count) odd.add('short');
 	return parts.length ? new Archive(blob, parts, list, end, odd) : null;
 }

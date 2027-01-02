@@ -4,6 +4,7 @@
  */
 import { uiLabel, type UiMessage } from '@tiffin/core';
 import { Addresses, type Host } from '../addresses';
+import { UNSEEN } from '../unseen';
 import { textsOf, type Token } from './code';
 import type { Office } from './open';
 
@@ -28,7 +29,7 @@ export interface Start {
 	can: string[];
 }
 export interface Sign {
-	id: 'acts' | 'differs' | 'hidden' | 'sheet' | 'built-in' | 'template' | 'dde' | 'object' | 'file' | 'lost' | 'editor';
+	id: 'acts' | 'differs' | 'hidden' | 'sheet' | 'built-in' | 'template' | 'dde' | 'object' | 'program' | 'file' | 'lost' | 'editor' | 'unseen';
 	text: UiMessage;
 }
 export interface Meaning {
@@ -138,11 +139,12 @@ function commandsIn(tokens: readonly Token[]): string[] {
 }
 
 const PRINTABLE = /^[\t\r\n\x20-\x7e\xa0-\xff]+$/;
+const MAX_DECODED = 200;
 /** Texts in Base64 or as numbers in hex. A word that only looks like it gives noise instead of letters. */
 export function decoded(text: string): string[] {
 	const out: string[] = [];
 	for (const [piece] of text.matchAll(/[A-Za-z\d+/]{16,}={0,2}/g)) {
-		if (out.length >= 20) break;
+		if (out.length >= MAX_DECODED) break;
 		let inner = '';
 		if (/^(?:[\da-f]{2})+$/i.test(piece) && /[a-f]/i.test(piece)) inner = piece.replace(/../g, (two) => String.fromCharCode(parseInt(two, 16)));
 		else {
@@ -171,8 +173,12 @@ interface Procedure {
 const MAX_PLACES = 300;
 const MAX_HIDDEN = 1000;
 const LONGEST = 2000;
+/** Different words that are looked for in all of the code. */
+const MAX_ASKED = 5000;
 
-export function meaningOf({ program, modules, auto, links, differs, searched, lockedWith }: Office): Meaning {
+export function meaningOf({ program, modules, auto, links, differs, searched, lockedWith, sealed, unread, cut }: Office): Meaning {
+	/** Something came after a limit, and could be anything. */
+	let isCut = cut;
 	const { abilities, starts } = patterns();
 	const lines = modules.map(({ code }) => code.split('\n'));
 	const strongIn = once((word) => abilities.flatMap(({ words }, i) => (words.test(word) ? [i] : [])));
@@ -181,10 +187,25 @@ export function meaningOf({ program, modules, auto, links, differs, searched, lo
 	const startIn = once((word) => starts.findIndex((own) => own.test(word)));
 	/** Whether a text stands in the code in one piece. */
 	const whole = modules.map(({ code }) => code.toLowerCase());
-	const stands = once((text) => whole.some((code) => code.includes(text)));
+	let asked = 0;
+	const stands = once((text) => {
+		if (++asked <= MAX_ASKED) return whole.some((code) => code.includes(text));
+		isCut = true;
+		return true;
+	});
 	const place = (module: number, line: number): Place => ({ module, line, code: (lines[module]?.[line - 1] ?? '').trim().slice(0, 300) });
 	const found = abilities.map(() => ({ places: new Map<string, Place>(), weak: [] as Place[] }));
-	const began = STARTS.map(() => [] as Start['names']);
+	const began = STARTS.map(() => ({ names: [] as Start['names'], known: new Set<string>(), first: new Set<Procedure>() }));
+	/** Office runs this by itself. All of them count, and only the first ones are shown. */
+	const runsItself = (n: number, name: string, where: Place | undefined) => {
+		const { names, known, first } = began[n]!;
+		const procedure = where && at(where.module, where.line);
+		if (procedure) first.add(procedure);
+		const key = `${name.toLowerCase()} ${where?.module}`;
+		if (known.has(key)) return;
+		known.add(key);
+		if (names.length < MAX_PLACES) names.push({ name, place: where });
+	};
 	const procedures: Procedure[][] = modules.map(() => []);
 	const named = new Map<string, Procedure[]>();
 	/** What a line belongs to. They're in order, so half of them go with each step. */
@@ -202,7 +223,9 @@ export function meaningOf({ program, modules, auto, links, differs, searched, lo
 	const begin = (name: string, module: number, from: number, to: number) => {
 		const own: Procedure = { module, from, to, words: new Set(), can: new Set() };
 		procedures[module]!.push(own);
-		named.set(name, [...(named.get(name) ?? []), own]);
+		const others = named.get(name);
+		if (others) others.push(own);
+		else named.set(name, [own]);
 		return own;
 	};
 	const add = (ability: number, module: number, line: number) => {
@@ -226,7 +249,7 @@ export function meaningOf({ program, modules, auto, links, differs, searched, lo
 	};
 
 	const useText = (module: number, line: number, text: string, secret: boolean) => {
-		const own = text.slice(0, 10_000);
+		const own = text;
 		/** What's telling is put together from pieces, even if no word was cut in two. */
 		const note = (match: string) => {
 			if (!secret && stands(match.toLowerCase())) return;
@@ -275,11 +298,12 @@ export function meaningOf({ program, modules, auto, links, differs, searched, lo
 			if (before?.kind === 'word' && DECLARES.has(before.value) && !outside) {
 				// Sub Name() and Function Name(), which Office may run by itself.
 				if (!/^(?:sub|function)$/.test(before.value) || isWord(tokens[i - 2], 'end') || isWord(tokens[i - 2], 'exit')) continue;
-				const n = startIn(token.value);
+				// In Word, a module can have the name instead, and the macro in it is called Main.
+				const isMain = program === 'word' && token.value === 'main';
+				const n = startIn(isMain ? modules[module]!.name.toLowerCase() : token.value);
 				const id = STARTS[n]?.[0];
 				if (!id || (id === 'command' && program !== 'word') || ((id === 'control' || EVENT.test(token.value)) && kind !== 'class' && !searched)) continue;
-				const text = code.slice(token.from, token.to);
-				if (began[n]!.length < MAX_PLACES && !began[n]!.some((other) => other.name === text && other.place?.module === module)) began[n]!.push({ name: text, place: place(module, line) });
+				runsItself(n, (isMain ? `${modules[module]!.name}.` : '') + code.slice(token.from, token.to), place(module, line));
 				continue;
 			}
 			own?.words.add(token.value);
@@ -291,7 +315,7 @@ export function meaningOf({ program, modules, auto, links, differs, searched, lo
 			const given = after && (after.kind !== 'sign' || after.value === '(');
 			if ((outside || member) && !OWN.test(tokens[i - 2]?.value ?? '')) for (const n of weakIn(token.value)) if ((given || ROWS[n]![0] !== 'start') && found[n]!.weak.length < MAX_PLACES) found[n]!.weak.push(place(module, line));
 		}
-	});
+	}, () => (isCut = true));
 	for (const [module, { kind, code }] of modules.entries()) if (kind === 'texts') texts[module] = code.split('\n').map((text, i) => ({ text, line: i + 1, hidden: false }));
 	for (const [module, list] of texts.entries())
 		for (const { text, line, hidden: secret } of list) {
@@ -302,6 +326,7 @@ export function meaningOf({ program, modules, auto, links, differs, searched, lo
 			let inner = [text];
 			for (let depth = 0; depth < 3 && inner.length; depth++) {
 				inner = inner.flatMap(decoded);
+				if (inner.length >= MAX_DECODED) isCut = true;
 				for (const own of inner) {
 					useText(module, line, own, true);
 					show(module, line, own);
@@ -322,21 +347,30 @@ export function meaningOf({ program, modules, auto, links, differs, searched, lo
 			const procedure = named.get(own.toLowerCase().replace(/^.*[.!]/, ''))?.[0];
 			where = procedure && place(procedure.module, procedure.from);
 		}
-		const start = { name: cell ? `${own} (${cell})` : own, place: where };
-		const list = began[when === 'open' ? 0 : 2]!;
-		// A ribbon for each version of Office can name the same one.
-		if (!list.some(({ name: other }) => other.toLowerCase() === start.name.toLowerCase())) list.push(start);
+		runsItself(STARTS.findIndex(([id]) => id === (when === 'over' ? 'control' : when)), cell ? `${own} (${cell})` : own, where);
 	}
 
+	// Showing a form or making an object runs its first macro.
+	for (const event of ['userform_initialize', 'userform_activate', 'class_initialize', 'class_terminate'])
+		for (const own of named.get(event) ?? []) {
+			const { name: module, kind } = modules[own.module]!;
+			if (kind !== 'form' && kind !== 'class') continue;
+			const others = named.get(module.toLowerCase());
+			if (others) others.push(own);
+			else named.set(module.toLowerCase(), [own]);
+		}
 	/** Everything that can happen from there, going from macro to macro. */
-	const reach = (first: Procedure[]): string[] => {
+	const reach = (first: ReadonlySet<Procedure>): string[] => {
 		const seen = new Set(first);
 		const own = new Set<number>();
+		const followed = new Set<string>();
 		for (const procedure of seen) {
 			for (const ability of procedure.can) own.add(ability);
-			for (const word of procedure.words) for (const next of named.get(word) ?? []) seen.add(next);
-			// Showing a form or making an object runs its first macro.
-			for (const [i, { name: module, kind }] of modules.entries()) if ((kind === 'form' || kind === 'class') && procedure.words.has(module.toLowerCase())) for (const event of ['userform_initialize', 'userform_activate', 'class_initialize', 'class_terminate']) for (const next of named.get(event) ?? []) if (next.module === i) seen.add(next);
+			for (const word of procedure.words) {
+				if (followed.has(word)) continue;
+				followed.add(word);
+				for (const next of named.get(word) ?? []) seen.add(next);
+			}
 		}
 		return ROWS.flatMap(([, text], i) => (own.has(i) ? [text] : []));
 	};
@@ -349,16 +383,11 @@ export function meaningOf({ program, modules, auto, links, differs, searched, lo
 		return [{ id, text, places: [...[...places.values()].sort(order), ...weak.filter(({ module, line }) => !places.has(`${module} ${line}`)).sort(order)].slice(0, MAX_PLACES) }];
 	});
 	const ran = STARTS.flatMap(([id, text], i): Start[] => {
-		const names = began[i]!;
-		if (!names.length) return [];
-		const first = names.flatMap(({ place: where }) => {
-			const procedure = where && at(where.module, where.line);
-			return procedure ? [procedure] : [];
-		});
-		return [{ id, text, names, can: reach(first) }];
+		const { names, first } = began[i]!;
+		return names.length ? [{ id, text, names, can: reach(first) }] : [];
 	});
-	// VBA can keep a text from before a change. Many of them, or the name of a program, are no leftover.
-	const copies = differs.filter(({ texts: own, of }) => (own.length > 1 && own.length * 2 > of) || own.some((text) => /^(?:https?|ftp):\/\//i.test(text) || abilities.some(({ texts: needles }) => needles?.test(text))));
+	// VBA can keep a text from before a change. Many of them, more lines than the code has, or the name of a program are no leftover.
+	const copies = differs.filter(({ texts: own, of, more }) => more || (own.length > 1 && own.length * 2 > of) || own.some((text) => /^(?:https?|ftp):\/\//i.test(text) || abilities.some(({ texts: needles }) => needles?.test(text))));
 	const signs: Sign[] = [];
 	const sign = (when: unknown, id: Sign['id'], text: () => UiMessage) => {
 		if (when) signs.push({ id, text: text() });
@@ -372,8 +401,10 @@ export function meaningOf({ program, modules, auto, links, differs, searched, lo
 	sign(links.some(({ id }) => id === 'template'), 'template', () => uiLabel('It gets its template from another computer. The template can bring macros, even if this file has none.'));
 	sign(links.some(({ id }) => id === 'dde'), 'dde', () => uiLabel('It asks another program for data (DDE). That can start programs without any macro.'));
 	sign(links.some(({ id }) => id === 'object'), 'object', () => uiLabel('It loads something from another computer when it’s opened. Harmful content can come in that way.'));
+	sign(links.some(({ id }) => id === 'program'), 'program', () => uiLabel('It starts a program when somebody clicks something in it, or only moves the mouse over it.'));
 	sign(links.some(({ id, runs }) => id === 'file' && runs), 'file', () => uiLabel('A file inside it can run a program or a macro when somebody double-clicks it.'));
 	sign(searched, 'lost', () => uiLabel('The list of its macros is damaged or was removed, so Office may not show them all.'));
+	sign(isCut || sealed || unread.length, 'unseen', () => UNSEEN);
 	sign(ran.some(({ id, names }) => id === 'command' && names.some(({ name: own }) => /macro|code/i.test(own))), 'editor', () => uiLabel('It replaces the command that shows macros in Word.'));
 	return { starts: ran, can, hidden, copies: copies.map(({ module, texts: own }) => ({ module, texts: own })), hosts: addresses.list(), signs };
 }

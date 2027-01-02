@@ -8,13 +8,13 @@ import { SAMPLE_MAIL, SAMPLE_RECORD } from '@tiffin/tools/security/mail/sample';
 
 let mail: Mail = { headers: [], body: null };
 
-async function look(bytes: Uint8Array): Promise<Analysis> {
+async function look(bytes: Uint8Array, isPasted = false): Promise<Analysis> {
 	mail = splitMail(bytes);
 	if (!mail.headers.length) throw noHeaders();
-	return analyse(mail);
+	return analyse(mail, isPasted);
 }
 
-export const read = ({ text }: { text: string }) => look(new TextEncoder().encode(text));
+export const read = ({ text }: { text: string }) => look(new TextEncoder().encode(text), true);
 
 export async function open({ file: { name, blob } }: { file: TFile }): Promise<Analysis> {
 	if (!blob.size) throw new ToolError(phrase('“{name}” is empty.', { name }));

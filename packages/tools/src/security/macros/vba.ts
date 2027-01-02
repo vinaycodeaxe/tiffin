@@ -28,18 +28,32 @@ export interface Module {
 }
 export interface Project {
 	modules: Module[];
-	/** Texts that are in the compiled copy of a module, but not in its code, and how many it has in all. */
-	differs: { module: string; texts: string[]; of: number }[];
+	/** Texts that are in the compiled copy of a module, but not in its code, and how many it has in all. `more`: it has more lines. */
+	differs: { module: string; texts: string[]; of: number; more: boolean }[];
 	/** It asks for a password before it shows its code. */
 	locked: boolean;
 	/** The list of modules couldn't be read, so they were looked for. */
 	searched: boolean;
+	/** Modules that are in the list, and can't be read. */
+	unread: string[];
 }
 
 /** Of one module, and of all of a file. A few bytes can unpack to thousands. */
 const MAX_MODULE = 8 * 1024 * 1024;
 const MAX_ALL = 32 * 1024 * 1024;
 const MAX_MODULES = 2000;
+
+/** How much code may still come out of one file, and whether something didn't fit. */
+export interface Room { code: number; cut: boolean }
+export const newRoom = (): Room => ({ code: MAX_ALL, cut: false });
+/** Unpacks code as long as there's room for it. */
+export function unpackInto(room: Room, packed: Uint8Array, from: number): Uint8Array {
+	const limit = Math.min(MAX_MODULE, room.code);
+	const code = unpack(packed, from, limit);
+	room.code -= code.length;
+	if (code.length + 4096 > limit) room.cut = true;
+	return code;
+}
 
 /** Unpacks from a place on, as far as it makes sense. Each chunk holds up to 4 KB and repeats what came before in it. */
 export function unpack(packed: Uint8Array, from = 0, limit = MAX_MODULE): Uint8Array {
@@ -102,7 +116,7 @@ const decoder = (page: number | undefined) => {
 	}
 };
 /** Module files start with lines that VBA itself doesn't show. */
-const shown = (code: string) => code.replace(/^(?:Attribute VB_\w+ = .*(?:\r\n?|\n|$)|\s*(?:\r\n?|\n))+/, '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+const shown = (code: string) => code.replace(/^(?:Attribute VB_\w+ = .*(?:\r\n?|\n|$)|\s*(?:\r\n?|\n))+/, '').replace(/\r\n?/g, '\n').trimEnd();
 
 /** How packed code starts: a 1, two bytes of size, a zero, and "Attribut" letter by letter. */
 const START = [0, 65, 116, 116, 114, 105, 98, 117, 116];
@@ -115,7 +129,7 @@ export function findCode(bytes: Uint8Array): number[] {
 
 interface Listed { name: string; stream: string; offset: number; kind: ModuleKind }
 /** The project's list of modules, with where the text starts in each one's stream. */
-function readList(dir: Uint8Array): { page: number | undefined; list: Listed[] } {
+function readList(dir: Uint8Array, room: Room): { page: number | undefined; list: Listed[] } {
 	const view = viewOf(dir);
 	let page: number | undefined;
 	const list: Listed[] = [];
@@ -128,7 +142,13 @@ function readList(dir: Uint8Array): { page: number | undefined; list: Listed[] }
 		const text = () => decoder(page).decode(data);
 		const last = list.at(-1);
 		if (id === 3 && size === 2) page = view.getUint16(at + 6, true);
-		else if (id === 0x19 && list.length < MAX_MODULES) list.push({ name: text(), stream: text(), offset: 0, kind: 'module' });
+		else if (id === 0x19) {
+			if (list.length === MAX_MODULES) {
+				room.cut = true;
+				break;
+			}
+			list.push({ name: text(), stream: text(), offset: 0, kind: 'module' });
+		}
 		else if (last) {
 			if (id === 0x47) last.name = wide.decode(data) || last.name;
 			else if (id === 0x1a) last.stream = text();
@@ -149,8 +169,29 @@ function textsIn(bytes: Uint8Array): string[] {
 	};
 	const plain = Array.from({ length: Math.ceil(bytes.length / 8192) }, (_, i) => String.fromCharCode(...bytes.subarray(i * 8192, i * 8192 + 8192))).join('');
 	for (const [text] of plain.matchAll(/[\x20-\x7e]{4,2000}|(?:[\x20-\x7e]\0){4,2000}/g)) add(text.replaceAll('\0', ''));
-	return out.slice(0, 2000);
+	return out;
 }
+/** A form's own streams, and those of the frames and pages on it. */
+const streamsIn = (form: CfbEntry, depth = 0): CfbEntry[] => form.children.flatMap((entry) => (entry.read ? (/^[fo]$/i.test(entry.name) ? [entry] : []) : depth < 20 ? streamsIn(entry, depth + 1) : []));
+
+/**
+ * How many lines a module's compiled copy has. Their list comes after this mark, with the length of each. Office runs the copy
+ * whether or not the text beside it still says the same, and no copy that Office made has more lines than its text.
+ */
+function compiledLines(bytes: Uint8Array): number {
+	const view = viewOf(bytes);
+	for (let at = bytes.indexOf(0xfe); at >= 0 && at + 16 <= bytes.length; at = bytes.indexOf(0xfe, at + 1)) {
+		if (bytes[at + 1] !== 0xca || bytes[at + 2] !== 1 || bytes[at + 3] !== 0) continue;
+		const count = view.getUint16(at + 4, true);
+		if (at + 16 + count * 12 > bytes.length) continue;
+		// Only empty lines are no code.
+		for (let i = 0; i < count; i++) if (view.getUint16(at + 10 + i * 12, true)) return count;
+		return 0;
+	}
+	return 0;
+}
+/** The same for the text. Lines that describe something aren't in the copy. */
+const textLines = (source: string) => source.replace(/(?:\r\n|\r|\n)$/, '').split(/\r\n|\r|\n/).filter((line) => !/^Attribute /.test(line)).length;
 
 /**
  * Compares a module's text with its compiled copy, which is in the same stream. Office runs the copy if it was made by the
@@ -160,6 +201,15 @@ function missingTexts(compiled: Uint8Array, code: string, text: TextDecoder): { 
 	const texts: string[] = [];
 	let of = 0;
 	const known = code.toLowerCase();
+	// Nearly all of them stand between quotes. Looking through the whole code for thousands of others would take forever.
+	const quoted = new Set(Array.from(known.matchAll(/"((?:[^"\r\n]|"")*)"/g), ([, own]) => own!));
+	const asked = new Map<string, boolean>();
+	const isThere = (own: string) => {
+		const wanted = own.replaceAll('"', '""').toLowerCase();
+		let there = quoted.has(wanted) || asked.get(wanted);
+		if (there === undefined && asked.size < 2000) asked.set(wanted, (there = known.includes(wanted) || known.includes(own.toLowerCase())));
+		return there ?? false;
+	};
 	// A text in the compiled copy: the number of its command, its length, and then its letters. Versions of Office differ.
 	for (let at = 0; at + 4 < compiled.length; at++) {
 		if (compiled[at + 1] !== 0 || (compiled[at] !== 0xb9 && compiled[at] !== 0xb6)) continue;
@@ -168,7 +218,7 @@ function missingTexts(compiled: Uint8Array, code: string, text: TextDecoder): { 
 		const own = text.decode(compiled.subarray(at + 4, at + 4 + size));
 		if (!/^[^\0-\x08\x0e-\x1f\ufffd]+$/.test(own)) continue;
 		of++;
-		if (texts.length < 50 && !known.includes(own.replaceAll('"', '""').toLowerCase()) && !known.includes(own.toLowerCase())) texts.push(own);
+		if (texts.length < 50 && !isThere(own)) texts.push(own);
 	}
 	return { texts, of };
 }
@@ -187,16 +237,11 @@ export function projectsIn(root: CfbEntry): { folder: CfbEntry; outer: CfbEntry 
 	return out;
 }
 
-export function readProject({ folder, outer }: { folder: CfbEntry; outer: CfbEntry }): Project {
-	const project: Project = { modules: [], differs: [], locked: false, searched: false };
-	let left = MAX_ALL;
-	const take = (bytes: Uint8Array, from: number) => {
-		const code = unpack(bytes, from, Math.min(MAX_MODULE, Math.max(0, left)));
-		left -= code.length;
-		return code;
-	};
+export function readProject({ folder, outer }: { folder: CfbEntry; outer: CfbEntry }, room = newRoom()): Project {
+	const project: Project = { modules: [], differs: [], locked: false, searched: false, unread: [] };
+	const take = (bytes: Uint8Array, from: number) => unpackInto(room, bytes, from);
 	const dir = readable(child(folder, 'dir'));
-	const { page, list } = dir ? readList(take(dir, 0)) : { page: undefined, list: [] };
+	const { page, list } = dir ? readList(take(dir, 0), room) : { page: undefined, list: [] };
 	const text = decoder(page);
 	const settings = text.decode(readable(child(outer, 'PROJECT')) ?? new Uint8Array());
 	const forms = new Set([...settings.matchAll(/^BaseClass=(.+?)\r?$/gm)].map(([, name]) => name!.toLowerCase()));
@@ -206,26 +251,33 @@ export function readProject({ folder, outer }: { folder: CfbEntry; outer: CfbEnt
 	for (const { name, stream, offset, kind } of list) {
 		const bytes = readable(child(folder, stream));
 		used.add(stream.toLowerCase());
-		if (!bytes) continue;
+		if (!bytes) {
+			project.unread.push(name);
+			continue;
+		}
 		let code = take(bytes, offset);
 		if (!code.length) {
 			const [from] = findCode(bytes);
 			if (from !== undefined) code = take(bytes, from);
+			else project.unread.push(name);
 		}
 		const source = text.decode(code);
 		project.modules.push({ name, kind: forms.has(name.toLowerCase()) ? 'form' : kind, code: shown(source) });
-		const missing = missingTexts(bytes.subarray(0, offset), source, text);
-		if (missing.texts.length) project.differs.push({ module: name, ...missing });
+		const copy = bytes.subarray(0, offset);
+		const missing = missingTexts(copy, source, text);
+		const more = compiledLines(copy) > textLines(source);
+		if (missing.texts.length || more) project.differs.push({ module: name, ...missing, more });
 	}
 	for (const entry of folder.children) {
 		if (!entry.read || used.has(entry.name.toLowerCase()) || /^(?:dir|_VBA_PROJECT|__SRP_\w+)$/i.test(entry.name)) continue;
 		const bytes = readable(entry);
+		if (!bytes) project.unread.push(entry.name);
 		for (const from of bytes ? findCode(bytes) : []) project.modules.push({ name: entry.name, kind: 'module', code: shown(text.decode(take(bytes!, from))), unlisted: list.length > 0 });
 	}
 	project.searched = !list.length && project.modules.length > 0;
 	for (const form of outer.children) {
 		if (form.read || form === folder) continue;
-		const texts = form.children.filter(({ name }) => /^[fo]$/i.test(name)).flatMap((entry) => textsIn(readable(entry) ?? new Uint8Array()));
+		const texts = streamsIn(form).flatMap((entry) => textsIn(readable(entry) ?? new Uint8Array()));
 		if (texts.length) project.modules.push({ name: form.name, kind: 'texts', code: texts.join('\n') });
 	}
 	return project;

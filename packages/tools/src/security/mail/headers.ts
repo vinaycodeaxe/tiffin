@@ -1,5 +1,6 @@
 /** The headers of a mail: split without changing a byte, because signatures count them all, and read for people. */
 import { ToolError, uiLabel } from '@tiffin/core';
+import { getDomain } from 'tldts';
 
 export interface Header {
 	name: string;
@@ -12,6 +13,8 @@ export interface Mail {
 	headers: Header[];
 	/** As it is in the mail. Null when there are only headers. */
 	body: Uint8Array | null;
+	/** There were more headers than this reads. */
+	cut?: boolean;
 }
 
 export const bytesFrom = (binary: string): Uint8Array<ArrayBuffer> => {
@@ -35,7 +38,8 @@ const readable = (binary: string): string => {
 	}
 };
 
-const NAME = /^([!-9;-~]{1,100})[ \t]*:/;
+/** Without a =, which is in the lists of a signature: h=from:to:subject */
+const NAME = /^([!-9;<>-~]{1,100})[ \t]*:/;
 /** More than any mail has. */
 const MAX_HEADERS = 2000;
 const MAX_HEAD = 2 * 1024 * 1024;
@@ -54,13 +58,15 @@ export function splitMail(bytes: Uint8Array): Mail {
 	const head = binaryOf(bytes.subarray(start, start + MAX_HEAD));
 	let at = 0;
 	let end: number | null = null;
+	let cut = false;
 	let headers: { lines: string[]; name: string }[] = [];
 	for (const line of head.split('\n')) {
 		const next = at + line.length + 1;
 		const text = line.replace(/\r$/, '');
 		const name = NAME.exec(text)?.[1];
 		const last = headers.at(-1);
-		if (!text.trim()) {
+		// A line with only spaces goes on with the one before.
+		if (!text.trim() && !(text && last)) {
 			// The first empty line ends the headers, unless it comes before them.
 			if (!headers.some((header) => SUMMARY.test(header.name)) && (headers.some((header) => FROM_SERVERS.test(header.name)) || (headers.length > 2 && headers.some((header) => /^from$/i.test(header.name))))) {
 				end = Math.min(next, head.length);
@@ -69,7 +75,10 @@ export function splitMail(bytes: Uint8Array): Mail {
 			headers = [];
 		} else if (/^[ \t]/.test(text) && last) last.lines.push(text);
 		else if (name) {
-			if (headers.length >= MAX_HEADERS) break;
+			if (headers.length >= MAX_HEADERS) {
+				cut = true;
+				break;
+			}
 			if (last && SUMMARY.test(last.name) && !SUMMARY.test(name)) headers = [];
 			headers.push({ name, lines: [text] });
 		} else if (last && !SUMMARY.test(last.name)) last.lines.push(` ${text}`);
@@ -82,7 +91,8 @@ export function splitMail(bytes: Uint8Array): Mail {
 			const raw = lines.join('\r\n');
 			return { name, raw, value: readable(raw.slice(raw.indexOf(':') + 1).replace(/\r\n(?=[ \t])/g, '')).replace(/[ \t]+/g, ' ').trim() };
 		}),
-		body: end === null || body.every((byte) => byte === 13 || byte === 10) ? null : body
+		body: end === null || body.every((byte) => byte === 13 || byte === 10) ? null : body,
+		...(cut || (end === null && bytes.length > MAX_HEAD) ? { cut: true } : {})
 	};
 }
 
@@ -143,22 +153,20 @@ export function timeIn(text: string): number | null {
 
 // ── Domains ───────────────────────────────────────────────────────
 
-/** The second part of endings such as co.in or gov.uk, where an organisation's name comes before both. */
-const SECOND = /^(?:co|com|net|org|gov|gouv|gob|govt|edu|ac|sch|nic|res|mil|or|ne|go|gen|firm|ind|id|web|plc|ltd|me|nhs|police|bank)$/i;
-/** One organisation has everything below this, as far as that can be told without the list of all endings. */
+/** One owner has everything below this. Under endings such as uk.com, everybody can have a name of their own. */
 export function organisation(domain: string): string {
-	const parts = domain.toLowerCase().replace(/\.$/, '').split('.');
-	if (parts.length < 3 || /^[\d.]+$/.test(domain) || domain.includes(':')) return parts.join('.');
-	return parts.slice(parts.at(-1)!.length === 2 && SECOND.test(parts.at(-2)!) ? -3 : -2).join('.');
+	const own = domain.toLowerCase().replace(/\.$/, '');
+	return getDomain(own, { allowPrivateDomains: true, validateHostname: false }) ?? own;
 }
 export const sameOwner = (a: string, b: string): boolean => a !== '' && organisation(a) === organisation(b);
-/** Large providers have servers under several names. */
-const COMPANIES = ['outlook.com office365.com exchangelabs.com microsoft.com hotmail.com live.com office.com', 'google.com gmail.com googlemail.com googleusercontent.com', 'yahoo.com yahoodns.net aol.com', 'icloud.com me.com mac.com apple.com', 'proton.me protonmail.com protonmail.ch', 'gmx.net gmx.com gmx.de web.de', 'zoho.com zoho.in zohomail.com zohomail.in'].map((names) => names.split(' '));
+/** Large providers have servers under several names. Without googleusercontent.com, where anybody can rent one. */
+const COMPANIES = ['outlook.com office365.com exchangelabs.com microsoft.com hotmail.com live.com office.com', 'google.com gmail.com googlemail.com', 'yahoo.com yahoodns.net aol.com', 'icloud.com me.com mac.com apple.com', 'proton.me protonmail.com protonmail.ch', 'gmx.net gmx.com gmx.de web.de', 'zoho.com zoho.in zohomail.com zohomail.in'].map((names) => names.split(' '));
 /** Whose server it is. */
 export const companyOf = (host: string): string => {
 	const own = organisation(host);
 	return COMPANIES.find((names) => names.includes(own))?.[0] ?? own;
 };
+export const isLargeProvider = (company: string): boolean => COMPANIES.some(([name]) => name === company);
 export const domainOf = (address: string): string => /@([^@\s>]+?)\.?>?$/.exec(address.trim())?.[1]?.toLowerCase() ?? '';
 
 export const noHeaders = () => new ToolError(uiLabel('There are no email headers in this text.'), uiLabel('Copy all of them, from the first line on. They start with words such as “Received:” or “From:”.'));

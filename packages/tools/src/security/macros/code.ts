@@ -17,8 +17,9 @@ export interface Token {
 export type Value = string | number | Value[] | null;
 /** Stands in a text for a part that isn't known. */
 export const GAP = '\ufffc';
-/** A text for people: … is for what isn't known, and · for signs that nobody can see. */
-export const readable = (text: string): string => text.replaceAll(GAP, '…').replace(/[\0-\x08\x0b-\x1f\x7f]/g, '·');
+/** A text for people: … is for what isn't known, and · for signs that nobody can see. Marks that turn text around are written out. */
+export const readable = (text: string): string =>
+	text.replaceAll(GAP, '…').replace(/[\0-\x08\x0b-\x1f\x7f]/g, '·').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, (c) => `\\u{${c.charCodeAt(0).toString(16)}}`);
 export interface Text {
 	text: string;
 	line: number;
@@ -95,6 +96,8 @@ const letter = (value: Value | undefined): string | null => {
 	const code = asNumber(value);
 	return code !== null && code >= 0 && code <= 0xffff ? String.fromCharCode(code) : null;
 };
+/** A word can be anything, also the name of something that each object in JavaScript has. */
+const inTable = <T>(table: Record<string, T>, name: string): T | undefined => (Object.hasOwn(table, name) ? table[name] : undefined);
 const all = <T>(list: (T | null)[], use: (...values: T[]) => Value): Value => (list.some((v) => v === null) ? null : use(...(list as T[])));
 
 /** What the language's own functions make of values that are known. */
@@ -142,7 +145,9 @@ class Reader {
 	constructor(
 		readonly tokens: Token[],
 		private readonly known: (name: string) => Value | undefined,
-		private readonly found: (text: string, line: number, hidden: boolean) => void
+		private readonly found: (text: string, line: number, hidden: boolean) => void,
+		/** Something in it is more than this follows. */
+		private readonly lost: () => void = () => undefined
 	) {}
 
 	get next(): Token | undefined {
@@ -168,12 +173,24 @@ class Reader {
 		return value;
 	}
 
-	private expression(): Value {
+	/** Brackets and signs within each other. Nobody writes a hundred of them. */
+	private deeper(work: () => Value): Value {
 		if (this.depth > 100) {
 			this.at = this.tokens.length;
+			this.lost();
 			return null;
 		}
 		this.depth++;
+		const value = work();
+		this.depth--;
+		return value;
+	}
+
+	private expression(): Value {
+		return this.deeper(() => this.compared());
+	}
+
+	private compared(): Value {
 		let value = this.joined();
 		for (let sign: string | null; (sign = this.take('xor', 'and', 'or', 'eqv', 'imp', 'is', 'like', '=', '<>', '<', '>', '<=', '>=')); ) {
 			const other = this.joined();
@@ -181,7 +198,6 @@ class Reader {
 			if (sign === 'xor') this.tricks++;
 			value = a === null || b === null || !/^(?:xor|and|or)$/.test(sign) ? null : sign === 'xor' ? a ^ b : sign === 'and' ? a & b : a | b;
 		}
-		this.depth--;
 		return value;
 	}
 
@@ -233,11 +249,11 @@ class Reader {
 	}
 
 	private power(): Value {
-		if (this.take('-')) return all([asNumber(this.power())], (n) => -n);
-		if (this.take('+', 'not', 'byval')) return this.power();
+		if (this.take('-')) return all([asNumber(this.deeper(() => this.power()))], (n) => -n);
+		if (this.take('+', 'not', 'byval')) return this.deeper(() => this.power());
 		const value = this.single();
 		if (!this.take('^')) return value;
-		return all([asNumber(value), asNumber(this.power())], (a, b) => a ** b);
+		return all([asNumber(value), asNumber(this.deeper(() => this.power()))], (a, b) => a ** b);
 	}
 
 	/** What's between brackets. */
@@ -281,12 +297,12 @@ class Reader {
 			name = this.tokens[this.at + 1]!.value;
 			this.at += 2;
 		}
-		let value = this.known(name) ?? CONSTANTS[name] ?? null;
+		let value = this.known(name) ?? inTable(CONSTANTS, name) ?? null;
 		if (this.is('(')) {
 			const before = this.tricks;
 			const line = token.line;
 			const args = this.list();
-			const own = FUNCTIONS[name];
+			const own = inTable(FUNCTIONS, name);
 			if (own) {
 				value = own(args);
 				if (typeof value === 'string' && isTrick(name, args, value)) this.tricks++;
@@ -323,21 +339,21 @@ interface Source { code: string; formula: boolean }
 /** More than that isn't kept, however much a damaged or hostile file has. */
 const MAX_LENGTH = 20_000_000;
 
-/** Every text in the code, as it would be put together. `each` also gets the statements. */
-export function textsOf(sources: readonly Source[], each: (source: number, tokens: Token[], known: (name: string) => Value | undefined) => void = () => undefined): Text[][] {
+/** Every text in the code, as it would be put together. `each` also gets the statements, and `cut` is for what's left out. */
+export function textsOf(sources: readonly Source[], each: (source: number, tokens: Token[], known: (name: string) => Value | undefined) => void = () => undefined, cut: () => void = () => undefined): Text[][] {
 	const constants = new Map<string, Value>();
 	const results = new Map<string, Value>();
 	const out: Text[][] = sources.map(() => []);
 	let count = 0;
 	let length = 0;
 	const keep = (source: number, text: string, line: number, hidden: boolean) => {
-		if (count++ >= MAX_TEXTS || (length += text.length) > MAX_LENGTH) return;
+		if (count++ >= MAX_TEXTS || (length += text.length) > MAX_LENGTH) return cut();
 		out[source]!.push({ text, line, hidden });
 	};
 	// What a function gives back can be used before it's written. So everything is read twice.
 	for (const last of [false, true])
 		sources.forEach(({ code, formula }, source) => {
-			if (formula) return readFormulas(code, last, constants, (text, line, hidden) => keep(source, text, line, hidden), (tokens, known) => each(source, tokens, known));
+			if (formula) return readFormulas(code, last, constants, (text, line, hidden) => keep(source, text, line, hidden), (tokens, known) => each(source, tokens, known), cut);
 			let local = new Map<string, Value>();
 			/** The last text that each of them got. */
 			let made = new Map<string, Text>();
@@ -364,7 +380,7 @@ export function textsOf(sources: readonly Source[], each: (source: number, token
 					continue;
 				}
 				if (words[start] === 'const') {
-					const reader = new Reader(tokens, known, found);
+					const reader = new Reader(tokens, known, found, cut);
 					reader.at = start + 1;
 					while (reader.next?.kind === 'word') {
 						const name = reader.next.value;
@@ -377,7 +393,7 @@ export function textsOf(sources: readonly Source[], each: (source: number, token
 					}
 					continue;
 				}
-				const reader = new Reader(tokens, known, found);
+				const reader = new Reader(tokens, known, found, cut);
 				const from = words[0] === 'let' || words[0] === 'set' ? 1 : 0;
 				if (words[from] && tokens[from + 1]?.kind === 'sign' && tokens[from + 1]!.value === '=') {
 					reader.at = from + 2;
@@ -407,7 +423,7 @@ export function textsOf(sources: readonly Source[], each: (source: number, token
 }
 
 /** Formulas of a macro sheet, one per line with its cell: A1: =FORMULA(B1&B2,C1). Cells can be built from others. */
-function readFormulas(code: string, last: boolean, cells: Map<string, Value>, found: (text: string, line: number, hidden: boolean) => void, each: (tokens: Token[], known: (name: string) => Value | undefined) => void): void {
+function readFormulas(code: string, last: boolean, cells: Map<string, Value>, found: (text: string, line: number, hidden: boolean) => void, each: (tokens: Token[], known: (name: string) => Value | undefined) => void, cut: () => void): void {
 	const lines = code.split('\n');
 	for (let pass = last ? 1 : 0; pass < 2; pass++)
 		for (const [i, line] of lines.entries()) {
@@ -425,7 +441,7 @@ function readFormulas(code: string, last: boolean, cells: Map<string, Value>, fo
 			for (const tokens of statements(formula, true, i + 1)) {
 				const known = (name: string) => cells.get(name);
 				if (final) each(tokens, known);
-				const reader = new Reader(tokens, known, final ? found : () => undefined);
+				const reader = new Reader(tokens, known, final ? found : () => undefined, cut);
 				// FORMULA(text, cell) writes a new command into a cell.
 				if (/^(?:formula|formula\.fill|set\.value)$/.test(tokens[0]?.value ?? '') && tokens[1]?.value === '(') {
 					reader.at = 2;
