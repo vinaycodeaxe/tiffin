@@ -13,7 +13,7 @@ const rows = (secrets: Secret[], say: Say) =>
 	secrets.flatMap((s) =>
 		s.places.map((p) => ({
 			weight: s.weight, severity: LEVELS[s.weight], what: say(s.title), rule: s.rule, name: p.name ?? '', file: p.path, line: p.line,
-			commit: p.commit?.id ?? '', date: p.commit ? new Date(p.commit.time * 1000).toISOString().slice(0, 10) : '', onlyInHistory: !!p.old, value: masked(s.value, '***')
+			commit: p.commit?.id ?? '', date: p.commit ? new Date(p.commit.time * 1000).toISOString().slice(0, 10) : '', onlyInHistory: !!p.old, value: masked(s, '***')
 		}))
 	);
 

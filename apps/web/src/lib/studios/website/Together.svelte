@@ -2,6 +2,7 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { messageDescription, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+	import { WRONG } from '@tiffin/tools/security/pki/keys';
 	import { fileName } from '@tiffin/tools/security/pki/order';
 	import {
 		judge,
@@ -61,7 +62,10 @@
 		const all = [...files, ...(text.trim() ? [{ file: '', data: text }] : [])];
 		try {
 			const found = await readPieces(all, passphrase);
-			if (mine === turn) pieces = found;
+			if (mine !== turn) return;
+			pieces = found;
+			// Said here as well, where a screen reader notices it.
+			if (passphrase && found.some((p) => p.locked)) error = WRONG;
 		} catch (e) {
 			if (mine !== turn) return;
 			pieces = [];

@@ -16,6 +16,7 @@ import { around, limitsOf, make, readAuthority, zipOf, type Made, type Wish } fr
 import { pfxFile } from '../src/security/pki/pfx';
 import { judge, keyAndCertificate, readPieces } from '../src/security/pki/together';
 import { COMPARE } from '../src/security/pki/use';
+import { makeSecret, opensshFile, pemFile } from '../src/security/ssh/keys';
 
 // Node has OpenSSL built in, so it's the second program here. Some tests also run the openssl command, where there's one.
 const named = (text: string) => readNames(text).names;
@@ -49,6 +50,9 @@ describe('names', () => {
 	it('takes names, addresses, whole links and ports', () => {
 		expect(named('localhost, 127.0.0.1\n::1;  *.Shop.Example https://münchen.example/x?y [FE80::1]:443 nas:8443').map((n) => `${n.kind} ${n.value}`)).toEqual(['dns localhost', 'ip 127.0.0.1', 'ip ::1', 'dns *.shop.example', 'dns xn--mnchen-3ya.example', 'ip fe80::1', 'dns nas']);
 		expect(named('localhost LOCALHOST 0:0:0:0:0:0:0:1 ::1')).toHaveLength(2);
+	});
+	it('takes an address of a page or a port with an IP address', () => {
+		expect(named('https://192.168.1.10/ 192.168.1.10:443 http://10.0.0.1:8080/a?b=1 https://[fd00::1]:8443/x').map((n) => `${n.kind} ${n.value}`)).toEqual(['ip 192.168.1.10', 'ip 10.0.0.1', 'ip fd00::1']);
 	});
 	it('says which aren’t', () => {
 		const typed = ['256.1.1.1', '1.2.3', 'a..b', '-x.y', '*', '*.com', 'a*b.c', '1::2::3', '<b>', `${'a'.repeat(64)}.de`, '10.0.0.0/8'];
@@ -109,6 +113,42 @@ describe('certificates', () => {
 			const cert = pem('CERTIFICATE', await issued({ key: root, certificate }, key, named(names), 10));
 			expect(await visit({ key: await keyFile(key), cert }, { ca: pem('CERTIFICATE', certificate), servername })).toBe('excluded subtree violation');
 		}
+	});
+	it('an authority for addresses alone vouches for a server that only has one', async () => {
+		const made = await make(wish({ way: 'authority', names: '127.0.0.1', authority: { limits: '127.0.0.0/8' } }));
+		const cert = text(made, '127.0.0.1.crt');
+		expect(await visit({ key: text(made, '127.0.0.1.key'), cert }, { ca: text(made, 'authority.crt'), servername: '' })).toBe(200);
+		expect([new X509Certificate(cert).subject ?? '', readCertificates(cert).items[0]!.names.map((n) => n.value)]).toEqual(['', ['127.0.0.1']]);
+	});
+	it('an authority that another program has numbered vouches as well', async () => {
+		const root = await makeKey('p256');
+		const own = await authority(root, 'Office', 30, []);
+		// The same with another number for its key, as OpenSSL makes them from SHA-1. Its own signature doesn't matter to those who trust it.
+		const [id, other] = [readCertificates(own).items[0]!.keyId!.replaceAll(':', '').toLowerCase(), 'ab'.repeat(20)];
+		const certificate = new Uint8Array(Buffer.from(Buffer.from(own).toString('hex').replace(id, other), 'hex'));
+		const key = await makeKey('p256');
+		const cert = await issued({ key: root, certificate }, key, named('localhost'), 10);
+		expect(readCertificates(cert).items[0]!.issuerKeyId!.replaceAll(':', '').toLowerCase()).toBe(other);
+		expect(await visit({ key: await keyFile(key), cert: pem('CERTIFICATE', cert) }, { ca: pem('CERTIFICATE', certificate) })).toBe(200);
+	});
+	it('names the day on which the first of the two ends', async () => {
+		const day = (made: Made) => Math.round((made.until! - Date.now()) / 86_400_000);
+		const short = await make(wish({ way: 'authority', days: 300, authority: { days: 20, limits: 'localhost 127.0.0.1 ::1' } }));
+		const again = await readAuthority([text(short, 'authority.key'), text(short, 'authority.crt')], '');
+		expect([day(short), day(await make(wish({ way: 'authority', days: 300, authority: { again } }))), day(await make(wish({ days: 300 })))]).toEqual([20, 20, 300]);
+	});
+	it('keeps the files of a server that’s called authority apart', async () => {
+		const made = await make(wish({ way: 'authority', names: 'authority' }));
+		expect(made.files.map((f) => f.name)).toEqual(['server.crt', 'server.key', 'authority.crt', 'authority.key']);
+		expect(Object.keys(unzipSync(await zipOf(made.files)))).toHaveLength(4);
+		expect(made.commands).toContain("-CA 'authority.crt'");
+	});
+	it('an authority can have its key and certificate in one file', async () => {
+		const made = await make(wish({ way: 'authority', names: 'nas.home.arpa', passphrase: 'abc', authority: { limits: 'home.arpa' } }));
+		const both = text(made, 'authority.key') + text(made, 'authority.crt');
+		expect(limitsOf((await readAuthority([both], 'abc')).certificate.der)!.map((l) => l.value)).toEqual(['home.arpa']);
+		await expect(readAuthority([both], '')).rejects.toBeInstanceOf(Locked);
+		expect(await said(() => readAuthority([text(made, 'authority.key')], 'abc'))).toMatch(/^Add both files/);
 	});
 	it('an authority from before makes more, also one with a passphrase', async () => {
 		const first = await make(wish({ way: 'authority', names: 'nas.home.arpa', passphrase: 'Mango 4711', authority: { limits: 'home.arpa' } }));
@@ -200,6 +240,23 @@ describe('private keys', () => {
 		const dsa = generateKeyPairSync('dsa', { modulusLength: 1024, divisorLength: 160 }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
 		expect(await said(() => readKey(dsa))).toBe('This kind of private key can’t be used here. RSA, ECDSA and Ed25519 keys work.');
 	});
+	it('opens one in OpenSSH’s own form', async () => {
+		for (const kind of ['ed25519', 'p256', 'rsa3072'] as const) {
+			const secret = await makeSecret(kind);
+			for (const word of ['', 'abc']) expect((await readKey(await opensshFile({ secret, comment: 'x' }, word, 4), word)).public).toEqual(open(createPrivateKey(await pemFile({ secret, comment: '' }))));
+			await expect(readKey(await opensshFile({ secret, comment: 'x' }, 'abc', 4))).rejects.toBeInstanceOf(Locked);
+		}
+	});
+	it('ends at once for one that’s made to take long', async () => {
+		const long = write.sequence(write.integer(0), write.sequence(write.oid('1.2.840.10045.2.1'), write.oid('1.2.840.10045.3.1.7')), write.octets(write.sequence(write.integer(1), write.octets(new Uint8Array(100_000).fill(255)))));
+		expect(await said(() => readKey(long))).toMatch(/^This private key is damaged/);
+		const many = '-----BEGIN PRIVATE KEY-----\n'.repeat(70_000);
+		for (const tail of ['', '-----END PRIVATE KEY-----', '-----END RSA PRIVATE KEY-----']) expect(await said(() => readKey(many + tail))).toMatch(/^This private key is damaged/);
+		// One that was cut short doesn't take the next one with it.
+		const whole = await keyFile(await makeKey('p256'));
+		expect(await readKey(`-----BEGIN PRIVATE KEY-----\nMIGH\n${whole}`)).toEqual(await readKey(whole));
+		expect(await readPieces([{ file: 'a', data: many + whole }], '')).toHaveLength(1);
+	}, 20_000);
 	it('ends for any bytes', async () => {
 		const key = new Uint8Array(generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'der' }));
 		for (let i = 0; i < 400; i++) {
@@ -268,12 +325,23 @@ describe.skipIf(!openssl)('the openssl command', () => {
 		kind: c.kind, subject: c.subject, names: c.names, ca: c.ca, path: c.pathLength, uses: c.uses, purposes: c.purposes, key: [c.key.type, c.key.bits, c.key.curve], signature: [c.signature.scheme, c.signature.hash],
 		days: c.to && Math.round((c.to - c.from!) / 86_400_000), others: c.others, keyId: !!c.keyId
 	}));
-	it.each(['self', 'request', 'authority'] as const)('makes the same with the commands that are shown: %s', async (way) => {
-		const made = await make(wish({ way, names: 'localhost *.shop.home.arpa 192.168.1.7 ::1', owner: { organisation: `Anna's "Tee" & Söhne / Co+`, town: 'Köln', country: 'de' }, authority: { limits: 'localhost home.arpa 192.168.1.0/24 ::1' } }));
+	it.each([['self', 'localhost *.shop.home.arpa 192.168.1.7 ::1'], ['request', 'localhost *.shop.home.arpa 192.168.1.7 ::1'], ['authority', 'localhost *.shop.home.arpa 192.168.1.7 ::1'], ['authority', '192.168.1.7']] as const)('makes the same with the commands that are shown: %s for %s', async (way, names) => {
+		const made = await make(wish({ way, names, owner: { organisation: `Anna's "Tee" & Söhne / Co+`, town: 'Köln', country: 'de' }, authority: { limits: 'localhost home.arpa 192.168.1.0/24 ::1' } }));
 		expect(shell(made.commands)).toMatchObject({ status: 0 });
 		for (const { name } of made.files.filter((f) => !f.secret)) {
 			const theirs = facts(readFileSync(join(folder, name), 'utf8'));
 			expect(theirs).toEqual(facts(text(made, name)).slice(0, 1));
+		}
+	});
+	it('accepts what an authority that it has made itself vouches for here', async () => {
+		const made = await make(wish({ way: 'authority', names: '192.168.1.7', authority: { limits: '192.168.1.0/24' } }));
+		shell(made.commands);
+		const again = await readAuthority(['authority.key', 'authority.crt'].map((name) => readFileSync(join(folder, name), 'utf8')), '');
+		for (const names of ['192.168.1.9', '192.168.1.9 192.168.1.10']) {
+			const next = await make(wish({ way: 'authority', names, authority: { again } }));
+			writeFileSync(join(folder, 'next.crt'), text(next, '192.168.1.9.crt'));
+			expect(shell('openssl verify -CAfile authority.crt next.crt').out).toBe('next.crt: OK\n');
+			expect(await visit({ key: text(next, '192.168.1.9.key'), cert: text(next, '192.168.1.9.crt') }, { ca: readFileSync(join(folder, 'authority.crt'), 'utf8') })).toBe('ERR_TLS_CERT_ALTNAME_INVALID');
 		}
 	});
 	it('reads keys with their curve written out, as on a Mac', async () => {

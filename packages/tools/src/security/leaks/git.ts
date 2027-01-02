@@ -5,6 +5,7 @@
  */
 import { inflateSync } from 'fflate';
 import { isSkippedFile, isSkippedFolder, readPart, sizeOf, type Data } from './files';
+import { readTable } from './reftable';
 
 /** A folder, wherever its files come from. Paths are inside .git, with slashes. */
 export interface Folder {
@@ -31,6 +32,8 @@ interface Thing {
 	bytes: Uint8Array;
 }
 const TYPES: Record<string, number> = { commit: Type.Commit, tree: Type.Tree, blob: Type.Blob, tag: Type.Tag };
+/** The last second that a date can have here. */
+const LAST = 8.64e12;
 /** Larger files are data, not something that people type keys into. */
 const LARGEST = 20 * 1024 * 1024;
 /** Packs are read in blocks, and the last ones stay in memory: related objects lie close together. */
@@ -38,12 +41,12 @@ const BLOCK = 1024 * 1024;
 const BLOCKS = 64;
 const CACHE = 96 * 1024 * 1024;
 
-const hex = (bytes: Uint8Array, at = 0, length = 20) => {
+const hex = (bytes: Uint8Array, at = 0, length = bytes.length - at) => {
 	let text = '';
 	for (let i = at; i < at + length; i++) text += bytes[i]!.toString(16).padStart(2, '0');
 	return text;
 };
-const fromHex = (text: string) => Uint8Array.from({ length: 20 }, (_, i) => parseInt(text.slice(i * 2, i * 2 + 2), 16));
+const fromHex = (text: string) => Uint8Array.from({ length: text.length / 2 }, (_, i) => parseInt(text.slice(i * 2, i * 2 + 2), 16));
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 /** One .pack file and its index, which has the number of each object in order, and where it starts. */
@@ -55,12 +58,13 @@ class Pack {
 	private readonly order: Float64Array;
 	private readonly blocks = new Map<number, Uint8Array>();
 
-	constructor(private readonly index: Uint8Array, private readonly file: Data) {
+	/** `size` is how many bytes the number of an object has: 20, or 32 in repositories with SHA-256. */
+	constructor(private readonly index: Uint8Array, private readonly file: Data, private readonly size: number) {
 		this.view = new DataView(index.buffer, index.byteOffset, index.byteLength);
 		if (this.view.getUint32(0) !== 0xff744f63 || this.view.getUint32(4) !== 2) throw new Error('index');
 		const n = (this.count = this.view.getUint32(8 + 255 * 4));
-		const offsets = 1032 + n * 24;
-		if (offsets + n * 4 + 40 > index.length) throw new Error('index');
+		const offsets = 1032 + n * (size + 4);
+		if (offsets + n * 4 + 2 * size > index.length) throw new Error('index');
 		this.starts = new Float64Array(n);
 		for (let i = 0; i < n; i++) {
 			const start = this.view.getUint32(offsets + i * 4);
@@ -68,20 +72,20 @@ class Pack {
 		}
 		this.order = new Float64Array(n + 1);
 		this.order.set(this.starts);
-		this.order[n] = sizeOf(file) - 20;
+		this.order[n] = sizeOf(file) - size;
 		this.order.sort();
 	}
 
 	/** The place of an object in the index, or -1. */
 	find(id: Uint8Array, at = 0): number {
-		const { view, index } = this;
+		const { view, index, size } = this;
 		const first = id[at]!;
 		let low = first ? view.getUint32(8 + (first - 1) * 4) : 0;
 		let high = view.getUint32(8 + first * 4);
 		while (low < high) {
 			const middle = (low + high) >> 1;
 			let order = 0;
-			for (let i = 0; i < 20 && !order; i++) order = id[at + i]! - index[1032 + middle * 20 + i]!;
+			for (let i = 0; i < size && !order; i++) order = id[at + i]! - index[1032 + middle * size + i]!;
 			if (!order) return middle;
 			if (order < 0) high = middle;
 			else low = middle + 1;
@@ -90,7 +94,7 @@ class Pack {
 	}
 
 	id(place: number): string {
-		return hex(this.index, 1032 + place * 20);
+		return hex(this.index, 1032 + place * this.size, this.size);
 	}
 
 	private async bytes(start: number, end: number): Promise<Uint8Array> {
@@ -131,7 +135,7 @@ class Pack {
 			while (c & 128) back = (back + 1) * 128 + ((c = bytes[at++]!) & 127);
 			return { type, size, base: start - back, packed: bytes.subarray(at) };
 		}
-		if (type === Type.Reference) return { type, size, other: bytes.slice(at, at + 20), packed: bytes.subarray(at + 20) };
+		if (type === Type.Reference) return { type, size, other: bytes.slice(at, at + this.size), packed: bytes.subarray(at + this.size) };
 		return { type, size, packed: bytes.subarray(at) };
 	}
 }
@@ -183,25 +187,30 @@ export interface History {
 	versions: number;
 	/** What couldn't be read: damaged, missing in a partial copy, or too large. */
 	unread(): number;
+	/** False when older commits or parts of them aren't there, as in a copy of only the newest ones. */
+	complete(): boolean;
 	read(): AsyncGenerator<Version>;
 }
 
-/** Null when there's no history in the folder, or it's in a form that this can't read. */
+/** Null when none of the history can be read. */
 export async function openHistory(git: Folder, progress: (commits: number) => void = () => undefined, stopped: () => boolean = () => false): Promise<History | null> {
 	const textIn = async (path: string) => {
 		const file = await git.read(path);
 		return file ? text(await readPart(file)) : '';
 	};
-	if (/objectformat\s*=\s*sha256/i.test(await textIn('config'))) return null;
+	const size = /objectformat\s*=\s*sha256/i.test(await textIn('config')) ? 32 : 20;
+	let complete = true;
 
 	const packs: Pack[] = [];
 	for (const name of await git.files('objects/pack')) {
 		if (!name.endsWith('.idx')) continue;
 		const [index, file] = await Promise.all([git.read(`objects/pack/${name}`), git.read(`objects/pack/${name.slice(0, -3)}pack`)]);
 		try {
-			if (index && file) packs.push(new Pack(await readPart(index), file));
+			if (!index || !file) throw new Error('missing');
+			packs.push(new Pack(await readPart(index), file, size));
 		} catch {
 			// The others can still be read.
+			complete = false;
 		}
 	}
 	/** Each object gets a number: first those in the packs, then the ones in files of their own. */
@@ -215,18 +224,17 @@ export async function openHistory(git: Folder, progress: (commits: number) => vo
 	const looseNames: string[] = [];
 	for (const folder of (await git.folders('objects')).filter((name) => /^[\da-f]{2}$/.test(name)))
 		for (const name of await git.files(`objects/${folder}`))
-			if (/^[\da-f]{38}$/.test(name)) {
+			if (name.length === size * 2 - 2 && /^[\da-f]+$/.test(name)) {
 				loose.set(folder + name, total + looseNames.length);
 				looseNames.push(`${folder}/${name}`);
 			}
-	if (!total && !looseNames.length) return null;
-
 	const numberOf = (id: Uint8Array, at = 0): number => {
+		if (id.length - at < size) return -1;
 		for (let i = 0; i < packs.length; i++) {
 			const place = packs[i]!.find(id, at);
 			if (place >= 0) return bases[i]! + place;
 		}
-		return loose.size ? (loose.get(hex(id, at)) ?? -1) : -1;
+		return loose.size ? (loose.get(hex(id, at, size)) ?? -1) : -1;
 	};
 	const packOf = (n: number) => {
 		let i = bases.length - 1;
@@ -251,6 +259,7 @@ export async function openHistory(git: Folder, progress: (commits: number) => vo
 	async function packed(i: number, start: number): Promise<Thing> {
 		// A chain of differences, from the one that's asked for to one that's whole.
 		const chain: { key: string; delta: Uint8Array }[] = [];
+		let work = 0;
 		for (let pack = packs[i]!; ; ) {
 			const key = `${i}:${start}`;
 			let thing = cache.get(key);
@@ -261,7 +270,8 @@ export async function openHistory(git: Folder, progress: (commits: number) => vo
 				if (raw.base === undefined && !raw.other) thing = keep(key, { type: raw.type, bytes });
 				else {
 					chain.push({ key, delta: bytes });
-					if (chain.length > 5000) throw new Error('chain');
+					// In a damaged pack, one can be the difference from itself.
+					if (chain.length > 5000 || (work += raw.size) > LARGEST * 5) throw new Error('chain');
 					if (raw.base !== undefined) start = raw.base;
 					else {
 						const n = numberOf(raw.other!);
@@ -279,6 +289,7 @@ export async function openHistory(git: Folder, progress: (commits: number) => vo
 				while (chain.length) {
 					const { key, delta } = chain.pop()!;
 					thing = keep(key, { type: thing.type, bytes: apply(thing.bytes, delta) });
+					if ((work += thing.bytes.length) > LARGEST * 100) throw new Error('chain');
 				}
 				return thing;
 			}
@@ -303,13 +314,23 @@ export async function openHistory(git: Folder, progress: (commits: number) => vo
 	// Where to start: all branches, tags, stashes and copies of other places' branches.
 	const starts = new Set<string>();
 	const note = (line: string) => {
-		const id = /^([\da-f]{40})\b/.exec(line.trim())?.[1];
+		const id = /^([\da-f]{40,64})\b/.exec(line.trim())?.[1];
 		if (id) starts.add(id);
 	};
+	const tables = new Map<string, Uint8Array[]>();
+	for (const name of (await textIn('reftable/tables.list')).split('\n').filter(Boolean)) {
+		try {
+			readTable(await readPart((await git.read(`reftable/${name}`))!), size, tables);
+		} catch {
+			complete = false;
+		}
+	}
+	for (const ids of tables.values()) for (const id of ids) starts.add(hex(id));
 	for (const line of (await textIn('packed-refs')).split('\n')) note(line.replace(/^\^/, ''));
 	for (const name of ['HEAD', 'ORIG_HEAD', 'MERGE_HEAD', 'FETCH_HEAD']) note(await textIn(name));
 	// A stash keeps its older entries only in its log.
-	for (const line of (await textIn('logs/refs/stash')).split('\n')) note(line.slice(41));
+	for (const line of (await textIn('logs/refs/stash')).split('\n')) note(line.slice(size * 2 + 1));
+	for (const name of await git.folders('worktrees')) note(await textIn(`worktrees/${name}/HEAD`));
 	const walk = async (path: string, depth: number): Promise<void> => {
 		for (const name of await git.files(path)) note(await textIn(`${path}/${name}`));
 		if (depth < 12) for (const name of await git.folders(path)) await walk(`${path}/${name}`, depth + 1);
@@ -320,28 +341,33 @@ export async function openHistory(git: Folder, progress: (commits: number) => vo
 	const known = new Uint8Array(total + looseNames.length);
 	const commits: { tree: number; commit: Commit }[] = [];
 	const queue = [...starts].map((id) => numberOf(fromHex(id))).filter((n) => n >= 0);
+	// A new repository without any commit has no starts either.
+	if (!queue.length && (starts.size || !complete)) return null;
+	let breath = Date.now();
 	while (queue.length) {
 		const n = queue.pop()!;
 		if (known[n]) continue;
 		known[n] = 1;
 		try {
 			const { type, bytes } = await open(n);
-			if (type === Type.Tag) queue.push(numberOf(fromHex(/^object ([\da-f]{40})/.exec(text(bytes))?.[1] ?? '')));
+			if (type === Type.Tag) queue.push(numberOf(fromHex(/^object ([\da-f]{40,64})/.exec(text(bytes))?.[1] ?? '')));
 			if (type !== Type.Commit) continue;
 			const end = text(bytes).split('\n\n', 1)[0]!;
-			const tree = numberOf(fromHex(/^tree ([\da-f]{40})/.exec(end)?.[1] ?? ''));
-			for (const [, parent] of end.matchAll(/^parent ([\da-f]{40})$/gm)) {
+			const tree = numberOf(fromHex(/^tree ([\da-f]{40,64})/.exec(end)?.[1] ?? ''));
+			for (const [, parent] of end.matchAll(/^parent ([\da-f]{40,64})$/gm)) {
 				const other = numberOf(fromHex(parent!));
 				// In a shallow copy, the older commits aren't there.
-				if (other >= 0 && !known[other]) queue.push(other);
+				if (other < 0) complete = false;
+				else if (!known[other]) queue.push(other);
 			}
 			const i = n < total ? packOf(n) : -1;
 			const id = n < total ? packs[i]!.id(n - bases[i]!) : looseNames[n - total]!.replace('/', '');
-			if (tree >= 0) commits.push({ tree, commit: { id: id.slice(0, 10), time: Number(/^committer .*> (\d+)/m.exec(end)?.[1] ?? 0) } });
-			if (commits.length % 500 === 0) {
+			if (tree >= 0) commits.push({ tree, commit: { id: id.slice(0, 10), time: Math.min(Number(/^committer .*> (\d+)/m.exec(end)?.[1] ?? 0), LAST) } });
+			if (Date.now() - breath > 100) {
 				progress(commits.length);
 				await pause();
 				if (stopped()) break;
+				breath = Date.now();
 			}
 		} catch {
 			unread++;
@@ -351,25 +377,34 @@ export async function openHistory(git: Folder, progress: (commits: number) => vo
 
 	// Each folder and each version of a file counts once, where it came first.
 	const found: { n: number; path: string; commit: Commit }[] = [];
-	for (const [i, { tree, commit }] of commits.entries()) {
+	for (const { tree, commit } of commits) {
 		const folders: [number, string][] = [[tree, '']];
 		while (folders.length) {
 			const [n, path] = folders.pop()!;
 			if (known[n]) continue;
 			known[n] = 1;
+			if (Date.now() - breath > 100) {
+				progress(commits.length);
+				await pause();
+				if (stopped()) break;
+				breath = Date.now();
+			}
 			try {
 				const { bytes } = await open(n);
 				for (let at = 0; at < bytes.length; ) {
 					const space = bytes.indexOf(32, at);
 					const end = bytes.indexOf(0, space);
-					if (space < 0 || end < 0 || end + 21 > bytes.length) break;
+					if (space < 0 || end < 0 || end + 1 + size > bytes.length) break;
 					const name = text(bytes.subarray(space + 1, end));
 					const child = numberOf(bytes, end + 1);
 					const mode = bytes[at]! === 52 ? 'folder' : bytes[at]! === 49 && bytes[at + 1]! === 48 && bytes[at + 2]! === 48 ? 'file' : '';
-					at = end + 21;
+					at = end + 1 + size;
 					if (!mode || (child >= 0 && known[child])) continue;
 					const whole = path ? `${path}/${name}` : name;
-					if (child < 0) unread++;
+					if (child < 0) {
+						unread++;
+						complete = false;
+					}
 					else if (mode === 'folder') {
 						if (!isSkippedFolder(name, whole)) folders.push([child, whole]);
 					} else {
@@ -383,11 +418,7 @@ export async function openHistory(git: Folder, progress: (commits: number) => vo
 				unread++;
 			}
 		}
-		if (i % 200 === 0) {
-			progress(commits.length);
-			await pause();
-			if (stopped()) break;
-		}
+		if (stopped()) break;
 	}
 	// In the order in which they're packed, each part of the file is read once.
 	const place = new Map<number, number>();
@@ -395,7 +426,7 @@ export async function openHistory(git: Folder, progress: (commits: number) => vo
 	found.sort((a, b) => (a.n < total ? packOf(a.n) : packs.length) - (b.n < total ? packOf(b.n) : packs.length) || place.get(a.n)! - place.get(b.n)!);
 
 	return {
-		commits: commits.length, versions: found.length, unread: () => unread,
+		commits: commits.length, versions: found.length, unread: () => unread, complete: () => complete,
 		async *read() {
 			for (const { n, path, commit } of found) {
 				try {

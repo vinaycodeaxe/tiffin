@@ -55,13 +55,15 @@ export interface JwtParts {
 
 export function decodeJwt(token: string, now = Date.now()): JwtParts {
 	const parts = token.trim().replace(/^Bearer\s+/i, '').split('.');
-	if (parts.length < 2) throw new Error('A JWT has three parts separated by dots.');
+	if (parts.length < 2) throw new ToolError('A JWT has three parts separated by dots.');
 	const parse = (p: string, what: string) => {
 		try {
-			return JSON.parse(base64ToUtf8(p)) as Record<string, unknown>;
+			const value: unknown = JSON.parse(base64ToUtf8(p));
+			if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>;
 		} catch {
-			throw new ToolError(phrase("The {what} isn't valid Base64URL JSON.", { what: phrase(what) }));
+			// Said below.
 		}
+		throw new ToolError(phrase("The {what} isn't valid Base64URL JSON.", { what: phrase(what) }));
 	};
 	const header = parse(parts[0]!, uiLabel('header'));
 	const payload = parse(parts[1]!, uiLabel('payload'));

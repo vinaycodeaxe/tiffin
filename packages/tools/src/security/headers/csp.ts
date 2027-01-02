@@ -32,7 +32,7 @@ const LABELS: Record<string, string> = {
 };
 const OTHERS = new Set(['font-src', 'worker-src', 'object-src', 'manifest-src', 'base-uri', 'sandbox', 'require-trusted-types-for', 'trusted-types', 'upgrade-insecure-requests', 'report-to', 'report-uri']);
 const OUTDATED = new Set(['prefetch-src', 'plugin-types', 'block-all-mixed-content', 'navigate-to', 'reflected-xss', 'referrer', 'disown-opener', 'require-sri-for']);
-const isKnown = (name: string) => name in LABELS || OTHERS.has(name) || OUTDATED.has(name);
+const isKnown = (name: string) => Object.hasOwn(LABELS, name) || OTHERS.has(name) || OUTDATED.has(name);
 /** Hosts where anybody can publish a file. Allowing one allows everybody's scripts. */
 const SHARED = /(?:^|\.)(?:jsdelivr\.net|unpkg\.com|esm\.sh|skypack\.dev|jspm\.(?:io|dev)|esm\.run|rawgit\.com|rawgithack\.com|githubusercontent\.com|github\.io|gitlab\.io|pages\.dev|workers\.dev|r2\.dev|netlify\.app|vercel\.app|herokuapp\.com|azurewebsites\.net|azureedge\.net|blob\.core\.windows\.net|web\.app|firebaseapp\.com|appspot\.com|storage\.googleapis\.com|amazonaws\.com|cloudfront\.net|akamaihd\.net|glitch\.me|replit\.app|surge\.sh|onrender\.com|fly\.dev|codepen\.io|jsbin\.com)$/i;
 /** Words for newer features that csp_evaluator calls mistakes. */
@@ -56,13 +56,18 @@ export function policiesOf(answer: Answer): Policy[] {
 		...answer.meta.map((text) => ({ text, enforced: true, where: 'meta' as const }))
 	];
 	return all.flatMap(({ text, ...rest }) => text.split(',').filter((t) => t.trim()).map((one) => ({
-		...rest, text: one.trim(), directives: readPolicy(one).map((d) => ({ ...d, label: LABELS[d.name] ?? '' }))
+		...rest, text: one.trim(), directives: readPolicy(one).map((d) => ({ ...d, label: Object.hasOwn(LABELS, d.name) ? LABELS[d.name]! : '' }))
 	})));
 }
 
-/** Who may show the page in a frame: null when no policy says so. A <meta> tag can't. */
-export const ancestorsOf = (policies: Policy[]) =>
-	policies.filter((p) => p.enforced && p.where === 'header').map((p) => p.directives.find((d) => d.name === 'frame-ancestors')?.values).find((list) => list) ?? null;
+const framesOf = (policy: Policy) => policy.directives.find((d) => d.name === 'frame-ancestors')?.values;
+/** Who may show the page in a frame: null when no policy says so. All policies count, so that's the strictest. A <meta> tag can't. */
+export function ancestorsOf(policies: Policy[]): string[] | null {
+	const lists = policies.filter((p) => p.enforced && p.where === 'header').map(framesOf).filter((list) => list !== undefined);
+	return lists.find((list) => !list.some(isAny)) ?? lists[0] ?? null;
+}
+/** A policy that lets every site show the page, without that. */
+export const withFrames = (policy: Policy) => (framesOf(policy)?.some(isAny) ? policy.text.replace(/(^|;)(\s*)frame-ancestors(?=[\s;]|$)[^;]*/i, "$1$2frame-ancestors 'self'") : policy.text);
 
 export const FRAMES = uiLabel('Other sites can’t show your page inside theirs and trick people into clicking on it (clickjacking).');
 export const OPEN = uiLabel('As it is, any site may show your page.');
@@ -101,7 +106,7 @@ async function notesOf(policy: Policy): Promise<PolicyNote[]> {
 		if (OUTDATED.has(name)) note(1, name, '', UNUSED);
 		else if (!isKnown(name)) note(2, name, '', unknown(name));
 	}
-	const clean = directives.map((d) => [d.name, ...d.values.filter(readable)].join(' ')).join('; ');
+	const clean = directives.filter((d) => isKnown(d.name)).map((d) => [d.name, ...d.values.filter(readable)].join(' ')).join('; ');
 	const { csp } = new CspParser(clean);
 	for (const { type, directive, value = '' } of new CspEvaluator(csp).evaluate(STRICTCSP_CHECKS, DEFAULT_CHECKS)) {
 		// What's in a line that browsers ignore doesn't matter.
@@ -155,14 +160,17 @@ async function notesOf(policy: Policy): Promise<PolicyNote[]> {
 		}
 	}
 	const line = of('script-src') ? 'script-src' : 'default-src';
-	// With 'strict-dynamic', browsers ignore addresses.
-	for (const value of csp.policyHasStrictDynamic() ? [] : (scripts ?? [])) {
-		if (SHARED.test(host(value)) && !/[^/]\/[^/]/.test(value.replace(/^[\w+.-]*:?\/\//, ''))) note(3, line, value, others(value), 'scripts');
-		if (/^(?:blob|filesystem):$/i.test(value)) note(2, line, value, EVAL, 'eval');
+	// A line for script-src-elem decides alone where files with scripts may come from. With 'strict-dynamic', browsers ignore addresses.
+	const files = of('script-src-elem') ?? scripts ?? [];
+	for (const value of files.some((v) => /^'strict-dynamic'$/i.test(v)) ? [] : files) {
+		const from = of('script-src-elem') ? 'script-src-elem' : line;
+		if (SHARED.test(host(value)) && !/[^/]\/[^/]/.test(value.replace(/^[\w+.-]*:?\/\//, ''))) note(3, from, value, others(value), 'scripts');
+		if (/^(?:blob|filesystem):$/i.test(value)) note(2, from, value, EVAL, 'eval');
 	}
 	if (scripts?.some((v) => /^'(?:wasm-unsafe-eval|wasm-eval)'$/i.test(v))) note(0, line, "'wasm-unsafe-eval'", uiLabel('This allows only WebAssembly, not text as code. It’s fine if your site uses WebAssembly.'));
 	// default-src doesn't stand in for these two.
 	if (scripts && !of('base-uri')) note(csp.policyHasScriptNonces() || csp.policyHasStrictDynamic() ? 2 : 1, 'base-uri', '', uiLabel('Add base-uri \'none\'. Otherwise an injected tag could make your own short script addresses lead to another site.'), 'base-uri');
+	for (const value of of('form-action') ?? []) if (isAny(value)) note(1, 'form-action', value, phrase('{value} allows any address, also an attacker’s.', { value }), 'form-action');
 	if (scripts && !of('form-action')) note(1, 'form-action', '', uiLabel('Add form-action \'self\'. Otherwise an injected form could send what visitors type to another site.'), 'form-action');
 	return notes;
 }
@@ -180,7 +188,9 @@ async function onLists(source: string, scripts: string[]): Promise<boolean> {
  */
 export async function checkPolicies(policies: Policy[]): Promise<PolicyNote[]> {
 	const enforced = policies.filter((p) => p.enforced);
-	const each = await Promise.all((enforced.length ? enforced : policies).map(notesOf));
+	const counting = enforced.length ? enforced : policies;
+	const each = await Promise.all(counting.map(notesOf));
+	const framed = counting.map(framesOf).some((list) => list && !list.some(isAny));
 	const open = each.map((list) => {
 		const gaps = new Set(list.map((n) => n.gap));
 		// Without a line about scripts, nothing about them is closed.
@@ -190,7 +200,7 @@ export async function checkPolicies(policies: Policy[]): Promise<PolicyNote[]> {
 	const seen = new Set<string>();
 	return each.flat().filter((n) => {
 		const key = `${n.directive} ${n.value} ${JSON.stringify(n.text)}`;
-		if (seen.has(key) || (n.gap && !open.every((gaps) => gaps.has(n.gap)))) return false;
+		if (seen.has(key) || (n.gap && !open.every((gaps) => gaps.has(n.gap))) || (framed && n.text === OPEN)) return false;
 		return seen.add(key);
 	}).sort((a, b) => b.weight - a.weight);
 }

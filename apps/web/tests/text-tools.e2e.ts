@@ -218,7 +218,9 @@ test.describe('catalogue shortcuts', () => {
 	test('JWT decoder opens on the JWT tab @smoke', async ({ page }) => {
 		await page.goto('tools/jwt-decoder');
 		await expect(page.locator('h1')).toHaveText('JWT decoder');
-		await expect(page.getByLabel('Payload')).toContainText('John Doe');
+		await expect(page.getByRole('region', { name: 'Payload', exact: true })).toContainText(
+			'John Doe'
+		);
 	});
 
 	test('UUID generator opens on the UUID tab @smoke', async ({ page }) => {

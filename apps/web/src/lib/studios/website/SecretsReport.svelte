@@ -109,6 +109,18 @@
 				<span>{tr('You stopped early, so there can be more.')}</span>
 			</p>
 		{/if}
+		{#if result.historyUnread || result.historyElsewhere}
+			<p class="caution">
+				<Icon name="triangle-exclamation-point" size={18} />
+				<span>
+					{result.historyUnread
+						? tr('The Git history couldn’t be read completely, so old versions can have more.')
+						: tr(
+								'The Git history of this project is in another folder, so old versions weren’t checked. Choose the main folder of the project for that.'
+							)}
+				</span>
+			</p>
+		{/if}
 		{#if hidden}
 			<p class="caution">
 				<Icon name="triangle-exclamation-point" size={18} />
@@ -224,7 +236,7 @@
 									{#if secret.value}
 										<p class="code">
 											<code dir="ltr">
-												{p.before}<mark>{open ? secret.value : masked(secret.value)}</mark>{p.after}
+												{p.before}<mark>{open ? secret.value : masked(secret)}</mark>{p.after}
 											</code>
 										</p>
 									{/if}

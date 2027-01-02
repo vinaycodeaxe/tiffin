@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { messageDescription, type TFile, type UiMessage } from '@tiffin/core';
 	import { readKeys, TEXT_LIMIT, weightOf, type Entry } from '@tiffin/tools/security/ssh/list';
+	import { WRONG } from '@tiffin/tools/security/ssh/keys';
 	import { keyTable } from '@tiffin/tools/security/ssh/report';
 	import { sampleKeys } from '@tiffin/tools/security/ssh/use';
 	import { makeFile } from '@tiffin/tools/lib/util';
@@ -71,6 +72,8 @@
 			const result = await readKeys(all, passphrase);
 			if (mine !== turn) return;
 			found = result;
+			// Said here as well, where a screen reader notices it.
+			if (passphrase && result.entries.some((e) => e.locked)) error = WRONG;
 		} catch (e) {
 			if (mine !== turn) return;
 			found = null;
@@ -169,7 +172,7 @@
 	</div>
 	{#if entries.length}
 		<ul bind:this={list}>
-			{#each entries.slice(0, pages * PAGE) as e, i (i)}
+			{#each entries.slice(0, pages * PAGE) as e (e)}
 				<li tabindex="-1">
 					<div class="head">
 						<Icon

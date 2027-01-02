@@ -1,14 +1,15 @@
 /** From what somebody typed to finished files: a key with its certificate or request, perhaps with an authority. */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { bytesToBase64 } from '../../lib/codec';
-import { hex, readCertificates, titleOf, type Certificate } from '../certificate';
-import { children, expect, inside, OCTETS, oid, readNode, SEQUENCE } from '../der';
+import { readCertificates, titleOf, type Certificate } from '../certificate';
+import { children, hex, inside, SEQUENCE } from '../der';
 import { commands, type Order } from './commands';
-import { keyFile, Locked, makeKey, pem, readKey, type KeyKind, type KeyPair } from './keys';
-import { authority, issued, readNames, selfSigned, signingRequest, type Name, type Owner } from './make';
+import { keyFile, Locked, makeKey, pem, readKey, withoutPrivate, type KeyKind, type KeyPair } from './keys';
+import { authority, extensionOf, issued, readNames, selfSigned, signingRequest, type Name, type Owner } from './make';
 
 /** Apple's devices refuse certificates that are good for longer. */
 export const MOST_DAYS = 825;
+const DAY = 86_400_000;
 
 export interface Wish {
 	way: Order['way'];
@@ -49,7 +50,7 @@ export interface Made {
 	/** SHA-1 of the server's own, which Windows calls its thumbprint. */
 	thumbprint: string;
 	locked: boolean;
-	/** When the server's certificate ends. */
+	/** When the server's certificate ends, or its authority, if that's sooner. */
 	until: number | null;
 }
 
@@ -78,7 +79,9 @@ export async function make(wish: Wish): Promise<Made> {
 	const days = way === 'request' ? 1 : whole(wish.days, MOST_DAYS);
 	checkPassphrase(passphrase);
 	const main = names.find((n) => n.kind === 'dns') ?? names[0];
-	const file = fileName(main?.value ?? '');
+	const own = fileName(main?.value ?? '');
+	// The authority's own files are called that.
+	const file = way === 'authority' && own === 'authority' ? 'server' : own;
 	const again = way === 'authority' ? wish.authority.again : null;
 	const limits = way === 'authority' && !again ? listed(wish.authority.limits, true) : [];
 	const allowed = again ? again.limits : limits.length ? limits : null;
@@ -95,7 +98,7 @@ export async function make(wish: Wish): Promise<Made> {
 			way, file, files, commands: commands(order), key, certificates, locked: !!passphrase,
 			fingerprints: trusted ? { sha256: await print('SHA-256'), sha1: await print('SHA-1') } : null,
 			thumbprint: trusted ? (await print('SHA-1', certificates[0])).replaceAll(':', '') : '',
-			until: trusted ? Date.now() + days * 86_400_000 : null
+			until: trusted ? Math.min(Date.now() + days * DAY, way === 'authority' ? (again ? (again.certificate.to ?? Infinity) : Date.now() + wish.authority.days * DAY) : Infinity) : null
 		};
 	};
 	const certificate = (name: string, list: Uint8Array[], use: UiMessage): MadeFile => ({ name, text: list.map((c) => pem('CERTIFICATE', c)).join(''), type: TYPES.crt, use, secret: false });
@@ -105,16 +108,16 @@ export async function make(wish: Wish): Promise<Made> {
 		return done([{ name: `${file}.csr`, text: request, type: TYPES.csr, use: uiLabel('The request. Send this one to the authority.'), secret: false }, secret], []);
 	}
 	if (way === 'self') {
-		const own = await selfSigned(key, names, days, owner);
-		return done([certificate(`${file}.crt`, [own], uiLabel('The certificate, for the server and for devices that should trust it.')), secret], [own]);
+		const made = await selfSigned(key, names, days, owner);
+		return done([certificate(`${file}.crt`, [made], uiLabel('The certificate, for the server and for devices that should trust it.')), secret], [made]);
 	}
 	const by = again ? again.key : await makeKey(kind === 'ed25519' ? 'p256' : kind);
 	const root = again ? again.certificate.der : await authority(by, order.authority.name, whole(wish.authority.days, 7300), limits);
-	const own = await issued({ key: by, certificate: root }, key, names, days, owner);
+	const made = await issued({ key: by, certificate: root }, key, names, days, owner);
 	return done([
-		certificate(`${file}.crt`, [own, root], uiLabel('The certificate, with the authority’s below it. For the server.')), secret,
+		certificate(`${file}.crt`, [made, root], uiLabel('The certificate, with the authority’s below it. For the server.')), secret,
 		...(again ? [] : [certificate('authority.crt', [root], uiLabel('Install this one on each device that should trust your servers.')), { name: 'authority.key', text: await keyFile(by, passphrase), type: TYPES.key, use: uiLabel('Makes more certificates later. Keep it in a safe place, not on the server.'), secret: true }])
-	], [own, root]);
+	], [made, root]);
 }
 
 /** All files in one ZIP. */
@@ -158,13 +161,15 @@ export async function readAuthority(files: (string | Uint8Array)[], passphrase: 
 		if (!isText || /PRIVATE KEY-----/.test(text(data))) {
 			try {
 				key = await readKey(isText ? text(data) : data, passphrase);
-				continue;
+				if (!isText) continue;
 			} catch (error) {
 				if (error instanceof Locked) locked = error;
 				else if (isText) throw error;
 			}
 		}
-		if (!locked || !/PRIVATE KEY-----/.test(text(data))) certificates.push(...readCertificates(data).items);
+		// Both can be in one file.
+		const rest = isText ? withoutPrivate(text(data)) : data;
+		if (typeof rest === 'string' ? rest.includes('CERTIFICATE-----') : !locked) certificates.push(...readCertificates(rest).items);
 	}
 	if (locked && !key) throw locked;
 	const found = certificates.find((c) => c.ca && key && bytesToBase64(c.key.der) === bytesToBase64(key.public));
@@ -175,19 +180,14 @@ export async function readAuthority(files: (string | Uint8Array)[], passphrase: 
 
 /** What an authority may make certificates for. Null when it isn't limited. */
 export function limitsOf(der: Uint8Array): Name[] | null {
-	const [content] = inside(readNode(der), SEQUENCE);
-	const list = children(inside(content, SEQUENCE).find((n) => n.tag === 0xa3) ?? readNode(Uint8Array.of(0x30, 0)))[0];
-	for (const extension of list ? inside(list, SEQUENCE) : []) {
-		const parts = inside(extension, SEQUENCE);
-		if (oid(parts[0]) !== '2.5.29.30') continue;
-		const permitted = inside(readNode(expect(parts.at(-1), OCTETS).body), SEQUENCE).find((n) => n.tag === 0xa0);
-		return (permitted ? children(permitted) : []).flatMap((tree): Name[] => {
-			const [base] = inside(tree, SEQUENCE);
-			if (base?.tag === 0x82) return [{ kind: 'dns', value: new TextDecoder().decode(base.body) }];
-			return base?.tag === 0x87 && (base.body.length === 8 || base.body.length === 32) ? [{ kind: 'ip', value: network(base.body), bytes: base.body.slice() }] : [];
-		});
-	}
-	return null;
+	const limits = extensionOf(der, '2.5.29.30');
+	if (!limits) return null;
+	const permitted = inside(limits, SEQUENCE).find((n) => n.tag === 0xa0);
+	return (permitted ? children(permitted) : []).flatMap((tree): Name[] => {
+		const [base] = inside(tree, SEQUENCE);
+		if (base?.tag === 0x82) return [{ kind: 'dns', value: new TextDecoder().decode(base.body) }];
+		return base?.tag === 0x87 && (base.body.length === 8 || base.body.length === 32) ? [{ kind: 'ip', value: network(base.body), bytes: base.body.slice() }] : [];
+	});
 }
 function network(bytes: Uint8Array): string {
 	const size = bytes.length / 2;
