@@ -1,5 +1,6 @@
-import { degrees, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFString, StandardFonts } from '@cantoo/pdf-lib';
-import { describe, expect, it } from 'vitest';
+import { degrees, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRawStream, PDFRef, PDFString, StandardFonts } from '@cantoo/pdf-lib';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadCodecs } from './codecs';
 import { bytes, ctx, file, insidePdf, pdfLines } from './helpers';
 import { dropUnused, loadPdf, savePdf } from '../src/lib/pdf';
 import { stripPdfMetadata } from '../src/lib/pdf-metadata';
@@ -21,6 +22,8 @@ async function makePdf(labels: string[]): Promise<Uint8Array> {
 
 const pdfFile = async (name: string, labels: string[]) => file(name, 'application/pdf', (await makePdf(labels)) as BlobPart);
 const pageCount = async (b: Uint8Array, password?: string) => (await PDFDocument.load(b, password ? { password } : {})).getPageCount();
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('unused objects', () => {
 	const n = PDFName.of;
@@ -260,16 +263,10 @@ describe('PDF tools', () => {
 		}
 	});
 
-	it('refuses signed or locked documents for added page edits', async () => {
-		const doc = await PDFDocument.create();
-		doc.addPage();
-		doc.catalog.set(PDFName.of('Perms'), doc.context.obj({ DocMDP: { Type: 'Sig' } }));
-		const signed = file('signed.pdf', 'application/pdf', (await doc.save()) as BlobPart);
+	it('refuses locked documents for added page edits', async () => {
 		const [locked] = await protect([await pdfFile('file.pdf', ['text'])], { password: 'test-only' }, ctx());
-		for (const input of [signed, locked!]) {
-			await expect(stamp([input], { header: 'Check' }, ctx())).rejects.toThrow(/locked|signed/);
-			await expect(pages([input], { operation: 'duplicate' }, ctx())).rejects.toThrow(/locked|signed/);
-		}
+		await expect(stamp([locked!], { header: 'Check' }, ctx())).rejects.toThrow(/locked/);
+		await expect(pages([locked!], { operation: 'duplicate' }, ctx())).rejects.toThrow(/locked/);
 	});
 
 	it('merges PDFs in order', async () => {
@@ -335,6 +332,50 @@ describe('PDF tools', () => {
 		expect(doc.getAuthor()).toBeFalsy();
 		expect(doc.getPageCount()).toBe(3);
 		expect(logs.at(-1)).toMatch(/→/);
+	});
+
+	it('makes pictures and their transparency smaller if a Decode array changes nothing', { timeout: 60_000 }, async () => {
+		await loadCodecs();
+		// As much of a canvas as it takes to pass pixels on.
+		vi.stubGlobal('createImageBitmap', async (pixels: ImageData) => ({ pixels, close() {} }));
+		vi.stubGlobal('OffscreenCanvas', class {
+			pixels?: ImageData;
+			getContext = () => ({ drawImage: (from: { pixels: ImageData }) => void (this.pixels = from.pixels), getImageData: () => this.pixels });
+		});
+		const [Width, Height] = [400, 300];
+		let seed = 7;
+		/** Round with a soft edge, and grainy like a scan. */
+		const spot = (comps: number) =>
+			Uint8Array.from({ length: Width * Height * comps }, (_, i) => {
+				const [x, y] = [Math.floor(i / comps) % Width, Math.floor(i / comps / Width)];
+				seed = (seed * 48271) % 2147483647;
+				return Math.max(0, Math.min(255, 330 - 2 * Math.hypot(x - 200, y - 150) - (i % comps) * 30 + (seed % 9)));
+			});
+		const [colour, soft] = [spot(3), spot(1)];
+		const doc = await PDFDocument.create();
+		const { context } = doc;
+		const picture = (data: Uint8Array, more: object) => context.register(context.flateStream(data, { Type: 'XObject', Subtype: 'Image', Width, Height, BitsPerComponent: 8, ...more }));
+		const masks = [{ Decode: [0, 1], Matte: [0, 0, 0] }, { Decode: context.register(context.obj([0, 1])) }, { Decode: [1, 0] }];
+		const page = doc.addPage([400, 300]);
+		for (const [i, mask] of masks.entries())
+			page.node.setXObject(PDFName.of(`P${i}`), picture(colour, { ColorSpace: 'DeviceRGB', Decode: [0, 1, 0, 1, 0, 1], SMask: picture(soft, { ColorSpace: 'DeviceGray', ...mask }) }));
+		const source = Buffer.from(Buffer.from(await doc.save({ useObjectStreams: false })).toString('latin1').replaceAll('[ 0 1 ]', '[0. 1.]'), 'latin1');
+
+		const [out] = await compress([file('scan.pdf', 'application/pdf', source)], { mode: 'balanced' }, ctx());
+		const resources = (await PDFDocument.load(await bytes(out!))).getPage(0).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict);
+		const pictures = masks.map((_, i) => resources.lookup(PDFName.of(`P${i}`)) as PDFRawStream);
+		const [matted, plain, reversed] = pictures.map(({ dict }) => dict.lookup(PDFName.of('SMask')) as PDFRawStream);
+		const { decode } = await import('@jsquash/jpeg');
+		for (const [stream, comps, before] of [[pictures[0]!, 3, colour], [matted!, 1, soft], [plain!, 1, soft]] as const) {
+			expect(stream.dict.has(PDFName.of('Decode'))).toBe(false);
+			expect(stream.contents.length).toBeLessThan(context.flateStream(before).contents.length / 3);
+			const { data } = await decode(stream.contents.slice().buffer);
+			const off = before.reduce((sum, v, i) => sum + Math.abs(v - data[Math.floor(i / comps) * 4 + (i % comps)]!), 0) / before.length;
+			expect(off).toBeLessThan(3);
+		}
+		expect(String(matted!.dict.get(PDFName.of('Matte')))).toBe('[ 0 0 0 ]');
+		expect(String(reversed!.dict.get(PDFName.of('Decode')))).toBe('[ 1 0 ]');
+		expect(reversed!.contents).toEqual(context.flateStream(soft).contents);
 	});
 
 	it('explains unreadable files', async () => {

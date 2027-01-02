@@ -1,5 +1,5 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream, type PDFPage } from '@cantoo/pdf-lib';
-import { phrase, sniffBlob, ToolError, type TFile } from '@tiffin/core';
+import { phrase, sniffBlob, ToolError, uiLabel, type TFile } from '@tiffin/core';
 import { loadUnlockedPdf, mayBeSigned, PDF_MIME, savePdf } from './pdf';
 import { bytesOf, makeFile, throwIfAborted, tick, u8Part } from './util';
 
@@ -35,16 +35,11 @@ export async function reviewPdf(file: TFile, signal: AbortSignal, limits?: PdfLi
 	const count = doc.getPageCount();
 	if (!count || count > (limits?.pages ?? 100))
 		throw new ToolError(limits ? phrase('Choose a PDF with 1 to {pages} pages.', { pages: limits.pages }) : 'Choose a PDF with 1 to 100 pages.');
-	return reviewedDocument(file, doc);
-}
-
-export function reviewedDocument(file: TFile, doc: PDFDocument): ReviewPdf {
 	return { file, doc, signed: available(() => mayBeSigned(doc)) };
 }
 
-export function requireEditable(pdf: ReviewPdf) {
-	if (pdf.signed !== false) throw new ToolError('This PDF may be digitally signed. Check only.', 'Choose an unsigned copy to make changes.');
-}
+/** What nobody should miss about a changed copy of a signed PDF (flattenSignatures). */
+export const SIGNED_COPY = uiLabel('This PDF is digitally signed. In the copy you save, the signature can’t be verified any more. Keep the original, too.');
 
 const n = PDFName.of;
 

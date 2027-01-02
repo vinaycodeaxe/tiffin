@@ -4,7 +4,8 @@ import {
 } from '@cantoo/pdf-lib';
 import { phrase, renameFile, ToolError, type TFile } from '@tiffin/core';
 import { displayToPdf, visiblePage } from './pdf-edit';
-import { checkedPdf, requireEditable, reviewPdf } from './pdf-review';
+import { checkedPdf, reviewPdf } from './pdf-review';
+import { flattenSignatures } from './pdf-signatures';
 import { isWinAnsi, pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
 import { throwIfAborted, tick } from './util';
 
@@ -45,9 +46,8 @@ export async function placeNote(page: number, position: Point, size: Size, text:
 /** Draw into a fresh copy every time: even after previewing an export, Undo applies to the original. */
 export async function annotatePdf(file: TFile, marks: Mark[], assets: AssetContext, signal: AbortSignal) {
 	if (!marks.length || marks.length > MARK_LIMIT) throw new ToolError(phrase('Add between 1 and {MARK_LIMIT} marks.', { MARK_LIMIT }));
-	const pdf = await reviewPdf(file, signal);
-	requireEditable(pdf);
-	const { doc } = pdf;
+	const { doc } = await reviewPdf(file, signal);
+	await flattenSignatures(doc);
 	const texts = marks.flatMap((m) => m.kind === 'note' ? [m.text] : []);
 	const fonts = await pdfTextFonts(doc, assets, texts);
 	requireGlyphs(fonts, texts);

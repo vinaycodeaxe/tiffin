@@ -2,7 +2,7 @@ import { PDFArray, PDFBool, PDFDict, PDFName, PDFNumber, PDFRawStream } from '@c
 import { phrase, ToolError, type TFile } from '@tiffin/core';
 import { imageSizeFromHeader } from './imagesize';
 import { unpredict } from './pdf-pixels';
-import { requireEditable, type ReviewPdf } from './pdf-review';
+import type { ReviewPdf } from './pdf-review';
 import { canvasToBlob } from './pdfjs';
 import { makeFile, throwIfAborted, tick, u8Part } from './util';
 
@@ -20,9 +20,7 @@ interface Picture {
 }
 
 /** Only return image streams, never painted page rectangles or rendered text. */
-export function imageObjects(pdf: ReviewPdf) {
-	requireEditable(pdf);
-	const { doc } = pdf;
+export function imageObjects({ doc }: Pick<ReviewPdf, 'doc'>) {
 	const images = new Map<PDFRawStream, Picture>();
 	const masks = new Set<PDFRawStream>();
 	const warnings: string[] = [];

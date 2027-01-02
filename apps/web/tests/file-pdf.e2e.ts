@@ -411,8 +411,8 @@ test(
 		await input(page).setInputFiles(
 			pdfFile('private-signed.pdf', Buffer.from(await signed.save()))
 		);
-		await expect(page.getByRole('alert')).toContainText(/digitally signed\.\s*Check only/);
-		await expect(button(page, 'Review PDF')).toHaveCount(0);
+		await expect(page.getByText(/In the copy you save, the signature can’t be/)).toBeVisible();
+		await expect(button(page, 'Review PDF')).toBeVisible();
 	}
 );
 

@@ -81,7 +81,7 @@ self.onmessage = async (
 			progress: paced((fraction, message, stage) =>
 				post({ type: 'progress', id, fraction, message, stage })
 			),
-			log: (message) => post({ type: 'log', id, message }),
+			log: (message, important) => post({ type: 'log', id, message, important }),
 			show: (look) =>
 				post({ type: 'show', id, look }, look.kind === 'picture' ? [look.picture] : []),
 			keep: (state) => post({ type: 'keep', id, state }),

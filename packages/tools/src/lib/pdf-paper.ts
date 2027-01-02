@@ -2,7 +2,8 @@ import { PageSizes, PDFDocument, PDFName, PDFNumber } from '@cantoo/pdf-lib';
 import { phrase, ToolError, type TFile } from '@tiffin/core';
 import { MM } from './pdf-crop';
 import { drawFit, printPages } from './pdf-print';
-import { checkedPdf, requireEditable, reviewPdf } from './pdf-review';
+import { checkedPdf, reviewPdf } from './pdf-review';
+import { flattenSignatures } from './pdf-signatures';
 import { throwIfAborted, tick } from './util';
 
 export interface PaperOptions {
@@ -17,7 +18,7 @@ export async function layoutPdf(file: TFile, options: PaperOptions, signal: Abor
 	if (!(margin >= 0 && margin <= 50 && binding >= 0 && binding <= 80))
 		throw new ToolError('Use a margin from 0 to 50 mm and a binding allowance from 0 to 80 mm.');
 	const pdf = await reviewPdf(file, signal);
-	requireEditable(pdf);
+	await flattenSignatures(pdf.doc);
 	const out = await PDFDocument.create({ updateMetadata: false });
 	const { views, embedded } = await printPages(pdf.doc, out);
 	const sheets = [];

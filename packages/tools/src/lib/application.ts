@@ -128,7 +128,7 @@ export function report(rule: Rule, reading: Reading, preset: Preset, tr: Transla
 		});
 	}
 	if (pdf) {
-		rows.push({ label: 'PDF', actual: reading.signed ? tr('Opens · check only') : tr('Opens'), required: tr('Readable'), verdict: reading.signed ? 'review' : 'pass' });
+		rows.push({ label: 'PDF', actual: tr('Opens'), required: tr('Readable'), verdict: 'pass' });
 		measure(pdfLimits[1], reading.pages);
 	} else {
 		measure(imageLimits[1], reading.width);
@@ -137,6 +137,12 @@ export function report(rule: Rule, reading: Reading, preset: Preset, tr: Transla
 	}
 	const result: Verdict = rows.some((r) => r.verdict === 'fail') ? 'fail' : rows.some((r) => r.verdict === 'review') ? 'review' : 'pass';
 	return { rows, result };
+}
+
+/** A smaller copy has as many pages. And that of a signed PDF isn't signed, so it only makes sense if the original is too large. */
+export function canShrink(reading: Reading, rows: Check[]): boolean {
+	const passes = (label: string) => rows.every((row) => row.label !== label || row.verdict === 'pass');
+	return passes('Pages') && !(reading.format === 'pdf' && reading.signed && passes('Size'));
 }
 
 // Only these role codes, formats and ordered numeric fields can cross the share/storage boundary.

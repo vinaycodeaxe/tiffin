@@ -1,7 +1,8 @@
 import { phrase, formatBytes, formatPageRanges, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { loadPdf, PDF_MIME } from '../lib/pdf';
 import { bookmarkParts, everyParts, leftOut, packPages, partName, rangeParts, span, type PartPlan } from '../lib/pdf-parts';
-import { requireEditable, reviewedDocument } from '../lib/pdf-review';
+import { SIGNED_COPY } from '../lib/pdf-review';
+import { flattenSignatures } from '../lib/pdf-signatures';
 import { PageCopier, topBookmarks } from '../lib/pdf-split';
 import { bytesOf, makeFile, num, str, throwIfAborted, tick, u8Part } from '../lib/util';
 
@@ -16,7 +17,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	// 1 MB as 1,000,000 bytes: such a part is within a limit counted either way.
 	const limit = Math.round(num(params.maxMB, 5) * 1_000_000);
 	const doc = await loadPdf(await bytesOf(f), f.name, str(params.password) || undefined);
-	requireEditable(reviewedDocument(f, doc));
+	const signed = await flattenSignatures(doc);
 	const count = doc.getPageCount();
 	const file = (part: PartPlan, i: number, total: number, bytes: Uint8Array): TFile =>
 		makeFile(partName(f.name, part, i, total, mode === 'ranges' || mode === 'every' ? 'pages' : 'number'), PDF_MIME, u8Part(bytes));
@@ -47,6 +48,7 @@ export const run: RunFn = async (files, params, ctx) => {
 				)
 			);
 		ctx.log(phrase('Split into {count} file(s)', { count: parts.length }));
+		if (signed) ctx.log(SIGNED_COPY, true);
 		return parts.map((p, i) => file({ pages: span(p.from, p.to) }, i, parts.length, p.file));
 	}
 
@@ -74,5 +76,6 @@ export const run: RunFn = async (files, params, ctx) => {
 		out.push(file(part, i, parts.length, await copier.save(part.pages)));
 	}
 	ctx.log(phrase('Split into {count} file(s)', { count: out.length }));
+	if (signed) ctx.log(SIGNED_COPY, true);
 	return out;
 };

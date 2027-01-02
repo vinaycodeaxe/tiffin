@@ -139,7 +139,7 @@ async function fitPages(page: Page, pdf: Awaited<ReturnType<typeof sheets>>) {
 }
 
 test(
-	'paper fit previews the reopened pages, invalidates a changed copy and blocks signed edits @smoke',
+	'paper fit previews the reopened pages, invalidates a changed copy and takes signed files @smoke',
 	{ tag: '@base' },
 	async ({ page }) => {
 		await page.goto(layout);
@@ -149,8 +149,11 @@ test(
 		doc.addPage();
 		doc.catalog.set(PDFName.of('Perms'), doc.context.obj({ DocMDP: { Type: 'Sig' } }));
 		await input(page).setInputFiles(pdfFile('private-signed.pdf', Buffer.from(await doc.save())));
-		await expect(alert(page)).toContainText('Check only');
-		await expect(button(page, 'Preview all pages')).toHaveCount(0);
+		await expect(page.getByText(/In the copy you save, the signature can’t be/)).toBeVisible();
+		await button(page, 'Preview all pages').click();
+		await expect(page.getByRole('group', { name: 'Reopened pages' }).getByRole('img')).toHaveCount(
+			1
+		);
 		await fitPages(page, await sheets());
 		await fits(page);
 		await expectAccessible(page);

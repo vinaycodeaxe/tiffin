@@ -2,6 +2,7 @@ import {
 	explainError,
 	formatBytes,
 	phrase,
+	renderMessage,
 	uiLabel,
 	type Checkpoint,
 	type Executor,
@@ -136,8 +137,8 @@ export class RunState {
 	items = $state<ItemState[]>([]);
 	/** What is worth reading later. */
 	notes = $state.raw<RunNote[]>([]);
-	/** Files that a step didn't run on, which nobody should miss. */
-	warnings = $state.raw<Record<number, UiMessage>>({});
+	/** What nobody should miss: files that a step didn't run on, and what a tool calls important. */
+	warnings = $state.raw<Record<string, UiMessage>>({});
 	/** For screen readers: the start, new steps, every quarter and the end. */
 	said = $state.raw<UiMessage[]>([]);
 	// Replaced wholesale, never mutated: raw state keeps the files plain, so they can go to workers (Download all).
@@ -542,7 +543,11 @@ export class RunState {
 				if (overlap) this.move(progress.together, progress);
 				else this.move(progress.fraction, { ...progress, rough: false });
 			}),
-			onLog: heard((message) => this.note(message, { finding: true })),
+			onLog: heard((message, important) => {
+				// Several files can have the same to say.
+				if (important) this.warnings = { ...this.warnings, [renderMessage(message)]: message };
+				this.note(message, { finding: !important });
+			}),
 			onWarning: heard((warning, message) => {
 				this.warnings = { ...this.warnings, [warning]: message };
 				this.notes = this.notes.filter((note) => note.warning !== warning);
