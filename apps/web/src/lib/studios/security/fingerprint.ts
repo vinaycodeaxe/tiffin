@@ -29,10 +29,10 @@ interface Extras {
 }
 const extras = () => navigator as Navigator & Extras;
 
-/** An answer, or nothing when the browser has none within three seconds. */
-async function ask(question: () => unknown): Promise<string> {
+/** An answer, or nothing when the browser has none in time. */
+async function ask(question: () => unknown, seconds: number): Promise<string> {
 	try {
-		const late = new Promise((done) => setTimeout(() => done(''), 3000));
+		const late = new Promise((done) => setTimeout(() => done(''), seconds * 1000));
 		const answer = await Promise.race([question(), late]);
 		return answer === undefined || answer === null || answer === '' ? '' : String(answer);
 	} catch {
@@ -188,7 +188,8 @@ const group = (title: UiMessage, tells: UiMessage, ...questions: Question[]): Tr
 	tells,
 	traits: questions.map(([label, question, isSteady = true]) => ({
 		label,
-		value: ask(question),
+		// On a slow phone, a steady answer that comes too late would change the code.
+		value: ask(question, isSteady ? 10 : 3),
 		isSteady
 	}))
 });
