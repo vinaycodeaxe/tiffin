@@ -262,7 +262,7 @@
 									variant="ghost"
 									icon="download"
 									disabled={desk.saving.busy}
-									aria-label={tr('Save {name}', { name: one.name || target })}
+									aria-label="{tr('Save')}: {one.name || target}"
 									onclick={() => desk.saveWeb(one.id, false)}
 								>
 									{tr('Save')}
