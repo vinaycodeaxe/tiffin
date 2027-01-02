@@ -39,7 +39,9 @@
 	/** Only the lines near the ones on screen are drawn. */
 	const first = $derived(Math.max(0, (Math.floor(top / row / 10) - 1) * 10 - SPARE));
 	const shown = $derived(Math.min(starts.length - first, Math.ceil(view / row) + 20 + 2 * SPARE));
-	const wrong = $derived(Map.groupBy(problems, ({ line }) => line - 1));
+	const wrong = $derived(
+		new Map(problems.map(({ line }) => [line - 1, problems.filter((p) => p.line === line)]))
+	);
 	const isError = (line: number) => wrong.get(line)?.some(({ severity }) => severity === 'error');
 
 	/** Puts the cursor where the problem is. */

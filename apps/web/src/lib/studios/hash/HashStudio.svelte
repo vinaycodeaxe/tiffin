@@ -54,8 +54,8 @@
 	/** How often each kind is there, the most frequent first. */
 	const kinds = $derived.by(() => {
 		const names = found.map(({ guesses: [first] }) => tr(first?.name ?? 'Unknown'));
-		return [...Map.groupBy(names, (name) => name)]
-			.map(([name, { length }]) => ({ name, count: length }))
+		return [...new Set(names)]
+			.map((name) => ({ name, count: names.filter((other) => other === name).length }))
 			.sort((a, b) => b.count - a.count);
 	});
 
