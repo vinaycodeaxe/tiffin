@@ -259,7 +259,7 @@ test.describe('recipes', () => {
 		await expect(flow).toContainText('Depends on the input');
 		await page.getByRole('button', { name: 'Move up' }).last().click();
 		await expect(flow).not.toContainText('Depends on the input');
-		await expect(flow).toContainText(/Input files\s*ZIP\s*2 steps\s*Possible output\s*ZIP/);
+		await expect(flow).toContainText(/Input files\s*ZIP, APK\s*2 steps\s*Possible output\s*ZIP/);
 	});
 
 	test(
