@@ -1,7 +1,7 @@
 import { CODE_CACHE } from '#lib/cache-names.js';
 import { page } from '$app/state';
 import { phrase, renderMessage, type MessageValues, type UiMessage } from '@tiffin/core';
-import { direction, intlLocale, shield, type Locale } from './languages';
+import { direction, intlLocale, isolate, shield, type Locale } from './languages';
 
 interface Index {
 	schema: string;
@@ -182,8 +182,8 @@ export const language = new Language();
 
 const fromRight = () => direction(language.current) === 'rtl';
 
-/** For what code puts together and reads from left to right in every language, such as a position. In tr(), values do. */
-export const ltr = (text: string) => (fromRight() ? `\u2066${text}\u2069` : text);
+/** Keeps what code puts together in order, such as a position, and a file's name as a hint. In tr(), values have it. */
+export const ltr = (text: string) => (fromRight() ? isolate(text) : text);
 
 /** Only the build and the matching tool guide supply slots. Dynamic keys always require exact text. */
 export function tr(

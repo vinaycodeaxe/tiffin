@@ -46,21 +46,27 @@ export function intlLocale(lang: Locale, own: readonly string[] = []): string {
 	return new Intl.Locale(tag, { calendar, numberingSystem: 'latn' }).toString();
 }
 
-const NUMBER = String.raw`\p{Nd}+(?:[.,٫]\p{Nd}+)*`;
-/** A value with all that touches it: 45%, -3, /24, ₹500, 7:32, UTC+05:30, BEGIN:VCARD, </p>. */
-const VALUE = String.raw`(?:\w[\w:=+/.–-]*|<\/?|[-−+±~≈#@./₹$€£¥]+)?\{\w+\}(?:[\w:=+/.,%×–-]*\{\w+\})*(?:[%‰٪°+>\w]|×(?!\s?[\p{Nd}{])|[.:/–-](?=\w))*`;
 // No lookbehind in these: every page loads them, and on iOS 15 the whole app would stop there.
-const values = new RegExp(VALUE, 'gu');
-const chains = (part: string) => new RegExp(`(?:${part})(?:\\s?[×÷]\\s?(?:${part}))*`, 'gu');
-const numbers = chains(NUMBER);
-const parts = chains(`${VALUE}|${NUMBER}`);
+const NUMBER = String.raw`\p{Nd}+(?:[.,٫:/]\p{Nd}+)*`;
+const SIGN = String.raw`(?:[-−+±~≈#][₹$€£¥]?|[₹$€£¥])`;
+const UNIT = String.raw`\s?(?:%|(?:[KMGT]i?B|kB|B|px|pt|r?em|[mck]?m[²³]?|in|m?s|min|h|[kMG]?Hz|dB(?:FS)?|[dp]pi|[DP]PI|fps|BPM|[kM]bps|k?g|°C?)(?:\/\w+)?(?!\w))`;
+/** A number with something that belongs to it: 20–50 KB, 10%, 7z, 1e-6, -5, ₹500, #00ff00. */
+const AMOUNT = String.raw`${SIGN}?${NUMBER}(?:(?:[–-]${NUMBER})?${UNIT}|[A-Za-z](?:[\w.+-]*\w)?)|${SIGN}${NUMBER}`;
+/** A value with all that touches it, and its unit: 45%, -3, /24, 7:32, 12 ms, UTC+05:30, BEGIN:VCARD, </p>. */
+const VALUE = String.raw`(?:\w[\w:=+/.–-]*|<\/?|[-−+±~≈#@./₹$€£¥]+)?\{\w+\}(?:[\w:=+/.,%×–-]*\{\w+\})*(?:[%‰٪°+>\w]|×(?!\s?[\p{Nd}{])|[.:/–-](?=\w))*(?:${UNIT})?`;
+/** Latin words before it read on into it: HTTP 404, GST 18%. */
+const WORDS = String.raw`(?:-{0,2}[A-Za-z][\w.+#-]*\s){0,2}`;
+const kept = new RegExp(`${WORDS}(?:${VALUE}|${AMOUNT})`, 'gu');
+/** Also in sizes and formulas: 1080 × 1920 px, 25 ÷ 200 × 100. */
+const part = `${WORDS}(?:${VALUE}|${AMOUNT}|${NUMBER})`;
+const chains = new RegExp(`${part}(?:\\s?[×÷]\\s?${part})*`, 'gu');
 const LETTERS = /[\u0590-\u065f\u066e-\u06ef\u06fa-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 
 /**
  * Invisible marks that keep a part of a text together, whatever the text around it does. It runs from right to left if it has
  * letters that do. The first letter doesn't say that: in Urdu, “Compress PDF” begins with “PDF”.
  */
-function isolate(text: string): string {
+export function isolate(text: string): string {
 	// What only joins it to the text before, such as “ · ”, stays there.
 	const at = /^(?:[\s·:,،;—–]*\s)?/.exec(text)![0].length;
 	const own = text.slice(at);
@@ -69,20 +75,28 @@ function isolate(text: string): string {
 }
 
 /**
- * For languages that are read from right to left. Without this, browsers show 1080 × 1920 as 1920 × 1080 and report-2.pdf as
- * pdf.2-report there, and a name pulls the number after it to its own side.
+ * For languages that are read from right to left. Without this, browsers show 1080 × 1920 as 1920 × 1080, report-2.pdf as
+ * pdf.2-report and 100 KB as KB 100 there, and a name pulls the number after it to its own side.
  */
-export const shield: Fill = (text, put) =>
-	text.replace(put ? parts : numbers, (found, at: number) => {
-		const before = text.slice(0, at);
-		// Right after a word, a hyphen or a slash belongs to that word.
-		const joint = LETTERS.test(before.slice(-1)) ? /^[^\p{Nd}\w{]*/u.exec(found)![0] : '';
-		const part = found.slice(joint.length);
-		const sizes = part.includes('×') && !/[×÷]\s?$/.test(before);
-		if (sizes) return joint + isolate(put?.(part) ?? part);
-		// A formula with words in it reads like the rest of the text, and so does a number.
-		return put ? joint + part.replace(values, (value) => isolate(put(value))) : found;
+export const shield: Fill = (text, put = (part) => part) =>
+	text.replace(chains, (found, at: number) => {
+		if (/^[\p{Nd}.,٫:/]+$/u.test(found)) return found;
+		const before = text.slice(Math.max(0, at - 3), at);
+		// Marked already, or the end of a name such as smime.p7m.
+		if (/\u2066$/.test(before) || (/\w$/.test(before) && !found.includes('{'))) return put(found);
+		const own = found.slice(joint(before, found).length);
+		const start = found.slice(0, -own.length);
+		if (own.includes('×') && !/[×÷]\s?$/.test(before)) return start + isolate(put(own));
+		// A formula with words in it reads like the rest of the text.
+		return start + own.replace(kept, (one) => isolate(put(one)));
 	});
+
+/** A hyphen, slash or point that joins a number to the word before it. After the Arabic “and”, it's a sign. */
+function joint(before: string, found: string): string {
+	if (/[+−-]$/.test(before)) return /^[^\p{Nd}\w{]*/u.exec(found)![0];
+	const word = /[\p{L}\p{M}]$/u.test(before) && !/(?:^|\s)و$/.test(before);
+	return word ? /^[-–−/.@]*/.exec(found)![0] : '';
+}
 
 /** Without invisible marks, for what leaves the page: copies, titles, and names and texts in files. */
 export const plain = (text: string) =>

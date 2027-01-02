@@ -52,11 +52,40 @@ it('leaves out what only joins a value to the text before it', () => {
 });
 
 it('keeps the width in front of the height', () => {
-	expect(shown('أطلس · 1080 × 1920 px')).toBe('أطلس · [1080 × 1920| px');
-	expect(shown('جواز — 3.5×4.5 cm، 20–50 KB')).toBe('جواز — [3.5×4.5| cm، 20–50 KB');
+	expect(shown('أطلس · 1080 × 1920 px')).toBe('أطلس · [1080 × 1920 px|');
 	expect(shown('عکس ۴۰۰۰\u00a0×\u00a0۳۰۰۰ پیکسلی')).toBe('عکس [۴۰۰۰\u00a0×\u00a0۳۰۰۰| پیکسلی');
 	expect(shown('نحو {w} × {h} بكسل', { w: 1080, h: 1920 })).toBe('نحو [1080 × 1920| بكسل');
 	expect(shown('ورق {size}', { size: 'مخصص 210 × 297' })).toBe('ورق <مخصص [210 × 297||');
+});
+
+it('keeps a unit behind its number', () => {
+	expect(shown('اختر 100 KB أو 1 MB.')).toBe('اختر [100 KB| أو [1 MB|.');
+	expect(shown('جواز — 3.5×4.5 cm، 20–50 KB')).toBe('جواز — [3.5×4.5 cm|، [20–50 KB|');
+	expect(shown('نسبة 10% شائعة')).toBe('نسبة [10%| شائعة');
+	expect(shown('خلال {ms} ms، بسرعة {n} MB/s', { ms: 12, n: 3 })).toBe(
+		'خلال [12 ms|، بسرعة [3 MB/s|'
+	);
+	expect(shown('{value}{max} KB', { value: 'الحد الأقصى ', max: 500 })).toBe(
+		'<الحد الأقصى [500 KB||'
+	);
+	expect(shown('خلال \u2066{ms} ms\u2069', { ms: 12 })).toBe('خلال [12 ms|');
+	expect(shown('فتح RAR أو 7z، بدقة 1080p')).toBe('فتح RAR أو [7z|، بدقة [1080p|');
+	expect(shown('من −100% إلى +12، مثل 1e-6')).toBe('من [−100%| إلى [+12|، مثل [1e-6|');
+	expect(shown('رفع ₹10,000 أو \u200e#7ea6cf')).toBe('رفع [₹10,000| أو \u200e[#7ea6cf|');
+	expect(shown('بين -24 و+12 dB، و$2')).toBe('بين [-24| و[+12 dB|، و[$2|');
+	// A number by itself needs nothing.
+	for (const text of ['3 ملفات PDF 2.0', 'الصفحات 1-2، عند 7:32', 'الملف smime.p7m'])
+		expect(shown(text)).toBe(text);
+});
+
+it('keeps Latin words together with the number after them', () => {
+	expect(shown('شرائح GST 18% و5%')).toBe('شرائح [GST 18%| و[5%|');
+	expect(shown('تعذّر التحميل (HTTP {status}).', { status: 404 })).toBe(
+		'تعذّر التحميل ([HTTP 404|).'
+	);
+	expect(shown('قيمة \u200e-F {name}: {n}', { name: 'a.txt', n: 2 })).toBe(
+		'قيمة \u200e[-F a.txt|: [2|'
+	);
 });
 
 it('keeps a formula of numbers together, but not one with words in it', () => {
