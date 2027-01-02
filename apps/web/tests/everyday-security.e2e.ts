@@ -371,6 +371,8 @@ test('Chmod calculator keeps boxes, number, letters and command together @smoke'
 	await box('setgid').check();
 	await command.fill('chmod 755 folder');
 	await expect(page.getByText('It makes 2755 out of 2775.')).toBeVisible();
+	// The one from before is gone with the old page.
+	await captureClipboard(page);
 	await button(page, 'Copy command').click();
 	expect(await clipboard()).toBe('chmod 2755 folder');
 	await button(page, 'Reset').click();
