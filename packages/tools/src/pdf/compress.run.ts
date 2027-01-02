@@ -11,6 +11,7 @@ import { phrase, formatBytes, renameFile, ToolError, uiLabel, type RunContext, t
 import { unzlibSync } from 'fflate';
 import { createCanvas, ctx2d, resizeTo } from '../lib/image';
 import { dropUnused, loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
+import { numbersIn } from '../lib/pdf-functions';
 import { plainPhoto, stripPdfMetadata } from '../lib/pdf-metadata';
 import { unpredict } from '../lib/pdf-pixels';
 import { fitsSignature, flattenSignatures } from '../lib/pdf-signatures';
@@ -54,6 +55,13 @@ function numberOf(dict: PDFDict, key: string, doc: PDFDocument): number | undefi
 	const v = dict.get(N(key));
 	const r = v instanceof PDFRef ? doc.context.lookup(v) : v;
 	return r instanceof PDFNumber ? r.asNumber() : undefined;
+}
+
+/** A Decode array that changes nothing is as good as none. Any other gives the values a new meaning. */
+function readsAsStored(dict: PDFDict, comps: number): boolean {
+	const decode = dict.lookup(N('Decode'));
+	const values = numbersIn(decode);
+	return !decode || (values?.length === comps * 2 && values.every((v, i) => v === i % 2));
 }
 
 async function decodeStreamImage(
@@ -122,7 +130,7 @@ async function compressImages(doc: PDFDocument, preset: Preset, ctx: RunContext)
 		const bpc = numberOf(dict, 'BitsPerComponent', doc) ?? 8;
 		const comps = components(doc, dict.get(N('ColorSpace')));
 		const unsafe =
-			!comps || bpc !== 8 || dict.has(N('ImageMask')) || dict.has(N('Decode')) || dict.has(N('Mask')) || width * height < 40_000 || stream.contents.length < 16_000;
+			!comps || bpc !== 8 || dict.has(N('ImageMask')) || !readsAsStored(dict, comps) || dict.has(N('Mask')) || width * height < 40_000 || stream.contents.length < 16_000;
 		if (unsafe) {
 			stats.skipped++;
 			continue;
@@ -158,7 +166,7 @@ async function compressImages(doc: PDFDocument, preset: Preset, ctx: RunContext)
 			Filter: 'DCTDecode'
 		};
 		const next = doc.context.stream(jpeg, entries as never);
-		for (const key of ['SMask', 'Intent', 'Interpolate', 'OC', 'Metadata']) {
+		for (const key of ['SMask', 'Matte', 'Intent', 'Interpolate', 'OC', 'Metadata']) {
 			const v = dict.get(N(key));
 			if (v) next.dict.set(N(key), v);
 		}
