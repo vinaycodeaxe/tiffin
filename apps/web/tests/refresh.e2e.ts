@@ -67,14 +67,18 @@ async function kept(page: Page) {
 }
 const nothing = { files: 0, described: false };
 
-/** Notes whether the page ever looks as if it had no task. */
-const watchForEmpty = (page: Page) =>
-	page.addInitScript(() => {
+/** Notes whether the page ever looks as if it had no task, or as if its task had no result. */
+const watchForEmpty = (page: Page, result = false) =>
+	page.addInitScript((result) => {
 		new MutationObserver(() => {
-			const drop = document.querySelector('main .drop');
-			if (drop?.checkVisibility({ visibilityProperty: true })) window.empty = true;
+			// The browser draws nothing until it has the styles.
+			const styles = document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]');
+			if ([...styles].some((link) => !link.sheet && !link.disabled)) return;
+			const part = document.querySelector(result ? '.workspace' : 'main .drop');
+			if (!part?.checkVisibility({ visibilityProperty: true })) return;
+			if (!result || !document.querySelector('.results')) window.empty = true;
 		}).observe(document, { childList: true, subtree: true, attributes: true });
-	});
+	}, result);
 
 /** In “Your recipes”: /recipes/run?id=a. */
 const saveRecipe = (page: Page) =>
@@ -248,20 +252,15 @@ test('a quick result stays on its page until it’s saved, and counts once', asy
 	browserName
 }) => {
 	const tools = await scriptTools(page);
-	await page.addInitScript(() => {
-		new MutationObserver(() => {
-			const shown = document
-				.querySelector('.workspace')
-				?.checkVisibility({ visibilityProperty: true });
-			if (shown && !document.querySelector('.results')) window.empty = true;
-		}).observe(document, { childList: true, subtree: true, attributes: true });
-	});
+	await watchForEmpty(page, true);
 	await page.goto('tools/compress-image');
 	await quickly(page, tools, 'one.png');
 	await press(page, 'Clear');
 	await quickly(page, tools, 'two.png');
 	await tools.pass(4);
 	await expect.poll(() => kept(page)).toEqual({ files: 2, described: true });
+	// That was before there was a result.
+	expect(await page.evaluate(() => window.empty)).toBe(true);
 
 	const place = () =>
 		results(page).evaluate((card) => Math.round(card.getBoundingClientRect().top));
