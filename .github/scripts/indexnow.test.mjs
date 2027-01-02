@@ -12,7 +12,12 @@ const env = {
 	GITHUB_SHA: revision,
 	INDEXNOW_PUBLIC_KEY: key
 };
-const pages = ['/', '/tools/compress-pdf', '/recipes/form-upload-photo'];
+const pages = [
+	'/',
+	'/tools/compress-pdf',
+	'/hi/tools/compress-pdf',
+	'/recipes/form-upload-photo'
+];
 const event = { repository: { default_branch: 'main' }, inputs: { paths: pages.join(',') } };
 
 function fixture(override = () => undefined, listed = pages) {
@@ -42,9 +47,11 @@ test('checks only the selected pages and sends one fixed, non-redirecting reques
 	const { calls, request, posts } = fixture();
 	const input = {
 		...event,
-		inputs: { paths: '/, /tools/compress-pdf\r\n/recipes/form-upload-photo' }
+		inputs: {
+			paths: '/, /tools/compress-pdf\r\n/hi/tools/compress-pdf,/recipes/form-upload-photo'
+		}
 	};
-	assert.equal(await notify(input, env, request), 'IndexNow: 200 received (3 URLs).');
+	assert.equal(await notify(input, env, request), 'IndexNow: 200 received (4 URLs).');
 	const urlList = pages.map((p) => site + p);
 	assert.deepEqual(
 		calls.filter((c) => c.method === 'HEAD').map((c) => c.url),
@@ -94,7 +101,9 @@ test('wrong dispatch context, invalid proof and unsafe paths fail before any req
 		'/tools#saved',
 		'/tools?file=foo',
 		'/tools/',
-		'/tools;echo'
+		'/tools;echo',
+		'/hi/about',
+		'/hi//tools'
 	])
 		await assert.rejects(notify({ ...event, inputs: { paths } }, env, request), /public paths/);
 	assert.equal(calls.length, 0);
