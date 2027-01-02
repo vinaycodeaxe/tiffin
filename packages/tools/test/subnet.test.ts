@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderMessage } from '@tiffin/core';
-import { blocksOf, classOf, CLOUDS, factsOf, fit, kindOf, lastOf, maskOf, merge, networkOf, overlapsIn, readAddress, readList, readNeeds, readNetwork, reverseZone, showAddress, showNetwork, showWhole, sizeOf, split } from '../src/lib/subnet';
+import { blocksOf, classOf, CLOUDS, factsOf, fit, halvingsOf, kindOf, lastOf, maskOf, merge, networkOf, overlapsIn, readAddress, readList, readNeeds, readNetwork, reverseZone, showAddress, showNetwork, showWhole, sizeOf, split } from '../src/lib/subnet';
 
 const network = (text: string) => readNetwork(text).network;
 const show = (text: string) => showNetwork(network(text));
@@ -93,6 +93,19 @@ describe('splitting', () => {
 		};
 		expect([size(), size('aws'), size('google')]).toEqual([27, 26, 26]);
 		expect(() => readNeeds('Office')).toThrow();
+		const needs = (text: string) => readNeeds(text).map(({ name, devices }) => `${name || '-'} ${devices}`);
+		expect(needs('1st floor 50, 2nd floor 30')).toEqual(['1st floor 50', '2nd floor 30']);
+		expect(needs('2nd floor room 3: 50, 20 on floor 4')).toEqual(['2nd floor room 3 50', 'on floor 4 20']);
+		expect(needs('Office 1,500, Guests 200')).toEqual(['Office 1500', 'Guests 200']);
+		expect(needs('1,500\n200')).toEqual(['- 1500', '- 200']);
+		expect(needs('100,200,300')).toEqual(['- 100', '- 200', '- 300']);
+		expect(needs('50pcs, Floor 2: 20')).toEqual(['pcs 50', 'Floor 2 20']);
+		// Parts that a cloud wouldn't take aren't offered.
+		expect(halvingsOf(network('10.0.0.0/24'), CLOUDS.aws)).toEqual([1, 2, 3, 4]);
+		expect(halvingsOf(network('10.0.0.0/24'))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+		expect(halvingsOf(network('2001:db8::/56'), CLOUDS.aws)).toEqual([4, 8]);
+		expect(halvingsOf(network('2001:db8::/56'), CLOUDS.azure)).toEqual([8]);
+		expect(halvingsOf(network('10.0.0.0/28'), CLOUDS.aws)).toEqual([]);
 	});
 });
 
@@ -102,6 +115,8 @@ describe('ranges and lists', () => {
 		expect(merged('10.0.0.5-20')).toEqual(merged('10.0.0.5 to 10.0.0.20'));
 		expect(merged('2001:db8::fffe – 2001:db8::1:3')).toEqual(['2001:db8::fffe/127', '2001:db8::1:0/126']);
 		expect(merged('0.0.0.0 - 255.255.255.255')).toEqual(['0.0.0.0/0']);
+		expect(readList('10.0.0.0/24 10.0.1.0/24  2001:db8::/32 2001:db9::/32, 10.0.2.0/24 Guests').map((item) => item.text)).toEqual(['10.0.0.0/24', '10.0.1.0/24', '2001:db8::/32', '2001:db9::/32', '10.0.2.0/24 Guests']);
+		expect(merged('192.168.1.10 255.255.255.0')).toEqual(['192.168.1.0/24']);
 		expect(() => readList('10.0.0.9 - 10.0.0.1')).toThrow();
 		expect(() => readList('10.0.0.9 - ::1')).toThrow();
 	});

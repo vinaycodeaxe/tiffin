@@ -101,7 +101,7 @@ test('Password strength checker marks what makes a password easy, and keeps noth
 	await field.fill('Canary@1995');
 	await expect(panel.getByText('Weak', { exact: true })).toBeVisible();
 	const parts = panel.getByRole('listitem').filter({ has: page.locator('.text') });
-	await expect(parts).toHaveText([/^••••••\s*Word/, /^•\s*Symbol\s*$/, /^••••\s*Year/]);
+	await expect(parts).toHaveText([/^••••••\s*A word/, /^•\s*A symbol\s*$/, /^••••\s*A year/]);
 	await expect(panel).not.toContainText('Canary');
 	await expect(panel).toContainText('From a stolen list, badly protected');
 	await layout(page);
@@ -119,6 +119,12 @@ test('Password strength checker marks what makes a password easy, and keeps noth
 	for (const piece of ['A name', 'A symbol', 'A year']) await button(page, piece).click();
 	await expect(field).toHaveValue(/^[A-Z][a-z]+[^\w\s]?_?(?:19|20)\d\d$/);
 	await expect(parts).toHaveText([/A name/, /A symbol/, /A year/]);
+	// What comes all at once is somebody's own, and nobody should read it over their shoulder.
+	await expect(field).toHaveAttribute('type', 'text');
+	await field.fill('Own-Secret-77');
+	await expect(field).toHaveAttribute('type', 'password');
+	await button(page, 'First name').click();
+	await expect(field).toHaveValue(/^[A-Z][a-z]+$/);
 	await field.press('ControlOrMeta+a');
 	await field.pressSequentially('m9');
 	await expect(field).toHaveAttribute('type', 'password');
@@ -217,6 +223,8 @@ test('CVSS calculator scores an answer at a time, and reads vectors back @smoke'
 	);
 	// With the keyboard, and in a part that's closed at first.
 	await page.getByRole('heading', { name: 'What’s known today' }).click();
+	// It stays open while the choices above it change.
+	await page.getByRole('radio', { name: /^Passive/ }).check();
 	await page.getByRole('radio', { name: /^Attacked/ }).focus();
 	await page.keyboard.press('ArrowDown');
 	await expect(score).toContainText(/CVSS-BT/);
@@ -230,6 +238,7 @@ test('CVSS calculator scores an answer at a time, and reads vectors back @smoke'
 	await expect(page.getByRole('radio', { name: 'CVSS 3.1' })).toBeChecked();
 	await expect(score).toContainText('7.0');
 	await expect(score).toContainText('Base Score 7.5 · Temporal Score 7.0');
+	await expect(page.locator('pre')).toContainText('Harm where it’s greatest');
 	await expect(page.locator('pre')).toContainText(
 		'- Can the attacker read data? Everything, or what matters most.'
 	);
@@ -332,10 +341,13 @@ test('Chmod calculator keeps boxes, number, letters and command together @smoke'
 	await expect(page.getByText('It makes 750 out of 1777.')).toBeVisible();
 	await shows('750', 'rwxr-x---', 'chmod -R g-w,o= "My folder"');
 	await layout(page);
+	// It's copied as it was typed: as a number, it would do something else to the files inside.
+	const clipboard = await captureClipboard(page);
+	await button(page, 'Copy command').click();
+	expect(await clipboard()).toBe('chmod -R g-w,o= "My folder"');
 	await box('Group Can write').check();
 	await shows('770', 'rwxrwx---', 'chmod -R 770 "My folder"');
 	await expect(page.getByText('chmod -R ug=rwX,o= "My folder"', { exact: true })).toBeVisible();
-	const clipboard = await captureClipboard(page);
 	await button(page, 'Copy command').click();
 	expect(await clipboard()).toBe('chmod -R 770 "My folder"');
 

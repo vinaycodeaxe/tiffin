@@ -64,6 +64,47 @@ Also www.example.com/offer?id=5, http://localhost:8080/a and ftp://files.example
 		expect(only('https://a.example.com/x,https://b.example.com/y;http://c.example.com|https://web.archive.org/web/2020/https://d.example.com/', 'Web links')).toEqual(['https://a.example.com/x', 'https://b.example.com/y', 'http://c.example.com', 'https://web.archive.org/web/2020/https://d.example.com/']);
 		expect(only('{"url":"https:\\/\\/example.com\\/a","to":"x@example.com"}', 'Web links')).toEqual(['https://example.com/a']);
 	});
+	it('reads tables with line breaks in a cell, with a title, or with one row', () => {
+		const csv = 'Name,Address,Website,Email\nAsha,"12 MG Road\nPune",https://asha.example.com/shop,asha@example.com\nRavi,Delhi,https://ravi.example.com/shop,ravi@example.org';
+		for (const text of [csv, `Contacts 2027\n\n${csv}`, csv.split('\n')[3]!]) {
+			expect(only(text, 'Web links')).toContain('https://ravi.example.com/shop');
+			expect(only(text, 'Email addresses')).toContain('ravi@example.org');
+		}
+		expect(only(csv, 'Email addresses')).toEqual(['asha@example.com', 'ravi@example.org']);
+	});
+	it('takes no sentence, HTML or program for a table', () => {
+		expect(only('Hi, all\nThe map: https://www.google.com/maps/@12.9,77.5,15z\nBye, Asha', 'Web links')).toEqual(['https://www.google.com/maps/@12.9,77.5,15z']);
+		const html = ['a', 'b'].map((name) => `<a href="https://example.com/${name}?x=1&amp;y=2">${name}</a>`).join('\n');
+		expect(only(html, 'Web links')).toEqual(['https://example.com/a?x=1&y=2', 'https://example.com/b?x=1&y=2']);
+		expect(only('[02-Jan-2027 10:00:00 UTC] PHP Warning: x in C:\\inetpub\\blog.example.com\\index.php on line 5', 'Domains')).toEqual([]);
+		expect(only('import java.util.Map;', 'Domains')).toEqual([]);
+		expect(only('IP client.example.net.52144 > web1.example.com.443: Flags [S]', 'Domains')).toEqual(['client.example.net', 'web1.example.com']);
+		expect(only('Asha@Example.Com, ravi@Gmail.Com', 'Email addresses')).toEqual(['Asha@Example.Com', 'ravi@Gmail.Com']);
+	});
+	it('undoes what JSON writes with a backslash', () => {
+		const json = String.raw`{"text":"Contacts:\nasha@example.com\nhttps://example.com/form","from":"Ravi \u003cravi@example.com\u003e","url":"https://example.com/search?q=tiffin\u0026page=2","html":"<a href=\"https://example.com/a\">this</a>"}`;
+		expect(only(json, 'Email addresses')).toEqual(['asha@example.com', 'ravi@example.com']);
+		expect(only(json, 'Web links')).toEqual(['https://example.com/form', 'https://example.com/search?q=tiffin&page=2', 'https://example.com/a']);
+		expect(only(`2027-01-02 INFO ${json}`, 'Email addresses')).toEqual(['asha@example.com', 'ravi@example.com']);
+	});
+	it('reads links as Markdown and Slack write them', () => {
+		expect(only('[https://example.com](https://evil.example.net/login)', 'Web links')).toEqual(['https://example.com', 'https://evil.example.net/login']);
+		expect(only('[github.com/asha/tiffin](https://github.com/asha/tiffin)', 'Web links')).toEqual(['github.com/asha/tiffin', 'https://github.com/asha/tiffin']);
+		expect(only('<https://example.com/doc|the doc>, <mailto:asha@example.com|Asha>', 'Web links')).toEqual(['https://example.com/doc']);
+		expect(only('<https://example.com/doc|the doc>, <mailto:asha@example.com|Asha>', 'Email addresses')).toEqual(['asha@example.com']);
+		expect(only('http://[2001:db8::9]:8080/a.html?id=5', 'Web links')).toEqual(['http://[2001:db8::9]:8080/a.html?id=5']);
+	});
+	it('finds links and numbers in texts without blanks, or with other digits', () => {
+		expect(only('请访问https://example.com/a，谢谢。請看example.cn/b', 'Web links')).toEqual(['https://example.com/a', 'example.cn/b']);
+		expect(only('詳細はhttps://example.jp/news/1をご覧ください。', 'Web links')).toEqual(['https://example.jp/news/1']);
+		for (const link of ['https://ja.wikipedia.org/wiki/ひらがな', 'https://www.google.com/search?q=ひらがな', 'https://example.jp/2027-お正月']) expect(only(link, 'Web links')).toEqual([link]);
+		expect(only('https://example.pk/b۔', 'Web links')).toEqual(['https://example.pk/b']);
+		expect(only('फ़ोन: ९८७६५४३२१०, 9876543210', 'Phone numbers')).toEqual(['९८७६५४३२१०']);
+	});
+	it('knows which addresses with an @ are for mail', () => {
+		expect(only('Sales:sales@example.com, Correo:info@example.es root@server.local', 'Email addresses')).toEqual(['sales@example.com', 'info@example.es', 'root@server.local']);
+		expect(itemsIn('<img src="/img/logo@2x.png"> Started user@1000.service admin:secret@example.com')).toEqual([]);
+	});
 	it('finds phone numbers, and no other long numbers', () => {
 		const text = 'Asha: +91 98765 43210, office 022-2345 6789 or 9876543210. Order no. 123456789012, 2024-01-26, 203.0.113.17, https://example.com/9876543211 d41d8cd98f00b204e98009987654321f CVE-2014-0160 CVE-2017-11882';
 		expect(only(text, 'Phone numbers')).toEqual(['+91 98765 43210', '022-2345 6789']);
@@ -78,8 +119,9 @@ Also www.example.com/offer?id=5, http://localhost:8080/a and ftp://files.example
 		expect(itemsIn(items.map(safely).join('\n')).map((item) => item.text)).toEqual(items.map((item) => item.text));
 	});
 	it('stays quick with a large text', () => {
-		for (const part of ['a.', 'a@', '#a', '1.2.3.', ':a:', 'http://', 'a-', 'f', '( ', 'www.a.com/?'])
+		for (const part of ['a.', 'a@', '#a', '1.2.3.', ':a:', 'http://', 'a-', 'f', '( ', 'www.a.com/?', '"a,', '[{"a":', '<http:'])
 			expect(itemsIn(part.repeat(100_000 / part.length)).length, part).toBeLessThan(10);
+		expect(itemsIn(`https://example.com/a${','.repeat(100_000)}b`).length).toBeLessThan(5);
 		expect(KINDS).toHaveLength(9);
 	}, 20_000);
 });

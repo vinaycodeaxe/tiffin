@@ -4,7 +4,7 @@
  */
 import { parse as splitHost } from 'tldts';
 import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
-import { INSIDE, isAddress, LONGEST_NAME, withoutEnd } from '../lib/found-links';
+import { INSIDE, isAddress, LONGEST_NAME, PART, tidyLink } from '../lib/found-links';
 import { refang } from './defang';
 import { cheapEndings, knownSites, officialWords, openHosts, shorteners, type KnownSite } from './known-sites';
 import { LOOKALIKES } from './lookalike-letters';
@@ -49,6 +49,9 @@ const [MOST, LONGEST] = [1000, 8000];
 const ordinary = new Map(Object.entries(LOOKALIKES).flatMap(([like, letters]) => [...letters].map((letter) => [letter, like] as const)));
 /** What takes no room, or turns the direction of the text: nobody sees it. */
 const HIDDEN = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\u{e0000}-\u{e007f}]/gu;
+/** Persian and the scripts of India need these two between their letters, and emoji between their parts. */
+const SCRIPTS_THAT_JOIN = ['Arabic', 'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala'].map((name) => `\\p{Script=${name}}`).join('');
+const JOINED = new RegExp(`([${SCRIPTS_THAT_JOIN}\\p{M}\\p{Extended_Pictographic}])[\\u200c\\u200d]+(?=[${SCRIPTS_THAT_JOIN}\\p{Extended_Pictographic}])`, 'gu');
 const codeOf = (c: string) => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
 /** Alphabets with such letters, by the codes that Intl.DisplayNames knows their names for. */
 const SCRIPTS = Object.entries({ Cyrl: 'Cyrillic', Grek: 'Greek', Armn: 'Armenian', Cher: 'Cherokee', Geor: 'Georgian', Copt: 'Coptic', Latn: 'Latin', Hebr: 'Hebrew', Arab: 'Arabic', Lisu: 'Lisu' }).map(([code, name]) => [code, new RegExp(`\\p{Script=${name}}`, 'u')] as const);
@@ -133,7 +136,7 @@ function ownerOf(domain: string): KnownSite | undefined {
 	const [label = '', ...ending] = domain.split('.');
 	const last = ending.at(-1) ?? '';
 	// Some have their name in every country.
-	const isCountry = last.length === 2 && (ending.length === 1 || /^(?:co|com|net|org)$/.test(ending[0]!));
+	const isCountry = last.length === 2 && !cheapEndings.has(last) && (ending.length === 1 || /^(?:co|com)$/.test(ending[0]!));
 	return own.get(domain) ?? own.get(`.${last}`) ?? (isCountry ? own.get(`${label}.*`) : undefined);
 }
 
@@ -160,7 +163,7 @@ function knownIn(label: string, isStrict = false): { site: KnownSite; how: Liken
 /** Only banks and only public bodies get an address with one of these endings. */
 const RESERVED = /(?:^|\.)(bank\.in|gov\.in|nic\.in|mil\.in)$/;
 /** In other countries, too. Nobody can register a known name there just like that. */
-const IS_OFFICIAL = /(?:^|\.)(?:gov|mil|edu|bank)(?:\.[a-z]{2})?$|\.(?:gob|gouv|gv|govt|go|ac)\.[a-z]{2}$/;
+const IS_OFFICIAL = /\.(?:gov|mil|edu|bank)(?:\.[a-z]{2})?$|\.(?:gob|gouv|gv|govt|go|ac)\.[a-z]{2}$/;
 
 function signsOfName(host: string, domain: string, front: string, path: string): Sign[] {
 	if (ownerOf(domain) || RESERVED.test(domain) || IS_OFFICIAL.test(domain)) return [];
@@ -184,9 +187,11 @@ function signsOfName(host: string, domain: string, front: string, path: string):
 
 /** What installs or runs something when it's opened. */
 const RUNS = /\.(apk|xapk|apks|apkm|exe|msi|msix|appx|scr|pif|bat|cmd|ps1|vbs|vbe|wsf|hta|jar|lnk|reg|dmg|pkg|deb|rpm|iso|img|vhd|docm|xlsm|pptm|mobileconfig)$/i;
+/** In one country or another, and not just anything that begins like this. */
+const GOOGLE = /^(?:www\.)?google\.(?:com|(?:com?\.)?[a-z]{2})$/;
 /** Sites that only pass people on, such as from a search result, and where they keep the address. */
 const PASSES: [host: RegExp, path: RegExp, keys: string[]][] = [
-	[/^(?:www\.)?google\.[a-z.]+$/, /^\/url$/, ['q', 'url']],
+	[GOOGLE, /^\/url$/, ['q', 'url']],
 	[/^(?:lm?|l)\.(?:facebook|instagram|messenger|threads)\.(?:com|net)$/, /^/, ['u']],
 	[/\.safelinks\.protection\.outlook\.com$/, /^/, ['url']],
 	[/^(?:www\.)?youtube\.com$/, /^\/redirect$/, ['q']],
@@ -225,10 +230,12 @@ function innerLink(url: URL): { link: string; isPassed: boolean } | undefined {
 	const defence = /^\/v3\/__(.+?)__;/.exec(url.pathname)?.[1];
 	if (host === 'urldefense.com' && defence) return { link: decoded(defence).replace(/^(https?:)\/(?!\/)/, '$1//'), isPassed: true };
 	if (host === 'urldefense.proofpoint.com') return { link: decoded((url.searchParams.get('u') ?? '').replace(/-/g, '%').replace(/_/g, '/')), isPassed: true };
-	const amp = /^(?:www\.)?google\.[a-z.]+$/.test(host) && /^\/amp\/(s\/)?(.+)/.exec(url.pathname);
+	// Whoever owns a name such as google.com.secure.top could make any link look as if it went to a bank.
+	const isGoogle = GOOGLE.test(host) && ownerOf(host.replace(/^www\./, ''))?.name === 'Google';
+	const amp = isGoogle && /^\/amp\/(s\/)?(.+)/.exec(url.pathname);
 	if (amp) return { link: `http${amp[1] ? 's' : ''}://${amp[2]}`, isPassed: true };
 	for (const [hosts, paths, keys] of PASSES) {
-		if (!hosts.test(host) || !paths.test(url.pathname)) continue;
+		if (!hosts.test(host) || !paths.test(url.pathname) || (hosts === GOOGLE && !isGoogle)) continue;
 		const link = keys.map((key) => url.searchParams.get(key)).find((value) => value && /[.:]/.test(value));
 		if (link) return { link: addressIn(link) ?? `https://${link}`, isPassed: true };
 	}
@@ -250,9 +257,17 @@ function asWritten(link: string): { user: string; host: string } {
 	return { user: at < 0 ? '' : whole.slice(0, at), host: whole.slice(at + 1).replace(/:\d*$/, '') };
 }
 
+/** Safari 16, the last one for some iPhones, has no other way to ask. */
+function parsed(link: string): URL | undefined {
+	try {
+		return new URL(link);
+	} catch {
+		return undefined;
+	}
+}
 /** Everything about one address. `hasScheme`: http or https was written, and not only added here. */
 function checkSite(link: string, written: string, hasScheme: boolean, deep: number, nameOf: (script: string) => string): CheckedLink | undefined {
-	const url = URL.parse(link);
+	const url = parsed(link);
 	if (!url?.hostname || url.hostname.length > LONGEST_NAME) return undefined;
 	const host = url.hostname.replace(/\.$/, '');
 	const { domain: registered, isPrivate: isShared, publicSuffix, isIp } = splitHost(host, { allowPrivateDomains: true, validateHostname: false });
@@ -268,7 +283,7 @@ function checkSite(link: string, written: string, hasScheme: boolean, deep: numb
 	if (next && inner.isPassed) return { ...next, written, through: [shown, ...next.through] };
 
 	if (user) add(true, uiLabel('A name before an @'), uiLabel('The browser takes everything before the @ for a sign-in name and goes to {domain}.'), { domain: shown });
-	const hidden = [...new Set(link.match(HIDDEN))];
+	const hidden = [...new Set(link.replace(JOINED, '$1').match(HIDDEN))];
 	if (hidden.length) add(true, uiLabel('Characters that can’t be seen'), uiLabel('Hidden in the link: {codes}. Nobody needs them in an address.'), { codes: hidden.map(codeOf).join(', ') });
 	const visible = typed.replace(HIDDEN, '').replace(/\.$/, '');
 	if (isIp) {
@@ -276,7 +291,10 @@ function checkSite(link: string, written: string, hasScheme: boolean, deep: numb
 		if (visible.toLowerCase() === host && !isPrivate(host)) add(true, uiLabel('Numbers instead of a name'), uiLabel('Banks, shops and public bodies have a name in their address, not just numbers.'));
 	} else {
 		const typedName = decoded(visible).normalize('NFC').toLowerCase();
-		const foreign = [...new Set([...readableHost(host)].filter((c) => c > '\x7f' && ordinary.has(c)))];
+		const spelled = plain(readableHost(host));
+		const isKnown = names.some(({ word, isAlone }) => (isAlone ? spelled.split(/[.-]/).includes(word) : spelled.includes(word)));
+		// Polish, Turkish and others write with these. They only deceive where they imitate a name.
+		const foreign = [...new Set([...readableHost(host)].filter((c) => c > '\x7f' && ordinary.has(c) && (isKnown || !/[ıłøđœæþðħŋŧßəɛɔ]/.test(c))))];
 		const isMixed = readableHost(host).split('.').some((label) => foreign.some((c) => label.includes(c)) && (/[a-z]/.test(label) || /^[\x00-\x7f]+$/.test(plain(label))));
 		if (foreign.length && isMixed) add(true, uiLabel('Letters from another alphabet'), uiLabel('These only look like ordinary letters: {letters}. For the browser, it’s another address: {real}.'), { letters: byAlphabet(foreign, nameOf), real: host });
 		else if (/%/.test(visible) || (typedName !== readableHost(host).normalize('NFC') && typedName !== host)) add(true, ...DISGUISED, { written: visible.slice(0, 80), address: readableHost(host) });
@@ -336,9 +354,10 @@ export function checkLink(link: string, text = '', nameOf = (script: string) => 
 /** An address with its scheme, a bare one, or what a mail program wrote as "text <address>". Payment codes often have blanks in their names. */
 const FOUND = new RegExp(
 	`\\b(?:upi|gpay|tez|phonepe|paytmmp|paytm|bhim|cred|credpay):\\/\\/[^\\s<>]+(?:[ \\t][^\\n&<>]{0,100}(?:&[\\w.]+=[^\\s&<>]*)+)*` +
-		`|(?:(?:https?|ftp):[\\\\/]*|[a-z][a-z\\d+.-]{1,24}:\\/\\/|javascript:|data:text\\/|intent:)${INSIDE}+` +
-		`|(?<![\\p{L}\\p{M}\\p{N}@._/-])(?:[\\p{L}\\p{M}\\p{N}_](?:[\\p{L}\\p{M}\\p{N}_\\u200b-\\u200d-]{0,62}[\\p{L}\\p{M}\\p{N}_])?\\.)+(?:xn--[a-z\\d-]+|[\\p{L}\\p{M}]{2,24})(?::\\d{2,5})?(?![\\p{L}\\p{N}@])(?:[/?#]${INSIDE}*)?` +
-		`|(?<![\\d.:/@-])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\d.]*\\d)(?::\\d{2,5})?(?:[/?#]${INSIDE}*)?`,
+		`|(?:(?:https?|ftp):[\\\\/]*|[a-z][a-z\\d+.-]{1,24}:\\/\\/)[^\\s<>"'“”‘’«»\`\\\\/?#]+(?:[\\\\/?#]${PART}*)?` +
+		`|(?:javascript:|data:text\\/|intent:)${INSIDE}+` +
+		`|(?<![\\p{L}\\p{M}\\p{N}@._/-])(?:[\\p{L}\\p{M}\\p{N}_](?:[\\p{L}\\p{M}\\p{N}_\\u200b-\\u200d-]{0,62}[\\p{L}\\p{M}\\p{N}_])?\\.)+(?:xn--[a-z\\d-]+|[\\p{L}\\p{M}]{2,24})(?![\\p{L}\\p{N}]|[\\p{L}\\p{N}._%+-]{0,64}@)(?::\\d{2,5}(?!\\d))?(?:[/?#]${PART}*)?` +
+		`|(?<![\\d.:/@-])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\d.]*\\d)(?::\\d{2,5})?(?:[/?#]${PART}*)?`,
 	'giu'
 );
 
@@ -347,11 +366,22 @@ const SHOP_CODE = /^000201\d{4}.{16,600}$/gm;
 
 /** All links in a message, each once, those with the most warnings first. */
 export function checkMessage(message: string, nameOf?: (script: string) => string): CheckedLink[] {
-	const seen = new Set<string>();
+	const seen = new Map<string, CheckedLink>();
 	const links: CheckedLink[] = [];
 	const add = (checked: CheckedLink | undefined) => {
-		if (!checked || seen.has(checked.written)) return;
-		seen.add(checked.written);
+		if (!checked) return;
+		const same = seen.get(checked.written);
+		if (same) {
+			// A mail often has one link twice: as a button, and as what looks like the address of a bank.
+			const fresh = checked.signs.filter((sign) => !same.signs.some((one) => JSON.stringify(one) === JSON.stringify(sign)));
+			if (!fresh.length) return;
+			same.signs.unshift(...fresh);
+			if (links.includes(same)) return;
+			for (const link of links) link.others = link.others.filter((other) => other !== same.written);
+			links.push(same);
+			return;
+		}
+		seen.set(checked.written, checked);
 		// A newsletter has dozens that all go the same way.
 		const like = links.find((one) => one.kind === 'site' && one.domain === checked.domain && String(one.signs.map((sign) => sign.title)) === String(checked.signs.map((sign) => sign.title)));
 		if (like) like.others.push(checked.written);
@@ -362,7 +392,7 @@ export function checkMessage(message: string, nameOf?: (script: string) => strin
 		if (isPayment) add(checkLink(code));
 		return isPayment ? '' : code;
 	});
-	const found = [...text.matchAll(FOUND)].map((match) => ({ link: withoutEnd(match[0].slice(0, LONGEST)), at: match.index, end: match.index + match[0].length }));
+	const found = [...text.matchAll(FOUND)].map((match) => ({ link: tidyLink(match[0].slice(0, LONGEST)), at: match.index, end: match.index + match[0].length }));
 	const done = new Set<string>();
 	for (const [i, { link, at, end }] of found.entries()) {
 		if (links.length >= LINK_LIMIT || done.size >= MOST) break;

@@ -9,11 +9,11 @@
 		CLOUDS,
 		factsOf,
 		fit,
+		halvingsOf,
 		kindOf,
 		lastOf,
 		maskOf,
 		merge,
-		MOST_PARTS,
 		overlapsIn,
 		readAddress,
 		readList,
@@ -123,10 +123,8 @@
 
 	// ── Parts ──────────────────────────────────────────────────────────────
 	const room = $derived(network ? bitsOf(network.family) - network.prefix : 0);
-	const choices = $derived(
-		Array.from({ length: Math.min(Math.log2(MOST_PARTS), room) }, (_, i) => i + 1)
-	);
-	const halvings = $derived(Math.min(doubled, choices.length));
+	const choices = $derived(network ? halvingsOf(network, cloud) : []);
+	const halvings = $derived(choices.findLast((count) => count <= doubled) ?? choices[0] ?? 0);
 	interface Row {
 		name: string;
 		needed?: number;
@@ -136,13 +134,15 @@
 		attempt((): { parts: Row[]; free: Network[]; needed?: number } => {
 			if (!network || !room) return { parts: [], free: [] };
 			if (way === 'equal' || network.family === 6)
-				return {
-					parts: split(network, network.prefix + halvings, 2 ** halvings).map((part, i) => ({
-						name: String(i + 1),
-						network: part
-					})),
-					free: []
-				};
+				return !halvings
+					? { parts: [], free: [] }
+					: {
+							parts: split(network, network.prefix + halvings, 2 ** halvings).map((part, i) => ({
+								name: String(i + 1),
+								network: part
+							})),
+							free: []
+						};
 			const found = fit(network, readNeeds(needs), cloud);
 			if ('needed' in found) return { parts: [], free: [], needed: found.needed };
 			return {
@@ -355,7 +355,15 @@
 						]}
 					/>
 				{/if}
-				{#if way === 'equal' || network.family === 6}
+				{#if (way === 'equal' || network.family === 6) && cloud && !choices.length}
+					<p class="note">
+						{tr('{cloud} allows subnets from /{largest} to /{smallest}.', {
+							cloud: cloud.name,
+							largest: cloud.sizes[network.family][0],
+							smallest: cloud.sizes[network.family][1]
+						})}
+					</p>
+				{:else if way === 'equal' || network.family === 6}
 					<label class="field">
 						{tr('How many parts')}
 						<select class="input" bind:value={() => halvings, (value) => (doubled = value)}>
