@@ -68,6 +68,14 @@
 		"note": "Version 2.10 (liblzo2), compiled into archive-wasm’s libarchive WebAssembly build."
 	},
 	{
+		"name": "Public Suffix List",
+		"in": "tldts@7.6.10",
+		"license": "MPL-2.0",
+		"source": "https://github.com/publicsuffix/list/tree/12c041cdee5e0c1f58bbb79e9b5bb8866d556023",
+		"build": "https://github.com/remusao/tldts/tree/v7.6.10",
+		"note": "Mozilla’s list of endings such as co.in and github.io, packed into a tree by tldts, for the Phishing link checker."
+	},
+	{
 		"name": "cssparser",
 		"in": "harper.js@3.2.0",
 		"license": "MPL-2.0",

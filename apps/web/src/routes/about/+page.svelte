@@ -194,6 +194,18 @@
 			license: 'CC-BY-3.0-US',
 			use: 'Passphrases'
 		},
+		{
+			name: 'tldts & Public Suffix List',
+			by: 'Thomas Parisot, Rémi Berson & Mozilla',
+			license: 'MIT / MPL-2.0',
+			use: 'Phishing link checker'
+		},
+		{
+			name: 'Unicode confusables',
+			by: 'Unicode, Inc.',
+			license: 'Unicode-3.0',
+			use: 'Phishing link checker'
+		},
 		{ name: 'Geist & Geist Mono', by: 'Vercel', license: 'OFL-1.1', use: 'Interface type' },
 		{
 			name: 'Atkinson Hyperlegible Next',

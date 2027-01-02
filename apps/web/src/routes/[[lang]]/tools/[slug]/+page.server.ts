@@ -59,7 +59,14 @@ const related: Record<string, string[]> = {
 		'media.visualiser',
 		'data.ctf-results'
 	],
-	'security.clean-link': ['dev.url', 'security.har', 'security.text-redactor', 'security.mask'],
+	'security.link-check': ['utility.qr', 'archive.email', 'security.clean-link', 'image.ocr'],
+	'security.clean-link': [
+		'security.link-check',
+		'dev.url',
+		'security.har',
+		'security.text-redactor',
+		'security.mask'
+	],
 	'security.har': ['security.clean-link', 'security.text-redactor', 'dev.curl', 'security.mask'],
 	'security.certificate': ['security.checksum', 'security.file-type', 'dev.jwt', 'dev.base64'],
 	'dev.curl': ['security.har', 'dev.query', 'dev.format', 'dev.jwt', 'dev.url'],
@@ -358,6 +365,7 @@ const related: Record<string, string[]> = {
 	'utility.wheel': ['utility.draw', 'utility.timer', 'text.list', 'text.clean'],
 	'utility.qr': [
 		'utility.barcode',
+		'security.link-check',
 		'utility.invoice',
 		'image.to-svg',
 		'image.svg-to-png',

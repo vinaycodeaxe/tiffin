@@ -1,0 +1,173 @@
+import { domainToUnicode } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { renderMessage } from '@tiffin/core';
+import { defang, refang } from '../src/security/defang';
+import { checkLink, checkMessage, readableHost, textWithLinks, type CheckedLink } from '../src/security/link-check';
+import { paymentIn } from '../src/security/payment-link';
+
+const titles = (link: CheckedLink | undefined, isWarning = true) => link?.signs.filter((sign) => sign.isWarning === isWarning).map((sign) => renderMessage(sign.title));
+const warnings = (link: string) => titles(checkLink(link));
+const parts = (link: string) => {
+	const { before, domain, after } = checkLink(link)!;
+	return [before, domain, after];
+};
+
+describe('where a link really goes', () => {
+	it('finds the part that counts', () => {
+		expect(parts('http://sbi.co.in.login-check.xyz/kyc?x=1#y')).toEqual(['http://sbi.co.in.', 'login-check.xyz', '/kyc?x=1#y']);
+		expect(parts('https://www.irctc.co.in/')).toEqual(['https://www.', 'irctc.co.in', '']);
+		expect(parts('https://sbi.co.in@evil.example/a')).toEqual(['https://sbi.co.in@', 'evil.example', '/a']);
+		expect(parts('https://paytm-kyc.web.app/login')).toEqual(['https://', 'paytm-kyc.web.app', '/login']);
+		expect(parts('bank.example:8443')).toEqual(['', 'bank.example', ':8443']);
+		// Browsers forgive slashes the other way round, none at all, and line breaks inside.
+		expect(parts('https:\\\\evil.example\\@sbi.co.in')[1]).toBe('evil.example');
+		expect(parts('http:evil.example/x')[1]).toBe('evil.example');
+	});
+
+	it('looks through sites that only pass people on', () => {
+		const goal = (link: string) => [checkLink(link)!.domain, ...checkLink(link)!.through];
+		expect(goal('https://www.google.com/url?sa=D&q=https%3A%2F%2Fevil.example%2Flogin')).toEqual(['evil.example', 'google.com']);
+		expect(goal('https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fevil.example%2Fx&data=05')).toEqual(['evil.example', 'outlook.com']);
+		expect(goal('https://urldefense.com/v3/__https://evil.example/a__;!!abc$')).toEqual(['evil.example', 'urldefense.com']);
+		expect(goal('https://l.facebook.com/l.php?u=https%3A%2F%2Fwww.google.com%2Furl%3Fq%3Dhttp%253A%252F%252Fevil.example')).toEqual(['evil.example', 'facebook.com', 'google.com']);
+		// Others keep their own name, and the second address is a sign.
+		expect(warnings('https://shop.example/out?to=aHR0cHM6Ly9ldmlsLmV4YW1wbGUv')).toEqual(['Another link inside it']);
+	});
+
+	it('reads Punycode as Node does', () => {
+		for (const name of ['xn--pple-43d.com', 'xn--mller-kva.de', 'xn--81bge4eycb.xn--h2brj9c', 'xn--fiqs8s.cn', 'xn--80ak6aa92e.com', 'xn--n3h.net', 'xn--ls8h.la'])
+			expect(readableHost(name)).toBe(domainToUnicode(name));
+		for (const broken of ['xn--', 'xn--a-.com', 'xn--99999999999.com', 'xn--é.com']) expect(readableHost(broken)).toBeTypeOf('string');
+	});
+});
+
+describe('signs', () => {
+	it.each([
+		['https://sbi.co.in@evil.example/', 'A name before an @'],
+		['http://2130706433/login', 'An address in disguise'],
+		['http://0x7f.1/', 'An address in disguise'],
+		['https://%73%62%69.example/', 'An address in disguise'],
+		['https://203.0.113.9/login', 'Numbers instead of a name'],
+		['https://аpple.com', 'Letters from another alphabet'],
+		['https://xn--pple-43d.com/id', 'Letters from another alphabet'],
+		['https://sb\u200bi.co.in/', 'Characters that can’t be seen'],
+		['https://bit.ly/3xYz', 'A shortened link'],
+		['https://sites.google.com/view/kyc', 'A page that anybody can make'],
+		['https://bank.pages.dev/', 'A page that anybody can make'],
+		['https://files.example/RTO%20Challan.apk', 'It downloads a program'],
+		['https://files.example/get?file=invoice.exe', 'It downloads a program'],
+		['https://a.b.c.d.evil.example/', 'Many subdomains'],
+		['https://evil.example:8443/', 'An unusual port'],
+		['http://evil.example/', 'Not encrypted'],
+		['https://verify-account.example/', 'Words that sound official'],
+		['https://gift.top/', 'An ending with many false pages']
+	])('%s: %s', (link, title) => expect(warnings(link)).toContain(title));
+
+	it.each([
+		['https://paytm.com.pk/', 'Looks like Paytm'],
+		['https://sbi-kyc-update.in/', 'Looks like State Bank of India'],
+		['https://www.hdfcnetbanking.net/', 'Looks like HDFC Bank'],
+		['https://www.arnazon.in/gp', 'Looks like Amazon'],
+		['https://g00gle.com/', 'Looks like Google'],
+		['https://paytrn.com/', 'Looks like Paytm'],
+		['https://flipkrat.com/', 'Looks like Flipkart'],
+		['https://xn--l-7sba6dbr.com/', 'Looks like PayPal'],
+		['https://sbi.co.in.evil.example/', 'Looks like State Bank of India'],
+		['https://epfo-claim.evil.example/', 'Looks like EPFO'],
+		['https://evil.example/www.irctc.co.in/login', 'Looks like IRCTC']
+	])('%s: %s', (link, title) => expect(warnings(link)).toContain(title));
+
+	it('has nothing against the real ones, names that only sound alike, and other languages', () => {
+		for (const link of [
+			'https://retail.onlinesbi.sbi.bank.in/retail/login.htm', 'https://www.onlinesbi.sbi/', 'https://www.irctc.co.in/nget/train-search', 'https://pay.google.com/gp/v/save', 'https://www.amazon.in/dp/B0',
+			'https://eportal.incometax.gov.in/iec/foservices/', 'https://kodak.com/', 'https://www.delivery.com/', 'https://paypay.ne.jp/', 'https://www.rbl.ms/', 'https://busbi.example/',
+			'https://müller.example/', 'https://डिजिटल.भारत/', 'https://пример.рф/', 'https://例え.jp/'
+		])
+			expect(warnings(link), link).toEqual([]);
+		expect(titles(checkLink('https://sbi.bank.in/'), false)).toEqual(['A reserved ending']);
+		// A router or this device, without a fuss about http and ports.
+		expect(warnings('http://192.168.1.1:8080/admin')).toEqual([]);
+	});
+
+	it('names programs and apps for what they are', () => {
+		expect(checkLink('javascript:alert(1)')).toMatchObject({ kind: 'code' });
+		expect(checkLink('whatsapp://send?text=hi')).toMatchObject({ kind: 'app', domain: 'whatsapp' });
+	});
+});
+
+describe('messages', () => {
+	it('finds links among words, without the marks around them', () => {
+		const found = (text: string) => checkMessage(text).map((link) => link.written).sort();
+		expect(found('Update now (https://a.example/x_(1)), or *b.in/kyc*. Call 1800 11 2211.')).toEqual(['b.in/kyc', 'https://a.example/x_(1)']);
+		expect(found('अभी देखें: https://a.example/देखें। धन्यवाद')).toEqual(['https://a.example/देखें']);
+		expect(found('Pay Rs.4999 today.Click below. See report.pdf at 10.30 a.m. or mail help@sbi.co.in')).toEqual([]);
+		expect(found('hxxps://evil[.]example/a and 203[.]0[.]113[.]9')).toEqual(['203.0.113.9', 'https://evil.example/a']);
+	});
+
+	it('notices a link that leads elsewhere than its words say', () => {
+		const html = '<title>x</title><style>a{}</style><p>Dear customer,<br>visit <a class="b" href="http://evil.example/kyc?a=1&amp;b=2">https://sbi.co.in/kyc</a>, <a href=\'https://sbi.bank.in/\'>sbi.bank.in</a> or <a href="mailto:a@b.co">mail us</a></p><!-- <a href="https://no.example"> -->';
+		const text = textWithLinks(html);
+		expect(text).toBe('Dear customer,\nvisit https://sbi.co.in/kyc <http://evil.example/kyc?a=1&b=2> , sbi.bank.in or mail us');
+		const [first, second] = checkMessage(text);
+		expect(first).toMatchObject({ domain: 'evil.example' });
+		expect(titles(first)?.[0]).toBe('Another link behind the text');
+		expect(second).toMatchObject({ domain: 'sbi.bank.in' });
+		expect(checkMessage('https://a.example <https://a.example/>').flatMap((link) => titles(link))).toEqual([]);
+	});
+
+	it('shows many links to one place once', () => {
+		const [link, ...rest] = checkMessage(Array.from({ length: 300 }, (_, i) => `https://click.news.example/c/${i}`).join('\n'));
+		expect([link!.domain, link!.others.length, rest.length]).toEqual(['news.example', 299, 0]);
+	});
+
+	it('copes with texts that are made to be slow', () => {
+		for (const text of ['a.', 'a-', 'aa.in ', 'http://', 'upi://a ', 'x&a=b ', '000201', ')', '%25', '@', '한', '[ ', '<a href="', '<!--', '<'])
+			for (const start of ['', 'http://a.example/', 'upi://pay?a=b ']) {
+				const long = start + text.repeat(150_000 / text.length);
+				expect(checkMessage(long).length).toBeLessThan(51);
+				expect(textWithLinks(long)).toBeTypeOf('string');
+			}
+	}, 30_000);
+});
+
+describe('payments', () => {
+	it('says what a UPI code asks for, however its app writes it', () => {
+		const asks = { to: 'refund.desk@ybl', name: 'KYC Refund', amount: 4999, currency: 'INR' };
+		for (const link of [
+			'upi://pay?pa=refund.desk@ybl&pn=KYC%20Refund&am=4999&cu=INR',
+			'upi://pay?pa=refund.desk@ybl&pn=KYC Refund&am=4999&cu=INR',
+			'phonepe://pay?pa=refund.desk%40ybl&pn=KYC+Refund&am=4999.00',
+			'gpay://upi/pay?pa=refund.desk@ybl&pn=KYC%Refund&am=4999',
+			'intent://pay?pa=refund.desk@ybl&pn=KYC%20Refund&am=4999#Intent;scheme=upi;package=net.one97.paytm;end'
+		]) {
+			const [found] = checkMessage(`Get your refund: ${link}`);
+			expect(found, link).toMatchObject({ kind: 'payment', payment: asks });
+		}
+	});
+
+	it('tells a standing permission from a payment', () => {
+		expect(paymentIn('upi://mandate?pa=x@ybl&pn=Loan&am=1500&cu=INR&recur=MONTHLY&validityend=31122030&amrule=MAX')).toMatchObject({ isRepeating: true, until: '2030-12-31', amount: 1500 });
+		expect(paymentIn('upi://mandate?pa=x@ybl&am=1500&recur=ONETIME')).toMatchObject({ isRepeating: false });
+	});
+
+	it('reads the code on a shop’s counter only with its checksum right', () => {
+		// The example of the EMVCo specification (v1.1, annex A) has this structure. Its checksum is CRC-16/CCITT-FALSE.
+		const code = '00020101021229300012D156000000000510A93FO3230Q31280012D15600000001030812345678520441115802CN5914BEST TRANSPORT6007BEIJING64200002ZH0104最佳运输0202北京540523.7253031565502016233030412340603***0708A60086670902ME91320016A0112233449988770708123456786304A13A';
+		expect(checkMessage(code)[0]?.payment).toMatchObject({ name: 'BEST TRANSPORT', amount: 23.72, currency: 'CNY' });
+		expect(paymentIn(code.replace('23.72', '93.72'))).toBeUndefined();
+	});
+});
+
+describe('addresses nobody opens by accident', () => {
+	it('goes there and back', () => {
+		for (const [plain, safe] of [
+			['https://evil.example/a.b?c=d.e', 'hxxps://evil[.]example/a.b?c=d.e'],
+			['mail a.b@evil.example or evil.example, 203.0.113.9.', 'mail a[.]b[@]evil[.]example or evil[.]example, 203[.]0[.]113[.]9.'],
+			['Version 1.2.3 of readme', 'Version 1.2.3 of readme']
+		] as const) {
+			expect(defang(plain)).toBe(safe);
+			expect(refang(safe)).toBe(plain);
+		}
+		expect(refang('hxxp[://]evil(dot)example, h**ps://a[dot]b and me[at]evil{.}example')).toBe('http://evil.example, https://a.b and me@evil.example');
+	});
+});

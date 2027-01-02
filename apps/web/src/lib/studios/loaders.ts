@@ -22,6 +22,7 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	'clean-link': () => import('./LinkCleanerStudio.svelte'),
 	har: () => import('./inspect/Har.svelte'),
 	certificate: () => import('./inspect/Certificate.svelte'),
+	'link-check': () => import('./security/LinkCheck.svelte'),
 	'spreadsheet-privacy': () => import('./SpreadsheetPrivacyStudio.svelte'),
 	'mask-data': () => import('./DataMaskerStudio.svelte'),
 	'backup-integrity': () => import('./BackupStudio.svelte'),
