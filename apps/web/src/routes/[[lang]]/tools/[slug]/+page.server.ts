@@ -1030,7 +1030,13 @@ const related: Record<string, string[]> = {
 	],
 	'text.caption': ['text.thread', 'text.styled', 'text.count', 'text.list'],
 	'text.placeholder': ['text.count', 'text.styled', 'text.markdown', 'data.sample-data'],
-	'text.list': ['text.repetition', 'text.clean', 'text.caption', 'text.markdown'],
+	'text.list': [
+		'text.clean',
+		'security.link-check',
+		'text.repetition',
+		'text.caption',
+		'text.markdown'
+	],
 	'text.clean': ['text.case', 'text.list', 'text.repetition', 'text.unicode'],
 	'text.case': ['text.styled', 'text.clean', 'text.unicode', 'text.caption'],
 	'text.markdown': [

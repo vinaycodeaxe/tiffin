@@ -4,13 +4,14 @@
  */
 import { parse as splitHost } from 'tldts';
 import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
-import { decodeEntities } from '../lib/entities';
+import { INSIDE, isAddress, LONGEST_NAME, withoutEnd } from '../lib/found-links';
 import { refang } from './defang';
 import { cheapEndings, knownSites, officialWords, openHosts, shorteners, type KnownSite } from './known-sites';
 import { LOOKALIKES } from './lookalike-letters';
 import { paymentIn, type PaymentRequest } from './payment-link';
 
 export { CHECKED } from './known-sites';
+export { textWithLinks } from '../lib/pasted-links';
 
 export interface Sign {
 	/** Whether it speaks against the link, or is only good to know. */
@@ -41,7 +42,7 @@ export const MESSAGE_LIMIT = 200_000;
 /** Enough to look through. */
 export const LINK_LIMIT = 50;
 /** How many a message can have in all, how long one of them can be, and a name in the internet. */
-const [MOST, LONGEST, LONGEST_NAME] = [1000, 8000, 253];
+const [MOST, LONGEST] = [1000, 8000];
 
 // ── Letters ────────────────────────────────────────────────────────────────
 
@@ -332,7 +333,6 @@ export function checkLink(link: string, text = '', nameOf = (script: string) => 
 
 // ── The message ────────────────────────────────────────────────────────────
 
-const INSIDE = '[^\\s<>"\'“”‘’«»`]';
 /** An address with its scheme, a bare one, or what a mail program wrote as "text <address>". Payment codes often have blanks in their names. */
 const FOUND = new RegExp(
 	`\\b(?:upi|gpay|tez|phonepe|paytmmp|paytm|bhim|cred|credpay):\\/\\/[^\\s<>]+(?:[ \\t][^\\n&<>]{0,100}(?:&[\\w.]+=[^\\s&<>]*)+)*` +
@@ -341,29 +341,6 @@ const FOUND = new RegExp(
 		`|(?<![\\d.:/@-])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\d.]*\\d)(?::\\d{2,5})?(?:[/?#]${INSIDE}*)?`,
 	'giu'
 );
-const OPENING: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
-/** Marks that end a sentence, or that chats put around bold text. A bracket stays if it was opened in the address. */
-function withoutEnd(link: string): string {
-	const count = new Map<string, number>();
-	for (const c of link) if ('()[]{}'.includes(c)) count.set(c, (count.get(c) ?? 0) + 1);
-	let end = link.length;
-	for (; end > 0; end--) {
-		const last = link[end - 1]!;
-		const opening = OPENING[last];
-		if (opening ? (count.get(opening) ?? 0) >= count.get(last)! : !/[.,;:!?…।॥。、，*~|]/u.test(last)) break;
-		if (opening) count.set(last, count.get(last)! - 1);
-	}
-	return link.slice(0, end);
-}
-/** Whether a bare name is meant as an address: with an ending that exists, and not just a sentence without a space after it. */
-function isAddress(link: string): boolean {
-	const host = link.split(/[/?#:]/, 1)[0]!;
-	if (host.length > LONGEST_NAME) return false;
-	if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return host.split('.').every((part) => Number(part) < 256);
-	if (/\.\p{Lu}\p{Ll}+$/u.test(host)) return false;
-	const { domain, isIcann, isPrivate: isShared } = splitHost(host.toLowerCase(), { allowPrivateDomains: true, validateHostname: false });
-	return !!domain && !!(isIcann || isShared);
-}
 
 /** A printed shop code (EMVCo), which has a line of its own. */
 const SHOP_CODE = /^000201\d{4}.{16,600}$/gm;
@@ -401,39 +378,4 @@ export function checkMessage(message: string, nameOf?: (script: string) => strin
 	}
 	const warnings = (link: CheckedLink) => (link.kind === 'payment' ? 2 : 0) + link.signs.filter((sign) => sign.isWarning).length;
 	return links.sort((a, b) => warnings(b) - warnings(a));
-}
-
-// ── Pasted mails ───────────────────────────────────────────────────────────
-
-const BLOCK = /^\/?(?:p|div|br|tr|li|ul|ol|h\d|table|blockquote)\b/i;
-/** A mail as it's copied from a mail program, as text in which each link's real address follows its words: "sbi.co.in <http://other.example>". */
-export function textWithLinks(html: string): string {
-	let out = '';
-	let link = '';
-	let from = 0;
-	let hidden = '';
-	for (let at = 0; at < html.length; ) {
-		const open = html.indexOf('<', at);
-		if (!hidden) out += decodeEntities(html.slice(at, open < 0 ? undefined : open).replace(/\s+/g, ' '));
-		if (open < 0) break;
-		const isComment = html.startsWith('<!--', open);
-		const close = html.indexOf(isComment ? '-->' : '>', open);
-		if (close < 0) break;
-		at = close + (isComment ? 3 : 1);
-		const tag = isComment ? '' : html.slice(open + 1, close);
-		const name = /^\/?[a-z\d]+/i.exec(tag)?.[0].toLowerCase() ?? '';
-		if (hidden) {
-			if (name === `/${hidden}`) hidden = '';
-		} else if (name === 'style' || name === 'script' || name === 'title') hidden = name;
-		else if (name === 'a') {
-			const [, , quoted, bare] = /\shref\s*=\s*(?:(["'])(.*?)\1|([^\s"'>]+))/is.exec(tag) ?? [];
-			link = decodeEntities(quoted ?? bare ?? '').trim();
-			from = out.length;
-		} else if (name === '/a' && link) {
-			const bare = (text: string) => text.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
-			if (!/^(?:mailto|tel|sms|cid):|^#/i.test(link) && bare(out.slice(from)) !== bare(link)) out += ` <${link}> `;
-			link = '';
-		} else if (BLOCK.test(tag)) out += '\n';
-	}
-	return out.replace(/[ \t]*\n\s*/g, '\n').replace(/ {2,}/g, ' ').trim();
 }
