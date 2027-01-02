@@ -1,12 +1,12 @@
 import { phrase, renderMessage, type UiMessage } from './message';
 import { overlaps } from './mime';
+import { pipeThrough, SHARE_PREFIX, type Wire } from './recipe-link';
 import type { ToolRegistry } from './registry';
 import { resolveParams } from './registry';
 import { isSafe } from './settings';
 import type { Json, Params } from './types';
 
 export const RECIPE_SCHEMA = 'recipe/1';
-export const SHARE_PREFIX = 'r1.';
 
 export interface RecipeStep {
 	/** Tool id, e.g. `pdf.compress`. */
@@ -92,21 +92,6 @@ export function normalizeRecipe(recipe: Recipe, registry: ToolRegistry): Recipe 
 	};
 }
 
-/** Remove secret params (passwords) before sharing/exporting. */
-export function stripSecrets(recipe: Recipe, registry: ToolRegistry): Recipe {
-	return {
-		...recipe,
-		steps: recipe.steps.map((s) => {
-			const tool = registry.get(s.tool);
-			if (!tool) return s;
-			const secret = new Set(tool.params.filter((p) => p.secret).map((p) => p.id));
-			const params: Params = {};
-			for (const [k, v] of Object.entries(s.params)) if (!secret.has(k)) params[k] = v;
-			return { ...s, params };
-		})
-	};
-}
-
 /** Params that must be asked for when a shared recipe is run (secrets are never shared). */
 export function secretFields(recipe: Recipe, registry: ToolRegistry) {
 	const out: { step: number; param: string; label: UiMessage; required: boolean }[] = [];
@@ -127,45 +112,12 @@ export function missingSecrets(recipe: Recipe, registry: ToolRegistry) {
 	return secretFields(recipe, registry).map((field) => ({ ...field, label: renderMessage(field.label) }));
 }
 
-function toBase64Url(bytes: Uint8Array): string {
-	let bin = '';
-	for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
-	return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 function fromBase64Url(s: string): Uint8Array {
 	const b64 = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4);
 	const bin = atob(b64);
 	const out = new Uint8Array(bin.length);
 	for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
 	return out;
-}
-
-async function pipeThrough(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-	const body = new Blob([bytes as BlobPart]).stream().pipeThrough(stream);
-	return new Uint8Array(await new Response(body).arrayBuffer());
-}
-
-/** Compact wire form: short keys keep links small. */
-interface Wire {
-	n: string;
-	e?: string;
-	d?: string;
-	s: [string, number, Params, ('stop' | 'skip')?][];
-}
-
-/** `r1.<base64url(deflate-raw(json))>` — goes in the URL *fragment*, which is never sent to servers. */
-export async function encodeRecipe(recipe: Recipe, registry: ToolRegistry): Promise<string> {
-	const clean = stripSecrets(recipe, registry);
-	const wire: Wire = {
-		n: clean.name,
-		...(clean.emoji ? { e: clean.emoji } : {}),
-		...(clean.description ? { d: clean.description } : {}),
-		s: clean.steps.map((s) => (s.onError ? [s.tool, s.v, s.params, s.onError] : [s.tool, s.v, s.params]))
-	};
-	const json = new TextEncoder().encode(JSON.stringify(wire));
-	const packed = await pipeThrough(json, new CompressionStream('deflate-raw'));
-	return SHARE_PREFIX + toBase64Url(packed);
 }
 
 const MAX_SHARE_CHARS = 8192;

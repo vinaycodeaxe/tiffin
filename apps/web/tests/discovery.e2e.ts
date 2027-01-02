@@ -159,6 +159,23 @@ test(
 	}
 );
 
+/**
+ * Follows a link with the keyboard. Chrome moves the page a little to show the link that gets the focus, and drops a jump in
+ * that same moment, which nobody asks for by hand.
+ */
+async function follow(page: Page, link: Locator) {
+	await link.focus();
+	const place = () => page.evaluate(() => scrollY);
+	await expect
+		.poll(async () => {
+			const before = await place();
+			await page.waitForTimeout(150);
+			return (await place()) - before;
+		})
+		.toBe(0);
+	await page.keyboard.press('Enter');
+}
+
 test(
 	'the category bar follows the page, keeps old links working and leads to a page for each category',
 	{ tag: '@base' },
@@ -181,18 +198,8 @@ test(
 		await expect(page).toHaveURL(`${baseURL}tools#security`);
 		await below(page.getByRole('heading', { name: 'Security', exact: true }));
 		await expect(current).toHaveText('Security');
-		// The last section can't scroll to the top, but it is the one that was asked for. Chrome moves the page a little to
-		// show the link that gets the focus, and drops a jump in that same moment, which nobody asks for by hand.
-		await bar.getByRole('link', { name: 'Calculators' }).focus();
-		const place = () => page.evaluate(() => scrollY);
-		await expect
-			.poll(async () => {
-				const before = await place();
-				await page.waitForTimeout(150);
-				return (await place()) - before;
-			})
-			.toBe(0);
-		await page.keyboard.press('Enter');
+		// The last section can't scroll to the top, but it is the one that was asked for.
+		await follow(page, bar.getByRole('link', { name: 'Calculators' }));
 		await expect(page.getByRole('heading', { name: 'Calculators', exact: true })).toBeInViewport();
 		await expect(current).toHaveText('Calculators');
 		await expect(current).toBeInViewport({ ratio: 1 });
@@ -217,6 +224,57 @@ test(
 		await expect(page.locator('a.tile', { hasText: 'Blur faces' }).locator('.tag')).toHaveCount(0);
 		await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
 		await expect(page).toHaveURL(`${baseURL}tools`);
+	}
+);
+
+test(
+	'a large category is in groups, and a link to a group leads there',
+	{ tag: '@base' },
+	async ({ page, baseURL, browserName }) => {
+		/** Right below the category bar, which covers what is above. */
+		const below = (name: string) =>
+			expect
+				.poll(async () => {
+					const bar = await page.getByRole('navigation', { name: 'Categories' }).boundingBox();
+					const heading = page.getByRole('heading', { name, level: 3, exact: true });
+					const space = (await heading.boundingBox())!.y - bar!.y - bar!.height;
+					return space >= 0 && space < 24;
+				})
+				.toBe(true);
+		await page.goto('tools/security#website');
+		await below('Your website and code');
+
+		const all = page.getByRole('region', { name: /^All \d+ tools$/ });
+		const row = all.getByRole('navigation');
+		await follow(page, row.getByRole('link', { name: 'Look inside files' }));
+		await expect(page).toHaveURL(`${baseURL}tools/security#inside`);
+		await below('Look inside files');
+		// With the keyboard, it goes on from there. Safari only goes from link to link with Option.
+		await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+		await expect(page.locator('#inside + ul a').first()).toBeFocused();
+
+		// From another page, without loading this one afresh.
+		await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
+		await expect(page.locator('h1')).toHaveText('All tools');
+		await page.evaluate((href) => {
+			const link = Object.assign(document.createElement('a'), { href, textContent: 'To print' });
+			document.querySelector('main')!.prepend(link);
+		}, `${baseURL}tools/pdf#print`);
+		await page.getByRole('link', { name: 'To print' }).click();
+		await expect(page.locator('h1')).toHaveText('PDF tools');
+		await below('Prepare for printing');
+
+		// Each group has its heading, and nothing is missing or there twice.
+		const names = await row.getByRole('link').allTextContents();
+		await expect(all.getByRole('heading', { level: 3 })).toHaveText(names);
+		const count = Number(
+			(await all.getByRole('heading', { level: 2 }).textContent())!.match(/\d+/)![0]
+		);
+		const tools = await all
+			.locator('a.tile')
+			.evaluateAll((tiles) => tiles.map((tile) => (tile as HTMLAnchorElement).href));
+		expect([tools.length, new Set(tools).size]).toEqual([count, count]);
+		await expectAccessible(page);
 	}
 );
 

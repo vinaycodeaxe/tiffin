@@ -1,10 +1,15 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { messageDescription, resolveParams, type TFile, type UiMessage } from '@tiffin/core';
+	import {
+		isPreviewableImage,
+		messageDescription,
+		resolveParams,
+		type TFile,
+		type UiMessage
+	} from '@tiffin/core';
 	import { decodeImage, resizeTo } from '@tiffin/tools/lib/image';
 	import { photoNote } from '@tiffin/tools/lib/trace-limits';
 	import { executor, getDevice } from '#lib/engine/executor.js';
-	import { isPreviewableImage } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';

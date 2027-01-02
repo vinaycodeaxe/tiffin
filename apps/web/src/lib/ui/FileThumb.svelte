@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { kindOf, type TFile } from '@tiffin/core';
-	import { isPreviewableImage } from '#lib/files.js';
+	import { isPreviewableImage, kindOf, type TFile } from '@tiffin/core';
 	import Icon from './Icon.svelte';
 
 	let { file, size = 44 }: { file: TFile; size?: number } = $props();

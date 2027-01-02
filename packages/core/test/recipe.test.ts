@@ -3,11 +3,11 @@ import { ToolRegistry, resolveParams, startParams } from '../src/registry';
 import {
 	decodeRecipe,
 	describeParams,
-	encodeRecipe,
 	missingSecrets,
 	validateRecipe,
 	type Recipe
 } from '../src/recipe';
+import { encodeRecipe } from '../src/recipe-link';
 import type { ParamSpec, ToolDefinition } from '../src/types';
 
 const seo = { answer: 'x', steps: [] };

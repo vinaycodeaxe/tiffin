@@ -6,6 +6,7 @@
 		extOf,
 		formatBytes,
 		formatDelta,
+		isPreviewableImage,
 		kindOf,
 		uiLabel,
 		type TFile,
@@ -19,7 +20,6 @@
 		canShare,
 		download,
 		downloadAll,
-		isPreviewableImage,
 		releaseMedia,
 		saveToFolder,
 		share

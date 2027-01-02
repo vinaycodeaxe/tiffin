@@ -17,7 +17,7 @@ import {
 import { CATEGORIES, packDownloads, starterRecipes, tools } from '@tiffin/tools/catalogue';
 import { taskPath } from '#lib/i18n/tool-pages.js';
 import { link } from '#lib/paths.js';
-import { popularTools } from './categories';
+import { popularTools, toolGroups } from './categories';
 import { ENGINE_BYTES } from './engine-bytes';
 import { recipeFilters, starterTask } from './recipes/tasks';
 import {
@@ -79,6 +79,18 @@ export function categoryTools(id: ToolMeta['category']): ToolMeta[] {
 	const popular = popularTools[id].map((tool) => registry.require(tool));
 	const rest = registry.byCategory(id).filter((t) => !popular.includes(t));
 	return [...popular, ...rest.sort((a, b) => a.title.localeCompare(b.title, 'en'))];
+}
+
+/** The same in groups, for a large category. What is in none of them comes last. */
+export function categoryGroups(id: ToolMeta['category']) {
+	const groups = (toolGroups[id] ?? []).map(({ tools, ...group }) => ({
+		...group,
+		tools: tools.map((tool) => registry.require(tool))
+	}));
+	if (!groups.length) return [];
+	const there = new Set(groups.flatMap(({ tools }) => tools));
+	const tools = categoryTools(id).filter((tool) => !there.has(tool));
+	return [...groups, { id: 'more', title: 'More', tools }].filter(({ tools }) => tools.length);
 }
 
 /** Home's popular tools, in order; also the first results and file suggestions. Add a tool by its ID. */

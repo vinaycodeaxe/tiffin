@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { formatBytes, type TFile } from '@tiffin/core';
+	import { formatBytes, isPreviewableImage, type TFile } from '@tiffin/core';
 	import { kbReview } from '@tiffin/tools/lib/byte-limits';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
-	import { isPreviewableImage } from '#lib/files.js';
 	import { previewUrl } from '#lib/studios/applicants/pdf.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CompareSlider from '#lib/ui/CompareSlider.svelte';

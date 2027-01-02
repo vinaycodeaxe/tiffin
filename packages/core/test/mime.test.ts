@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { accepts, kindOf, overlaps, renameFile, sniffMime, uniqueNames } from '../src/mime';
-import { formatBytes, formatPageRanges, parsePageRanges } from '../src/format';
-import { detectDevice, detectPlatform, engineOf } from '../src/device';
+import { formatBytes } from '../src/format';
+import { formatPageRanges, parsePageRanges } from '../src/page-ranges';
+import { detectDevice, engineOf } from '../src/device';
+import { detectPlatform } from '../src/platform';
 
 const bytes = (...xs: (number | string)[]) =>
 	new Uint8Array(xs.flatMap((x) => (typeof x === 'string' ? [...x].map((c) => c.charCodeAt(0)) : [x])));
