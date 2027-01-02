@@ -1,6 +1,6 @@
-// The build puts only these symbols in the shared Lucide sprite. Unknown names use "file".
-export const icons = new Set(
-	`arrow-left-right audio-lines binary braces coffee crop database eraser eye-off file-braces
+// The build puts only these symbols in the shared Lucide sprite. A test finds unknown names (categories.test.ts).
+export const icons = /* @__PURE__ */ new Set(
+	/* @__PURE__ */ `arrow-left-right audio-lines binary braces coffee crop database eraser eye-off file-braces
 	file-down file-text files fingerprint-pattern folder-archive folder-open git-compare image-plus
 	images key-round layout-grid lock lock-open map-pin-off minimize-2 pen-line qr-code regex repeat
 	banknote blend book-copy brackets brick-wall briefcase briefcase-business brush-cleaning calculator

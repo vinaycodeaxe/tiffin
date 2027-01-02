@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import type { BrowserContext, Download, Page, Worker } from '@playwright/test';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { detectPlatform } from '../../../packages/core/src/device';
+import { detectPlatform } from '../../../packages/core/src/platform';
 import { officeSupport, type OfficeSupport } from '../../../packages/tools/src/lib/office-support';
 import { renderMessage } from '../../../packages/core/src/message';
 import { makeDocx, makePptx, makeXlsx } from '../../../packages/tools/test/office-fixtures';

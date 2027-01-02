@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
@@ -21,6 +21,19 @@ import {
 } from './registry';
 import { icons } from './ui/icons';
 
+/** Icons named in the code: icon="lock", icon: 'lock' and icon={open ? 'lock-open' : 'lock'}. */
+function namedIcons(): string[] {
+	return readdirSync('src', { recursive: true, encoding: 'utf8' })
+		.filter((file) => /(?<!\.test)\.(svelte|ts)$/.test(file))
+		.flatMap((file) => [
+			...readFileSync(join('src', file), 'utf8').matchAll(
+				/(?:<Icon\s[^>]*?\bname=|\bicon[:=]\s*)("[\w-]+"|'[\w-]+'|\{[^}]*\})/g
+			)
+		])
+		.flatMap(([, value]) => [...value!.matchAll(/(?:^|[?:]\s*)["']([\w-]+)["']/g)])
+		.map(([, name]) => name!);
+}
+
 it('gives every tool an icon that nothing else in its category uses', () => {
 	const clashes = CATEGORIES.flatMap(({ id }) => {
 		const users = Map.groupBy(registry.byCategory(id), (tool) => tool.icon);
@@ -34,7 +47,8 @@ it('gives every tool an icon that nothing else in its category uses', () => {
 		...Object.values(categoryIcons),
 		...registry.all().map((tool) => tool.icon),
 		...starterRecipes.map((recipe) => recipeCard(recipe).icon),
-		...recipeIconChoices.map(({ emoji }) => recipeIcon(emoji))
+		...recipeIconChoices.map(({ emoji }) => recipeIcon(emoji)),
+		...namedIcons()
 	];
 	expect(
 		[...new Set(used)].filter((icon) => !icons.has(icon)),

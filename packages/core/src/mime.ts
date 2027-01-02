@@ -3,6 +3,11 @@ import type { TFile } from './types';
 /** Browser image types shared by the still-photo tools and their header checks. */
 export const STILL_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
+/** Can a browser show it as it is? */
+export function isPreviewableImage(type: string): boolean {
+	return /^image\/(png|jpeg|webp|gif|avif|svg\+xml|bmp)$/.test(type);
+}
+
 /** Microsoft Office, OpenDocument and RTF documents by extension (canonical MIME types). */
 export const OFFICE_TYPES = {
 	doc: 'application/msword',
