@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
-	import { report, type Rule, type Preset } from '@tiffin/tools/lib/application';
+	import { canShrink, report, type Rule, type Preset } from '@tiffin/tools/lib/application';
 	import { kbReview } from '@tiffin/tools/lib/byte-limits';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { CheckedFile } from './check';
@@ -60,9 +60,13 @@
 	{/if}
 	{#if checked.reading.format === 'pdf' && checked.reading.signed}
 		<p class="review">
-			{tr(
-				'Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.'
-			)}
+			{canShrink(checked.reading, checks.rows)
+				? tr(
+						'This PDF is digitally signed. In the smaller copy, the signature can’t be verified any more. Keep the original, too.'
+					)
+				: tr(
+						'Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.'
+					)}
 		</p>
 	{:else if checked.reading.format !== 'pdf' && (checked.reading.width < (rule.minWidth ?? 0) || checked.reading.height < (rule.minHeight ?? 0) || checked.reading.bytes < (rule.minKB ?? 0) * 1000)}
 		<p class="review">

@@ -4,9 +4,10 @@
 	import { parsePageRanges, type UiMessage } from '@tiffin/core';
 	import type { PDFDocument } from '@cantoo/pdf-lib';
 
-	import { loadPdf, mayBeSigned } from '@tiffin/tools/lib/pdf';
+	import { loadPdf } from '@tiffin/tools/lib/pdf';
 	import { visiblePage } from '@tiffin/tools/lib/pdf-edit';
 	import { printColours, singlePage } from '@tiffin/tools/lib/pdf-print-colours';
+	import { flattenSignatures } from '@tiffin/tools/lib/pdf-signatures';
 	import { closePdfjs, openPdfjs } from '@tiffin/tools/lib/pdfjs';
 	import { printOptions } from '@tiffin/tools/pdf/print-colours.run';
 	import { bytesOf } from '@tiffin/tools/lib/util';
@@ -56,10 +57,8 @@
 		void (async () => {
 			try {
 				const doc = await loadPdf(await bytesOf(current), current.name, key || undefined);
-				if (stale) return;
-				if (mayBeSigned(doc))
-					error = 'This PDF may be digitally signed. Use an unsigned copy to change its colours.';
-				else source = doc;
+				await flattenSignatures(doc);
+				if (!stale) source = doc;
 			} catch (e) {
 				if (!stale) error = fileError(e);
 			}

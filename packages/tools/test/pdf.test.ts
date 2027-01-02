@@ -260,16 +260,10 @@ describe('PDF tools', () => {
 		}
 	});
 
-	it('refuses signed or locked documents for added page edits', async () => {
-		const doc = await PDFDocument.create();
-		doc.addPage();
-		doc.catalog.set(PDFName.of('Perms'), doc.context.obj({ DocMDP: { Type: 'Sig' } }));
-		const signed = file('signed.pdf', 'application/pdf', (await doc.save()) as BlobPart);
+	it('refuses locked documents for added page edits', async () => {
 		const [locked] = await protect([await pdfFile('file.pdf', ['text'])], { password: 'test-only' }, ctx());
-		for (const input of [signed, locked!]) {
-			await expect(stamp([input], { header: 'Check' }, ctx())).rejects.toThrow(/locked|signed/);
-			await expect(pages([input], { operation: 'duplicate' }, ctx())).rejects.toThrow(/locked|signed/);
-		}
+		await expect(stamp([locked!], { header: 'Check' }, ctx())).rejects.toThrow(/locked/);
+		await expect(pages([locked!], { operation: 'duplicate' }, ctx())).rejects.toThrow(/locked/);
 	});
 
 	it('merges PDFs in order', async () => {

@@ -9,7 +9,8 @@ import { decodeStream, joinContents, pdfNumber, readContent } from './pdf-conten
 import { ENDS_PATH, heightOf, IDENTITY, matrixIn, multiply, Pen, widthOf, type Box, type Matrix, type Part } from './pdf-drawing';
 import { displayToPdf, pdfToDisplay, visiblePage, type PageGeometry } from './pdf-edit';
 import { numbersIn } from './pdf-functions';
-import { checkedPdf, requireEditable, type ReviewPdf } from './pdf-review';
+import { checkedPdf, type ReviewPdf } from './pdf-review';
+import { flattenSignatures } from './pdf-signatures';
 import { bytesOf, throwIfAborted } from './util';
 
 const n = PDFName.of;
@@ -293,11 +294,11 @@ export function fitArea({ x, y, w, h }: Area, page: { width: number; height: num
 
 /** Adds the fields to a fresh copy and opens the result again to make sure they are all there, in order. */
 export async function makeForm(pdf: ReviewPdf, fields: NewField[], outline: boolean, name: string, signal: AbortSignal): Promise<TFile> {
-	requireEditable(pdf);
 	if (!fields.length) throw new ToolError('Add at least one field first.');
 	if (fields.length > FIELD_LIMIT) throw new ToolError(phrase('A form can have up to {count} fields here.', { count: FIELD_LIMIT }), 'Remove some, or make two forms.');
 	const doc = await loadUnlockedPdf(await bytesOf(pdf.file), pdf.file.name);
 	throwIfAborted(signal);
+	await flattenSignatures(doc);
 	const before = existingForm(doc);
 	addFields(doc, fields, outline);
 	const file = await checkedPdf(doc, doc.getPages(), name, signal);

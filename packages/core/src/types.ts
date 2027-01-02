@@ -220,8 +220,8 @@ export interface RunContext {
 	signal: AbortSignal;
 	/** fraction in [0,1]. 'prepare': something has to come first, such as a download; it isn't part of the work's own progress. */
 	progress: (fraction: number, message?: UiMessage, stage?: 'prepare') => void;
-	/** Human-readable line for the on-device work feed. */
-	log: (message: UiMessage) => void;
+	/** Human-readable line for the on-device work feed. `important`: it always shows, however much comes after it. */
+	log: (message: UiMessage, important?: boolean) => void;
 	/** Something real to look at while waiting: the newest words, or the picture being written. Never needed for the result. */
 	show?: (look: Look) => void;
 	/**

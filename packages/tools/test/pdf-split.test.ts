@@ -380,10 +380,7 @@ describe('Split PDF', () => {
 		await expect(split([await asFile(await letters('AB'))], { mode: 'bookmarks' }, ctx())).rejects.toThrow(/no bookmarks/);
 	});
 
-	it('refuses signed, damaged and locked files with a reason, and opens a locked one with its password', async () => {
-		const signed = await letters('AB');
-		signed.catalog.set(n('Perms'), signed.context.obj({ DocMDP: { Type: 'Sig' } } as never));
-		await expect(split([await asFile(signed)], { mode: 'every' }, ctx())).rejects.toThrow(/signed/);
+	it('refuses damaged and locked files with a reason, and opens a locked one with its password', async () => {
 		await expect(split([file('x.pdf', 'application/pdf', '%PDF-1.7 nothing here')], { mode: 'every' }, ctx())).rejects.toThrow(/Couldn't read/);
 		const locked = await letters('AB');
 		locked.encrypt({ userPassword: 'pass', ownerPassword: 'pass' });

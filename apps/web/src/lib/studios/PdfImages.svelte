@@ -44,6 +44,7 @@
 <PdfIntake
 	{takeFiles}
 	bind:documents
+	readOnly
 	onreset={() => {
 		discard();
 		limit = 16384;

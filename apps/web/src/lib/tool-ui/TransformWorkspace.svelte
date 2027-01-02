@@ -544,6 +544,7 @@
 						inputs={task.given}
 						inputBytes={run.inputBytes}
 						outputBytes={run.outputBytes}
+						warnings={Object.values(run.warnings)}
 						milestone={run.milestone}
 						publicPath={run.canRecommend && !task.rejected.length ? path : undefined}
 						{tool}

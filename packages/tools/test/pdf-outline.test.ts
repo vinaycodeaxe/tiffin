@@ -167,12 +167,10 @@ describe('saving PDF bookmarks', () => {
 		expect(doc.getPageCount()).toBe(6);
 	});
 
-	it('refuses signed files, too many bookmarks and cancelled work', async () => {
+	it('refuses too many bookmarks and cancelled work', async () => {
 		const doc = await blank(1);
 		expect(() => writeBookmarks(doc, Array.from({ length: 5001 }, (_, i) => mark(`${i}`, 0)), false)).toThrow(/5,?000/);
 		await expect(saveBookmarks(await open(doc), [mark('One', 0)], false, 'x.pdf', AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
-		doc.context.register(doc.context.obj({ Type: 'Sig', ByteRange: [0, 1, 3, 8] }));
-		await expect(save(doc, () => [mark('One', 0)])).rejects.toThrow(/signed/);
 	});
 
 	it('handles thousands of bookmarks quickly', async () => {

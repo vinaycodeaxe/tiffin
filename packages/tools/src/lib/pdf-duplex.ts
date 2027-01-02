@@ -1,6 +1,7 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { ToolError } from '@tiffin/core';
-import { checkedPdf, requireEditable, type ReviewPdf } from './pdf-review';
+import { checkedPdf, type ReviewPdf } from './pdf-review';
+import { flattenSignatures } from './pdf-signatures';
 import { throwIfAborted } from './util';
 
 export type Unpaired = '' | 'append' | 'pairs';
@@ -19,13 +20,12 @@ export function duplexPlan(fronts: number, backs: number, reverse: boolean, unpa
 }
 
 export async function interleave(front: ReviewPdf, back: ReviewPdf, reverse: boolean, unpaired: Unpaired, signal: AbortSignal) {
-	requireEditable(front);
-	requireEditable(back);
 	const { order, pending } = duplexPlan(front.doc.getPageCount(), back.doc.getPageCount(), reverse, unpaired);
 	if (pending) throw new ToolError('Choose how to handle the unpaired pages first.');
 	const doc = await PDFDocument.create({ updateMetadata: false });
 	async function copy(side: Side, source: ReviewPdf) {
 		throwIfAborted(signal);
+		await flattenSignatures(source.doc);
 		// Copy each stack together to share images and fonts. Don't embed omitted sheets.
 		const indices = order.filter((step) => step.side === side).map((step) => step.index);
 		const pages = await doc.copyPages(source.doc, indices);

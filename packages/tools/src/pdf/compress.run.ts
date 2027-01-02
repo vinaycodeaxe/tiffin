@@ -7,12 +7,13 @@ import {
 	PDFRawStream,
 	PDFRef
 } from '@cantoo/pdf-lib';
-import { phrase, formatBytes, renameFile, ToolError, type RunContext, type RunFn } from '@tiffin/core';
+import { phrase, formatBytes, renameFile, ToolError, uiLabel, type RunContext, type RunFn } from '@tiffin/core';
 import { unzlibSync } from 'fflate';
 import { createCanvas, ctx2d, resizeTo } from '../lib/image';
-import { dropUnused, loadPdf, mayBeSigned, PDF_MIME, savePdf } from '../lib/pdf';
+import { dropUnused, loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
 import { plainPhoto, stripPdfMetadata } from '../lib/pdf-metadata';
 import { unpredict } from '../lib/pdf-pixels';
+import { fitsSignature, flattenSignatures } from '../lib/pdf-signatures';
 import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
 interface Preset {
@@ -173,6 +174,9 @@ export const run: RunFn = async (files, params, ctx) => {
 	const mode = str(params.mode, 'balanced');
 	const strip = bool(params.strip);
 	const password = str(params.password) || undefined;
+	let signed = false;
+	/** Somebody can verify its signature, but not that of any copy. */
+	let valuable = false;
 
 	/** The share of the work that the images of this pass are. */
 	let [from, to] = [0, 1];
@@ -182,9 +186,9 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (doc.isEncrypted && !password) {
 			throw new ToolError(phrase('“{name}” is password-protected.', { name: f.name }), 'Add its password in Options.');
 		}
-		if (mayBeSigned(doc)) {
-			throw new ToolError('This PDF may be digitally signed.', 'Rewriting can invalidate a signature. Keep the original or obtain an unsigned copy.');
-		}
+		const fits = fitsSignature(doc, original);
+		signed = await flattenSignatures(doc);
+		valuable = signed && fits;
 		if (strip) await stripPdfMetadata(doc);
 		const stats = preset ? await compressImages(doc, preset, { ...ctx, progress }) : { recompressed: 0, skipped: 0 };
 		await dropUnused(doc);
@@ -195,6 +199,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	if (mode === 'target' || mode === 'target-kb') {
 		const target = mode === 'target-kb' ? num(params.targetKB, 200) * 1000 : num(params.targetMB, 18) * 1_000_000;
 		result = await pass(null);
+		if (valuable && original.length <= target) return [{ ...f, note: uiLabel('This PDF is digitally signed and already fits the limit, so it stays exactly as it is.') }];
 		ctx.log(phrase('Lossless pass: {count}', { count: formatBytes(result.bytes.length) }));
 		to = 0;
 		const attempt = async (preset: Preset) => {
@@ -235,11 +240,11 @@ export const run: RunFn = async (files, params, ctx) => {
 	}
 
 	let bytes = result.bytes;
-	if (bytes.length >= original.length && !strip) {
+	if (bytes.length >= original.length && (valuable || !strip)) {
 		ctx.log('This PDF is already well compressed — keeping the original.');
 		bytes = original;
-	}
-	if (result.stats.recompressed) ctx.log(phrase('Recompressed {recompressed} image(s)', { recompressed: result.stats.recompressed }));
+	} else if (signed) ctx.log('This PDF is digitally signed. In the smaller copy, the signature can’t be verified any more. Keep the original, too.', true);
+	if (bytes !== original && result.stats.recompressed) ctx.log(phrase('Recompressed {recompressed} image(s)', { recompressed: result.stats.recompressed }));
 	ctx.log(`${formatBytes(original.length)} → ${formatBytes(bytes.length)}`);
 	return [makeFile(renameFile(f.name, { suffix: 'compressed' }), PDF_MIME, u8Part(bytes))];
 };
