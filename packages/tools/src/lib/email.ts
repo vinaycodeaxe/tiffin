@@ -328,6 +328,13 @@ async function parseMsg(folder: CfbEntry, header = 32, depth = 0, charset?: stri
 	return markInline(result);
 }
 
+/** The headers in an Outlook message as they came, or null if it isn't one. Mails inside a company may have none. */
+export function msgHeaders(bytes: Uint8Array): string | null {
+	const root = readCompound(bytes);
+	if (!root.children.some((child) => child.name.toLowerCase() === '__properties_version1.0')) return null;
+	return new Properties(root, 32).text(0x007d).replace(/^Microsoft Mail Internet Headers.*\r?\n/i, '');
+}
+
 /** Without marks that show words backwards. The page takes them out of the HTML. */
 function straightened(message: EmailMessage): EmailMessage {
 	const people = (list: Person[]) => list.map(({ name, address }) => ({ name: straight(name), address: straight(address) }));

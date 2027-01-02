@@ -399,6 +399,17 @@ it('finds the tools for files and mails that somebody isn’t sure about', () =>
 				'xlsm viewer',
 				'docm viewer'
 			]
+		],
+		[
+			'security.email-headers',
+			[
+				'email header analyzer',
+				'email header analyser',
+				'message header analyzer',
+				'who sent this email',
+				'spf dkim dmarc check',
+				'fake email checker'
+			]
 		]
 	] as const)
 		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
@@ -406,6 +417,11 @@ it('finds the tools for files and mails that somebody isn’t sure about', () =>
 		expect(suggest(mimeFromName(name)).tools[0], name).toBe('security.apk');
 	for (const name of ['a.xlsm', 'a.xlam', 'a.docm', 'a.dotm', 'a.pptm', 'a.ppsm'])
 		expect(suggest(mimeFromName(name)).tools[0], name).toBe('security.macros');
+	for (const name of ['a.eml', 'a.msg'])
+		expect(suggest(mimeFromName(name)).tools.slice(0, 2), name).toEqual([
+			'archive.email',
+			'security.email-headers'
+		]);
 	for (const name of ['a.xls', 'a.xlsb', 'a.doc', 'a.ppt', 'a.docx']) {
 		expect(suggest(mimeFromName(name)).tools.indexOf('security.macros'), name).toBeGreaterThan(0);
 	}

@@ -73,3 +73,37 @@ export const macros = defineTool({
 		]
 	}
 });
+
+export const emailHeaders = defineTool({
+	id: 'security.email-headers',
+	version: 1,
+	title: 'Email header analyser',
+	summary: 'See who really sent a mail, the way it took and what doesn’t fit. Paste its headers or open the file.',
+	category: 'security',
+	keywords: [
+		'email header analyzer', 'email header analyser', 'mail header analyzer', 'message header analyzer', 'analyze email headers', 'email header checker', 'check email header', 'trace email', 'trace email origin', 'who sent this email', 'is this email real', 'fake email checker',
+		'phishing email checker', 'spoofed email', 'spf dkim dmarc check', 'dkim checker', 'dkim signature', 'spf', 'dmarc', 'arc', 'received headers', 'email source', 'spam score', 'show original gmail', 'internet headers outlook'
+	],
+	icon: 'mail-search',
+	kind: 'studio',
+	accepts: ['message/rfc822', 'application/vnd.ms-outlook'],
+	maxFiles: 1,
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'email-headers',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Email header analyzer — who really sent this email?',
+		answer: 'Not sure who really sent a mail? Paste its headers or open the file. You see who sent it, whether the domain in From confirms that, the way it took from server to server, and what doesn’t fit. The mail stays on your device, and no server is asked.',
+		steps: ['Copy all headers of the mail in your mail app, or save the mail as .eml or .msg.', 'Read who sent it and what doesn’t fit. Compare the domains letter by letter.', 'Open the .eml file to compare its text with its signature. With the domain’s key, you can check who signed it.'],
+		limits: ['You can rely only on the lines of your own mail provider. Everything below them can be made up, and is shown like that.', 'Nothing is looked up on the internet, such as names, addresses or keys. You can paste a key yourself.', 'A confirmed sender can still be dishonest. It only means that the mail comes from that domain.', 'Outlook’s .msg files don’t keep the text as it was sent, so it can’t be compared with the signature.'],
+		faq: [
+			{ q: 'What do SPF, DKIM and DMARC mean?', a: 'SPF says whether a server may send mail for a domain. DKIM is a signature: it shows which domain signed the mail, and whether it was changed. DMARC says whether one of both belongs to the domain in From, which is the one you see.' },
+			{ q: 'SPF and DKIM passed. Is the mail real?', a: 'Not always. Anybody can set up a domain with a similar name and pass every check. Look at which domain passed, and read it letter by letter.' },
+			{ q: 'Why was a company’s mail sent by another domain?', a: 'Many companies send newsletters, invoices and tickets through other services. A signature of the company’s own domain should still be there. If it isn’t, ask the company, with a number that you look up yourself.' }
+		]
+	}
+});

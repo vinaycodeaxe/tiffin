@@ -8,6 +8,7 @@ import {
 } from '../../../packages/tools/src/security/apk/sample';
 import { signedV2V3 } from '../../../packages/tools/test/apk-files';
 import { locked, oldSheets } from '../../../packages/tools/test/macro-files';
+import { msg } from '../../../packages/tools/test/make-files';
 import { captureClipboard, downloaded, expect, readZip, test } from './fixtures';
 import { layout, nothingStored } from './layout';
 import { narrow } from './publishing';
@@ -205,4 +206,73 @@ test('Macro viewer opens old and locked workbooks, and says what it can’t do',
 	await pick(page, 'photo.docm', readFileSync('static/favicon.ico'));
 	await expect(page.getByRole('alert')).toContainText('“photo.docm” isn’t a Word, Excel or');
 	await expect(file).not.toContainText('No macros found');
+});
+
+test('Email header analyser says who really sent a mail @smoke', async ({ page }) => {
+	await page.goto('tools/email-header-analyser');
+	await button(page, 'Try a sample').click();
+	const who = page.getByRole('region', {
+		name: 'It says bank.example, but mailer.example sent it'
+	});
+	await expect(who).toContainText('Example Bank <service@bank.example>');
+	await expect(who).toContainText('out7.mailer.example (203.0.113.24)');
+	const odd = page.getByRole('region', { name: /^What doesn’t fit/ });
+	await expect(odd.locator('.signs li')).toHaveText([
+		'Answers don’t go to bank.example, but to bank-help.example.'
+	]);
+	const found = page.getByRole('region', { name: 'What the mail provider found out' });
+	await expect(found).toContainText('Written by mx1.mail.example');
+	await expect(found).toContainText('Neither the server nor the signature belongs to bank.example');
+	const signature = page.getByRole('region', { name: 'Check the signature here' });
+	await expect(signature).toContainText('The text is still the one that was signed.');
+	await expect(signature).toContainText('The signature fits. mailer.example signed these headers');
+	await expect(page.locator('main .findings a')).toHaveCount(0);
+	await layout(page);
+
+	const text = (await save(page, 'Save as text')).data.toString();
+	expect(text).toMatch(/^It says bank\.example, but mailer\.example sent it\n/);
+	expect(text).toContain('- DMARC fail: Neither the server nor the signature belongs to');
+	const json = JSON.parse((await save(page, 'Save as JSON')).data.toString()) as object;
+	expect(json).toMatchObject({ state: 'other', same: [true], signatureChecks: ['yes'] });
+
+	// One word is enough to notice that somebody changed the text.
+	const input = page.getByLabel('Paste the headers');
+	await input.fill((await input.inputValue()).replace('with your phone', 'with your card'));
+	await expect(signature).toContainText('The text isn’t the one that was signed.');
+	await expect(odd).toContainText('The text was changed after mailer.example signed it.');
+	await nothingStored(page, /bank\.example/i);
+	await button(page, 'Clear').click();
+	await expect(who).toHaveCount(0);
+	await expect(input).toBeFocused();
+	await expect(input).toHaveValue('');
+});
+
+test('Email header analyser opens files, and says when there’s nothing to see', async ({
+	page
+}) => {
+	const headers = [
+		'Received: from mail.shop.example (mail.shop.example [203.0.113.9]) by mx.b.example with ESMTPS; Sat, 2 Jan 2027 04:10:08 +0000',
+		'Received-SPF: pass (mx.b.example: domain of a@shop.example designates it) client-ip=203.0.113.9',
+		'From: Shop <a@shop.example>'
+	].join('\r\n');
+	await page.goto('tools/email-header-analyser');
+	await pick(page, 'mail.eml', Buffer.from(`${headers}\r\n\r\nHello\r\n`));
+	const who = page.getByRole('region', { name: 'It comes from shop.example' });
+	await expect(who).toContainText('mail.shop.example (203.0.113.9)');
+	await expect(page.getByRole('region', { name: /^What doesn’t fit/ })).toContainText(
+		'Nothing was found. That doesn’t prove that the mail is honest.'
+	);
+	await expect(page.getByText('mail.eml', { exact: true })).toBeVisible();
+	await layout(page);
+
+	await pick(page, 'mail.msg', msg({ '007D001F': headers }));
+	await expect(page.getByText('mail.msg', { exact: true })).toBeVisible();
+	await expect(who).toBeVisible();
+	await pick(page, 'inside.msg', msg({ '0037001F': 'Hello' }));
+	await expect(page.getByRole('alert')).toContainText('“inside.msg” has no headers.');
+	await expect(who).toHaveCount(0);
+	await pick(page, 'photo.eml', readFileSync('static/favicon.ico'));
+	await expect(page.getByRole('alert')).toContainText('“photo.eml” isn’t an email file.');
+	await page.getByLabel('Paste the headers').fill('Hello, is this mail real?');
+	await expect(page.getByRole('alert')).toContainText('There are no email headers in this text.');
 });

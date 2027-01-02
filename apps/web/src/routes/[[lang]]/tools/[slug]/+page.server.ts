@@ -102,8 +102,16 @@ const related: Record<string, string[]> = {
 		'security.checksum'
 	],
 	'security.decrypt': ['security.encrypt', 'security.note', 'archive.unzip', 'pdf.unlock'],
+	'security.email-headers': [
+		'archive.email',
+		'security.macros',
+		'security.apk',
+		'security.clean-link',
+		'security.certificate'
+	],
 	'security.apk': [
 		'security.macros',
+		'security.email-headers',
 		'security.file-type',
 		'security.checksum',
 		'security.certificate',
@@ -111,6 +119,7 @@ const related: Record<string, string[]> = {
 	],
 	'security.macros': [
 		'security.apk',
+		'security.email-headers',
 		'security.file-type',
 		'security.checksum',
 		'security.spreadsheet',
@@ -235,6 +244,7 @@ const related: Record<string, string[]> = {
 		'data.merge-sheets'
 	],
 	'archive.email': [
+		'security.email-headers',
 		'data.contacts',
 		'utility.calendar',
 		'utility.email-signature',
