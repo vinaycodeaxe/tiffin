@@ -302,8 +302,8 @@ test('PDF inspector shows what a PDF would do before anybody opens it @smoke', a
 	);
 	const links = page.getByRole('region', { name: /^Where its links go/ }).getByRole('listitem');
 	await expect(links).toHaveCount(2);
-	await expect(links.first()).toContainText('Covers most of a page');
-	await expect(links.last()).toContainText('Its text names another address');
+	await expect(links.first()).toContainText('Its text names another address');
+	await expect(links.last()).toContainText('Covers most of a page');
 	await expect(page.getByRole('region', { name: /^Files inside it/ })).toContainText(
 		'Can run something'
 	);
@@ -315,13 +315,13 @@ test('PDF inspector shows what a PDF would do before anybody opens it @smoke', a
 		/^invoice-4821\.pdf\nIt has signs of a harmful file\nSHA-256: [\da-f]{64}\n\nSigns/
 	);
 	expect(text).toContain(
-		'- hxxps://pay[.]cheap-host[.]example/now | Pay at www.power.example | Page 1'
+		'- hxxps://pay[.]cheap-host[.]example/now | Pay at www.power.example | Page 1 | Its text names another address'
 	);
 	const json = JSON.parse((await save(page, 'Save as JSON')).data.toString()) as object;
 	expect(json).toMatchObject({
 		signs: ['runs', 'net', 'cover', 'other'],
 		actions: [{ kind: 'script', when: 'open', byItself: true, can: ['net', 'message'] }],
-		links: [{ pages: [1] }, { says: ['Pay at www.power.example'], namesAnotherSite: true }],
+		links: [{ says: ['Pay at www.power.example'], namesAnotherSite: true }, { pages: [1] }],
 		files: [{ name: 'invoice-4821.pdf.js', size: 36, runs: true }]
 	});
 	await nothingStored(page, /invoice-4821|sign-in\.example/i);
@@ -329,13 +329,18 @@ test('PDF inspector shows what a PDF would do before anybody opens it @smoke', a
 	await expect(signs).toHaveCount(0);
 });
 
-test('PDF inspector opens locked PDFs, and alarms nobody about ordinary ones', async ({ page }) => {
+async function pdfWithLink(words: string, address: string) {
 	const doc = await PDFDocument.create();
 	const sheet = doc.addPage([400, 600]);
-	sheet.drawText('Read the terms', { x: 50, y: 500, size: 14 });
-	const link = { Type: 'Annot', Subtype: 'Link', Rect: [48, 496, 160, 516] };
-	const action = { S: 'URI', URI: PDFString.of('https://fine.example/terms') };
+	sheet.drawText(words, { x: 50, y: 500, size: 14 });
+	const link = { Type: 'Annot', Subtype: 'Link', Rect: [48, 496, 200, 516] };
+	const action = { S: 'URI', URI: PDFString.of(address) };
 	sheet.node.addAnnot(doc.context.register(doc.context.obj({ ...link, A: action })));
+	return doc;
+}
+
+test('PDF inspector opens locked PDFs, and alarms nobody about ordinary ones', async ({ page }) => {
+	const doc = await pdfWithLink('Read the terms', 'https://fine.example/terms');
 	doc.encrypt({ userPassword: 'open me' });
 	await page.goto('tools/pdf-inspector');
 	await pick(page, 'terms.pdf', await doc.save());
@@ -357,4 +362,41 @@ test('PDF inspector opens locked PDFs, and alarms nobody about ordinary ones', a
 		'Read the terms hxxps://fine[.]example/terms Page 1'
 	);
 	await nothingStored(page, /fine\.example|open me/i);
+});
+
+test('PDF inspector calls nothing harmless before it knows what the links say', async ({
+	page
+}) => {
+	// Everything that the page says in the meantime.
+	await page.addInitScript(() => {
+		const said = ((window as unknown as { said: string[] }).said = []) as string[];
+		new MutationObserver(() => {
+			const text = document.querySelector('main')?.textContent ?? '';
+			for (const one of [
+				'No warning signs found',
+				'It does nothing by itself',
+				'Checking the file…'
+			])
+				if (text.includes(one) && !said.includes(one)) said.push(one);
+		}).observe(document, { subtree: true, childList: true, characterData: true });
+	});
+	await page.goto('tools/pdf-inspector');
+	const doc = await pdfWithLink('www.mybank.example', 'https://xn--pypal-4ve.example/');
+	await pick(page, 'bank.pdf', await doc.save());
+	const signs = page.getByRole('region', { name: /^Signs of a harmful file/ });
+	await expect(signs.locator('.signs li')).toHaveText([
+		'A link says “www.mybank.example”, but it opens xn--pypal-4ve[.]example.',
+		'Letters from another alphabet These only look like ordinary letters: а (Cyrillic). For the browser, it’s another address: xn--pypal-4ve.example.',
+		'Looks like PayPal At first glance it reads like PayPal, but some letters are different. PayPal is at paypal.com.'
+	]);
+	await expect(page.getByRole('status').filter({ hasText: 'bank.pdf' })).toContainText(
+		'It has signs of a harmful file'
+	);
+	const link = page.getByRole('region', { name: /^Where its links go/ }).getByRole('listitem');
+	await expect(link).toContainText('hxxps://xn--pypal-4ve[.]example/ (pаypal.example)');
+	await expect(link).toContainText('Letters from another alphabet');
+	expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([
+		'Checking the file…'
+	]);
+	await layout(page);
 });

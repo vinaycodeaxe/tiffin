@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { baseName, formatBytes, uiLabel, type TFile } from '@tiffin/core';
+	import { baseName, formatBytes, renderMessage, uiLabel, type TFile } from '@tiffin/core';
 	import { portableName } from '@tiffin/tools/lib/names';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import { defanged } from '@tiffin/tools/security/addresses';
@@ -30,6 +30,8 @@
 		told,
 		signs,
 		answer,
+		checking,
+		unsure,
 		sha256
 	}: {
 		file: TFile;
@@ -39,6 +41,10 @@
 		/** Of the report and the links. */
 		signs: Sign[];
 		answer: string;
+		/** The links aren't known yet, so nothing is called harmless. */
+		checking: boolean;
+		/** They couldn't be checked. */
+		unsure: boolean;
 		sha256: string;
 	} = $props();
 
@@ -82,6 +88,15 @@
 		report.actions.filter((action) => !ITSELF.has(action.when) && !isTame(action)).sort(byReach)
 	);
 	const tame = $derived(report.actions.filter(isTame));
+	type Row = Said & { link: Link };
+	/** What's odd comes first. */
+	const odd = ({ link, lie, remarks }: Row) =>
+		lie || remarks.some(({ isTelling }) => isTelling) ? 2 : link.covers > HALF ? 1 : 0;
+	const ordered: Row[] = $derived(
+		report.links
+			.map((link, i) => ({ link, ...told[i]! }))
+			.sort((a, b) => odd(b) - odd(a) || b.remarks.length - a.remarks.length)
+	);
 	const anything = $derived(
 		signs.length + report.actions.length + report.links.length + report.files.length > 0
 	);
@@ -109,7 +124,8 @@
 				file: file.name,
 				size: file.blob.size,
 				sha256,
-				signs: signs.map(({ id }) => id),
+				signs: [...new Set(signs.map(({ id }) => id))],
+				linksChecked: !unsure,
 				actions: report.actions.map(({ text, script, ...own }) => ({
 					...own,
 					byItself: ITSELF.has(own.when),
@@ -117,10 +133,11 @@
 						? { can: script.can, addresses: script.addresses.map(defanged), code: text }
 						: { target: defanged(text) })
 				})),
-				links: report.links.map(({ address, places: all, count, covers }, i) => ({
+				links: ordered.map(({ link: { address, places: all, count, covers }, ...own }) => ({
 					address: defanged(address),
-					says: told[i]!.words,
-					namesAnotherSite: !!told[i]!.lie,
+					says: own.words,
+					namesAnotherSite: !!own.lie,
+					remarks: own.remarks.map(({ title }) => renderMessage(title)),
 					pages: [...new Set(all.flatMap(({ page }) => page ?? []))],
 					count,
 					coversPage: Math.round(covers * 100) / 100
@@ -150,14 +167,22 @@
 			`SHA-256: ${sha256}`,
 			...section(
 				tr('Signs of a harmful file'),
-				signs.length ? signs.map(({ text }) => tr(text)) : [tr('No warning signs found.')]
+				signs.length
+					? signs.map(({ title, text }) => (title ? `${tr(title)}: ${tr(text)}` : tr(text)))
+					: [tr('No warning signs found.')]
 			),
 			...section(tr('What it does by itself'), itself.map(line)),
 			...section(tr('What it does when somebody clicks or types'), [...asked, ...tame].map(line)),
 			...section(
 				tr('Where its links go'),
-				report.links.map((link, i) =>
-					[defanged(link.address), told[i]!.words?.join(' / '), pagesOf(link)]
+				ordered.map(({ link, words, lie, remarks }) =>
+					[
+						defanged(link.address),
+						words?.join(' / '),
+						pagesOf(link),
+						lie && tr('Its text names another address'),
+						...remarks.map(({ title }) => tr(title))
+					]
 						.filter(Boolean)
 						.join(' | ')
 				)
@@ -231,20 +256,29 @@
 	{/if}
 {/snippet}
 
-{#snippet links(from: number, to: number)}
+{#snippet links(shown: Row[])}
 	<ul class="links">
-		{#each report.links.slice(from, to) as link, i (link.address)}
-			{@const { words: own, lie } = told[from + i]!}
+		{#each shown as { link, words, lie, name, remarks } (link.address)}
 			<li>
-				{#if own?.length}<strong><bdi>{own.join(' / ')}</bdi></strong>{/if}
-				<bdi class="mono" dir="ltr">{defanged(link.address)}</bdi>
+				{#if words?.length}<strong><bdi>{words.join(' / ')}</bdi></strong>{/if}
+				<span>
+					<bdi class="mono" dir="ltr">{defanged(link.address)}</bdi>
+					{#if name}<bdi class="hint">({name})</bdi>{/if}
+				</span>
 				<span class="hint">
-					{pagesOf(link)}{own && !own.length
+					{pagesOf(link)}{words && !words.length
 						? ` · ${tr('Without text, for example on a picture')}`
 						: ''}
 				</span>
-				{#if lie}<Chip tone="warning">{tr('Its text names another address')}</Chip>{/if}
-				{#if link.covers > HALF}<Chip tone="warning">{tr('Covers most of a page')}</Chip>{/if}
+				{#if lie || link.covers > HALF || remarks.length}
+					<span class="chips">
+						{#if lie}<Chip tone="warning">{tr('Its text names another address')}</Chip>{/if}
+						{#if link.covers > HALF}<Chip tone="warning">{tr('Covers most of a page')}</Chip>{/if}
+						{#each remarks.slice(0, 5) as { title, isTelling }, i (i)}
+							<Chip tone={isTelling ? 'warning' : 'neutral'}>{tr(title)}</Chip>
+						{/each}
+					</span>
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -257,14 +291,19 @@
 	</h2>
 	{#if signs.length}
 		<ul class="signs">
-			{#each signs as sign (sign.id)}
+			{#each signs as { title, text }, i (i)}
 				<li>
 					<Icon name="triangle-exclamation-point" size={18} />
-					<span>{tr(sign.text)}</span>
+					<span>
+						{#if title}<strong>{tr(title)}</strong>{/if}
+						{tr(text)}
+					</span>
 				</li>
 			{/each}
 		</ul>
-	{:else}
+	{:else if checking}
+		<p>{tr('Checking the file…')}</p>
+	{:else if !unsure}
 		<p>
 			<strong>{tr('No warning signs found.')}</strong>
 			{report.links.length
@@ -275,6 +314,9 @@
 					? tr('That doesn’t prove it’s safe.')
 					: tr('It has no scripts, no links and no files in it. That doesn’t prove it’s safe.')}
 		</p>
+	{/if}
+	{#if unsure}
+		<p class="hint">{tr('The links couldn’t be checked. Look at each one below.')}</p>
 	{/if}
 	{#if report.unread}
 		<p class="hint">
@@ -363,11 +405,11 @@
 			{tr('Where its links go')}
 			<span class="count">{report.links.length}</span>
 		</h2>
-		{@render links(0, FEW)}
+		{@render links(ordered.slice(0, FEW))}
 		{#if report.links.length > FEW}
 			<details>
 				<summary>{tr('and {count} more', { count: report.links.length - FEW })}</summary>
-				{@render links(FEW, MANY)}
+				{@render links(ordered.slice(FEW, MANY))}
 				{@render limit(report.links.length)}
 			</details>
 		{/if}
@@ -397,10 +439,10 @@
 	<section class="card pane" aria-labelledby="pdf-report">
 		<h2 id="pdf-report">{tr('Save a report')}</h2>
 		<div class="actions">
-			<Button icon="download" disabled={!sha256} onclick={() => save('txt')}>
+			<Button icon="download" disabled={!sha256 || checking} onclick={() => save('txt')}>
 				{tr('Save as text')}
 			</Button>
-			<Button icon="download" disabled={!sha256} onclick={() => save('json')}>
+			<Button icon="download" disabled={!sha256 || checking} onclick={() => save('json')}>
 				{tr('Save as JSON')}
 			</Button>
 		</div>
@@ -471,6 +513,11 @@
 	}
 	.links strong {
 		font-size: var(--fs-14);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s-1);
 	}
 	bdi.mono {
 		font-size: var(--fs-12);

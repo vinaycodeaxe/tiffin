@@ -3,8 +3,8 @@ import { renderMessage, type TFile } from '@tiffin/core';
 import { describe, expect, it } from 'vitest';
 import { letterheadLimits } from '../../../apps/web/src/lib/studios/pdf-tools';
 import { loadPdf } from '../src/lib/pdf';
-import { inspectActions, type Report } from '../src/security/pdf/actions';
-import { lies, said } from '../src/security/pdf/links';
+import { inspectActions, type Link, type Report } from '../src/security/pdf/actions';
+import { looks, said, signsIn, TELLING } from '../src/security/pdf/links';
 import { openForCheck } from '../src/security/pdf/open';
 import { samplePdf } from '../src/security/pdf/sample';
 import { meaning } from '../src/security/pdf/scripts';
@@ -158,10 +158,31 @@ describe('links', () => {
 		doc.catalog.set(n('Outlines'), obj({ First: mark }));
 		const { links } = await look(doc);
 		const all = said(links, new Map([['1 10 10 50 20', 'Sign in at https://www.bank.example'], ['1 10 50 50 60', ''], ['1 10 90 50 100', 'bank.example']]));
-		expect(all).toEqual([{ words: ['Sign in at https://www.bank.example'], lie: 'Sign in at https://www.bank.example' }, { words: [], lie: '' }, { words: ['bank.example'], lie: '' }, { words: ['www.bank.example'], lie: 'www.bank.example' }]);
-		expect(renderMessage(lies(links, all)[0]!.text)).toBe('A link says “Sign in at https://www.bank.example”, but it opens evil[.]example.');
+		expect(all).toMatchObject([{ words: ['Sign in at https://www.bank.example'], lie: 'Sign in at https://www.bank.example' }, { words: [], lie: '' }, { words: ['bank.example'], lie: '' }, { words: ['www.bank.example'], lie: 'www.bank.example' }]);
+		expect(signsIn(links, all).map((sign) => renderMessage(sign.text))).toEqual(['A link says “Sign in at https://www.bank.example”, but it opens evil[.]example.']);
 		// Before the other engine has read the page.
-		expect(said(links, new Map())[0]).toEqual({ words: null, lie: '' });
+		expect(said(links, new Map())[0]).toEqual({ words: null, lie: '', name: '', remarks: [] });
+	});
+
+	it('are marked where their address is odd', async () => {
+		const at = (address: string): Link => ({ address, places: [], count: 1, covers: 0, on: null });
+		// With a ! where it speaks against the whole PDF.
+		const odd: [address: string, ...titles: string[]][] = [
+			['javascript:alert(1)', 'A program, not an address!'], ['file:///C:/Windows/a.exe', 'It opens an app!'], ['file:///C:/plans/garden.pdf', 'It opens an app'],
+			['https://xn--pypal-4ve.example/', 'Letters from another alphabet!', 'Looks like PayPal!'], ['https://sbi-kyc-update.in/', 'Looks like State Bank of India!'],
+			['https://sbi.co.in@evil.example/', 'A name before an @!'], ['http://2130706433/login', 'An address in disguise!'], ['https://203.0.113.9/login', 'Numbers instead of a name!'],
+			['https://e\u00advil.example/', 'Characters that can’t be seen!'], ['https://files.example/challan.apk', 'It downloads a program!'],
+			['https://bit.ly/3xYz', 'A shortened link'], ['https://roses.github.io/', 'A page that anybody can make'], ['http://fine.example/a'], ['mailto:rose@fine.example'], ['tel:+911140000000'], ['terms']
+		];
+		const look = async (...addresses: string[]) => said(addresses.map(at), new Map(), await looks(addresses.map(at), new AbortController().signal));
+		const all = await look(...odd.map(([address]) => address));
+		expect(all.map(({ remarks }) => remarks.map(({ title, isTelling }) => renderMessage(title) + (isTelling ? '!' : '')))).toEqual(odd.map(([, ...titles]) => titles));
+		// Should the link checker call them something else one day.
+		const known = all.flatMap(({ remarks }) => remarks.filter(({ isTelling }) => isTelling).map(({ title }) => (typeof title === 'string' ? title : title.source)));
+		expect(new Set(known)).toEqual(new Set([...TELLING, 'It opens an app']));
+		expect(all.map(({ name }) => name).filter(Boolean)).toEqual(['pаypal.example']);
+		const three = ['javascript:alert(1)', 'javascript:alert(2)', 'https://bit.ly/3xYz'];
+		expect(signsIn(three.map(at), await look(...three)).map(({ title }) => title)).toEqual(['A program, not an address']);
 	});
 });
 
@@ -251,9 +272,9 @@ describe('what can’t be seen', () => {
 		doc.catalog.set(n('OpenAction'), ref({ S: 'JavaScript', JS: doc.context.register(doc.context.stream(whole.subarray(0, 200), { Filter: 'FlateDecode' })) }));
 		doc.catalog.set(n('Names'), doc.context.obj({ EmbeddedFiles: { Names: [text('a.txt'), 1] } }));
 		const report = await look(doc);
-		expect([report.unread, report.actions[0]?.text.startsWith('app.alert(0);app.alert(919);')]).toEqual([2, true]);
+		expect([report.unread, report.actions[0]?.text.startsWith('app.alert(0);app.alert(919);'), ids(report)]).toEqual([2, true, ['unseen']]);
 		const broken = await read(plain('', '4 0 obj<</S/JavaScript /JS(never closed>>endobj\n5 0 obj<</Type/ObjStm/N 1/First 4/Length 3/Filter/Nope>>stream\nabc\nendstream endobj\n'));
-		expect(broken.unread).toBeGreaterThan(0);
+		expect([broken.unread > 0, broken.sealed, ids(broken)]).toEqual([true, true, ['unseen']]);
 	});
 
 	const file = (own: Uint8Array): TFile => ({ name: 'a.pdf', type: 'application/pdf', blob: new Blob([own as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }) });
@@ -285,7 +306,7 @@ describe('hostile files', () => {
 		doc.catalog.set(n('OpenAction'), again);
 		const began = performance.now();
 		const report = await look(doc);
-		expect(report.cut).toBe(true);
+		expect([report.cut, ids(report).includes('unseen')]).toEqual([true, true]);
 		expect(performance.now() - began).toBeLessThan(20_000);
 	}, 40_000);
 

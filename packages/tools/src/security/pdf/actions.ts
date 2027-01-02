@@ -8,6 +8,7 @@ import { canRun } from '../../lib/email';
 import { hasSealedObjects } from '../../lib/pdf';
 import { decodeStream } from '../../lib/pdf-content';
 import { defanged } from '../addresses';
+import { UNSEEN } from '../unseen';
 import { meaning, parts, type Ability, type Meaning } from './scripts';
 
 export type Kind =
@@ -68,7 +69,9 @@ export interface Inside {
 	page: number | null;
 }
 export interface Sign {
-	id: 'program' | 'opens' | 'server' | 'hands' | 'runs' | 'behind' | 'masked' | 'cover' | 'hidden' | 'net' | 'sends' | 'other';
+	id: 'program' | 'opens' | 'server' | 'hands' | 'runs' | 'behind' | 'masked' | 'cover' | 'hidden' | 'net' | 'sends' | 'other' | 'link' | 'unseen';
+	/** What the link checker calls it. */
+	title?: UiMessage;
 	text: UiMessage;
 }
 export interface Report {
@@ -84,7 +87,7 @@ export interface Report {
 }
 
 /** More than anybody reads, and than any honest PDF has. */
-const MOST = { actions: 1000, links: 2000, places: 500, files: 1000, annotations: 100_000, marks: 100_000, tags: 5000, code: 200_000, name: 300, unpacked: 60_000_000 };
+const MOST = { actions: 3000, links: 5000, places: 500, files: 1000, annotations: 100_000, marks: 100_000, tags: 5000, code: 200_000, name: 300, unpacked: 60_000_000 };
 const DEEP = 40;
 
 const KINDS = new Map<string, Kind>([['JavaScript', 'script'], ['Rendition', 'script'], ['Launch', 'program'], ['URI', 'web'], ['SubmitForm', 'send'], ['ImportData', 'fill'], ['GoToR', 'file'], ['GoToE', 'inside']]);
@@ -113,10 +116,10 @@ const safely = <T>(read: () => T): T | undefined => {
 	}
 };
 /** Characters that nobody sees, or that turn the text after them round: "invoice[…]fdp.exe" then looks like "invoiceexe.pdf". */
-const UNSEEN = /[\0-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
-export const plainly = (text: string) => text.replace(UNSEEN, '');
+const INVISIBLE = /[\0-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+export const plainly = (text: string) => text.replace(INVISIBLE, '');
 /** In code they stay, where they can be seen. */
-const openly = (code: string) => code.replace(UNSEEN, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const openly = (code: string) => code.replace(INVISIBLE, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`);
 /** Texts have a mark in front when they aren't in Latin letters. */
 function decode(bytes: Uint8Array): string {
 	const [a, b] = bytes;
@@ -480,7 +483,7 @@ function behind(bytes: Uint8Array): string {
 }
 
 /** What harmful PDFs have in common, the most telling first. Honest ones can have some of it, too. */
-function signsOf({ actions, links, files }: Pick<Report, 'actions' | 'links' | 'files'>, bytes: Uint8Array): Sign[] {
+function signsOf({ actions, links, files, unread, sealed, cut }: Omit<Report, 'signs'>, bytes: Uint8Array): Sign[] {
 	const signs: Sign[] = [];
 	const sign = (when: unknown, id: Sign['id'], text: () => UiMessage) => {
 		if (when) signs.push({ id, text: text() });
@@ -510,5 +513,6 @@ function signsOf({ actions, links, files }: Pick<Report, 'actions' | 'links' | '
 	else sign(online.length && !addresses.length, 'net', () => uiLabel('A script runs by itself and can contact the internet.'));
 	sign(sent, 'sends', () => phrase('Without a click, it sends what’s filled in: {address}', { address: shown(sent!.text) }));
 	sign(wide, 'cover', () => phrase('One link covers most of page {page}. Wherever somebody clicks there, {host} opens.', { page: wide!.on ?? 1, host: hostIn(wide!.address) }));
+	sign(unread || sealed || cut, 'unseen', () => UNSEEN);
 	return signs;
 }
