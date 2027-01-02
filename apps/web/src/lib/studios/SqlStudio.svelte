@@ -214,7 +214,7 @@
 								onclick={() => insert(`SELECT *\nFROM ${quoteIdent(t.name)}\nLIMIT 100;`)}
 								title={tr('Query this table')}
 							>
-								{t.name}
+								<bdi>{t.name}</bdi>
 							</button>
 							<span class="muted small">{t.rows.toLocaleString(language.intl)}</span>
 							<button
@@ -229,7 +229,7 @@
 						{#if open}
 							<ul class="cols">
 								{#each t.columns as c (c.name)}<li>
-										<span class="mono">{c.name}</span><span class="type">
+										<span class="mono"><bdi>{c.name}</bdi></span><span class="type">
 											{c.type.toLowerCase() || tr('any')}
 										</span>
 									</li>{/each}

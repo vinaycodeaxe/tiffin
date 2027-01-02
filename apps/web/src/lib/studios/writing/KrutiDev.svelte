@@ -324,7 +324,7 @@
 
 {#snippet others(count: number)}
 	{#if count > MOST}
-		<span class="muted">+{(count - MOST).toLocaleString(language.intl)}</span>
+		<span class="muted"><bdi dir="ltr">+{(count - MOST).toLocaleString(language.intl)}</bdi></span>
 	{/if}
 {/snippet}
 

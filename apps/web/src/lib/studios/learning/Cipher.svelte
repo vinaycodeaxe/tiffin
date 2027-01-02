@@ -372,7 +372,7 @@
 				<div role="status">
 					{#if steps.length || own}
 						<h2>
-							{title || tr('Decoded text')}
+							<bdi>{title || tr('Decoded text')}</bdi>
 							{#if keys && !(own && !shown)}<code class="keys" dir="ltr">{keys}</code>{/if}
 						</h2>
 					{:else if best}

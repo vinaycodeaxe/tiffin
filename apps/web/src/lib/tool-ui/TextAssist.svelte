@@ -167,11 +167,11 @@
 				</div>
 				<div class="tile">
 					<dt>{tr('Reading time')}</dt>
-					<dd>{formatSeconds(stats.readingSeconds)}</dd>
+					<dd><bdi>{formatSeconds(stats.readingSeconds)}</bdi></dd>
 				</div>
 				<div class="tile">
 					<dt>{tr('Speaking time')}</dt>
-					<dd>{formatSeconds(stats.speakingSeconds)}</dd>
+					<dd><bdi>{formatSeconds(stats.speakingSeconds)}</bdi></dd>
 				</div>
 			</dl>
 			{#if stats.detail}

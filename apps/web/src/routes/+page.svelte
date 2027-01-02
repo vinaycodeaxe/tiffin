@@ -295,11 +295,11 @@
 				</div>
 				<div>
 					<dt>{tr('Kept off the cloud')}</dt>
-					<dd class="mono">{formatBytes(stats.data.keptLocal)}</dd>
+					<dd class="mono"><bdi>{formatBytes(stats.data.keptLocal)}</bdi></dd>
 				</div>
 				<div>
 					<dt>{tr('Space saved')}</dt>
-					<dd class="mono">{formatBytes(stats.data.saved)}</dd>
+					<dd class="mono"><bdi>{formatBytes(stats.data.saved)}</bdi></dd>
 				</div>
 				<div>
 					<dt>{tr('Recipe runs')}</dt>

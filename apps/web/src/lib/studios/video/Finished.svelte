@@ -64,7 +64,7 @@
 		</video>
 	{/if}
 	<p class="hint">
-		<strong dir="auto">{file.name}</strong> · {formatBytes(file.blob.size)}{facts
+		<strong dir="auto">{file.name}</strong> · <bdi>{formatBytes(file.blob.size)}</bdi>{facts
 			? ` · ${facts}`
 			: ''}
 	</p>

@@ -227,7 +227,8 @@
 			<div class="card pane">
 				<div class="row">
 					<label class="label" for="diff-{p.side}">
-						{tr(p.title)} <span class="mono muted">· {p.side === 'a' ? nameA : nameB}</span>
+						{tr(p.title)}
+						<span class="mono muted">· <bdi>{p.side === 'a' ? nameA : nameB}</bdi></span>
 					</label>
 					<label class="file-btn">
 						<Icon name="folder-open" size={16} />
@@ -295,8 +296,10 @@
 				{:else if stats.same}
 					<Icon name="circle-check" size={18} /> {tr('No differences')}
 				{:else}
-					<span class="add">+{stats.added.toLocaleString(language.intl)}</span>
-					<span class="del">−{stats.removed.toLocaleString(language.intl)}</span>
+					<span class="add"><bdi dir="ltr">+{stats.added.toLocaleString(language.intl)}</bdi></span>
+					<span class="del">
+						<bdi dir="ltr">−{stats.removed.toLocaleString(language.intl)}</bdi>
+					</span>
 					<span class="muted small">{tr(stats.unit)}</span>
 				{/if}
 			</h2>

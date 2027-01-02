@@ -357,7 +357,9 @@ ${body}
 
 	<div class="panes">
 		<div class="card pane" class:hidden-small={view !== 'write'}>
-			<label class="label" for="md-in">Markdown <span class="mono muted">· {name}</span></label>
+			<label class="label" for="md-in">
+				Markdown <span class="mono muted">· <bdi>{name}</bdi></span>
+			</label>
 			<textarea
 				dir="ltr"
 				id="md-in"

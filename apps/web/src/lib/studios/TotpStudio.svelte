@@ -405,8 +405,8 @@
 					{@const left = secondsLeft(now, a.period)}
 					<li>
 						<div class="who">
-							<strong>{title(a)}</strong>
-							{#if a.issuer && a.label}<span class="muted small">{a.label}</span>{/if}
+							<strong><bdi>{title(a)}</bdi></strong>
+							{#if a.issuer && a.label}<span class="muted small"><bdi>{a.label}</bdi></span>{/if}
 						</div>
 						<div class="code-row">
 							<output
@@ -421,7 +421,7 @@
 									<span class="bar" aria-hidden="true">
 										<span style:width="{(left / a.period) * 100}%"></span>
 									</span>
-									<span class="mono small">{left} s</span>
+									<span class="mono small"><bdi dir="ltr">{left} s</bdi></span>
 								</span>
 							{/if}
 						</div>

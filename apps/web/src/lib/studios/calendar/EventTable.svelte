@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { language, tr } from '#lib/i18n/messages.svelte.js';
+	import { language, ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { CalendarEvent } from '@tiffin/tools/lib/ics';
@@ -128,7 +128,7 @@
 	variant={name ? 'compact' : 'hero'}
 	main={main && !name}
 	title={name ? tr('Choose another table') : tr('Add a CSV or Excel table')}
-	hint={name || tr('One row for each event')}
+	hint={name ? ltr(name) : tr('One row for each event')}
 	accept={['.csv', '.tsv', '.xlsx', '.xls', '.xlsm', '.ods']}
 	onfile={open}
 	onreject={(message: string) => (refused = message)}

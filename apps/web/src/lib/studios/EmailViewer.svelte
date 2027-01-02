@@ -428,7 +428,7 @@
 							<Icon name={file.message ? 'mail-open' : 'paperclip'} />
 							<span class="file">
 								<strong><bdi>{file.name}</bdi></strong>
-								<span class="hint muted">{formatBytes(file.blob.size)}</span>
+								<span class="hint muted"><bdi>{formatBytes(file.blob.size)}</bdi></span>
 								{#if file.runs}
 									<Chip tone="warning" icon="triangle-exclamation-point">
 										{tr('Can run code when opened')}

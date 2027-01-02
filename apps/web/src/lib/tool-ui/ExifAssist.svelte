@@ -34,7 +34,7 @@
 		{#each rows as r, n (n)}
 			{@const i = r.info}
 			<li>
-				<strong class="name" title={r.name}>{r.name}</strong>
+				<strong class="name" title={r.name}><bdi>{r.name}</bdi></strong>
 				<div class="facts">
 					{#if i.gps}
 						<span class="fact danger">
@@ -57,7 +57,7 @@
 					{#if i.xmp}<span class="fact">{tr('XMP data')}</span>{/if}
 					{#if i.iptc}<span class="fact">{tr('IPTC data')}</span>{/if}
 					{#if i.after}<span class="fact warn">
-							{tr('Data after the picture')} · {formatBytes(i.after)}
+							{tr('Data after the picture')} · <bdi>{formatBytes(i.after)}</bdi>
 						</span>{/if}
 					{#if i.textChunks.length}<span class="fact">
 							{tr('Text: {value}', { value: i.textChunks.join(', ') })}

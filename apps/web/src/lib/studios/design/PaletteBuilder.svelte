@@ -63,7 +63,10 @@
 					{tr('A neutral seed has no hue to rotate. Showing one ramp.')}
 				</p>{/if}
 			{#each palette.groups as group, i (i)}
-				<h2>{i === 0 ? tr('Seed') : tr('Harmony {index}', { index: i + 1 })} · {group.base}</h2>
+				<h2>
+					{i === 0 ? tr('Seed') : tr('Harmony {index}', { index: i + 1 })} ·
+					<bdi dir="ltr">{group.base}</bdi>
+				</h2>
 				<div class="swatches">
 					{#each group.shades as shade (shade.token)}
 						<div>

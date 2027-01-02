@@ -49,7 +49,7 @@
 				<button type="button" aria-pressed={index === i} onclick={() => (index = i)}>
 					<FileThumb {file} size={60} />
 					<span>
-						<bdi>{inputs[i]!.name}</bdi> · {formatBytes(inputs[i]!.blob.size)}
+						<bdi>{inputs[i]!.name}</bdi> · <bdi>{formatBytes(inputs[i]!.blob.size)}</bdi>
 						<strong>{tr('Preview')} <bdi>{file.name}</bdi></strong>
 						<span class:warn={sizes[i] !== 'pass'}>
 							{tr('{size} bytes · {value}{max} KB — {value2}', {

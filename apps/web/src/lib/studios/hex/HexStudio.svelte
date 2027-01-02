@@ -259,7 +259,7 @@
 					<div class="in">
 						<h2 id="hex-name" tabindex="-1">
 							<bdi>{editor!.name}</bdi>
-							<small class="muted">{formatBytes(editor!.size)}</small>
+							<small class="muted"><bdi>{formatBytes(editor!.size)}</bdi></small>
 							{#if editor!.unsaved}<small class="changed">
 									<Icon name="pencil" size={14} />
 									{tr('Changed')}

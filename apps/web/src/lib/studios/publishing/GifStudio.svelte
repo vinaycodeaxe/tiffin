@@ -226,7 +226,7 @@
 						<li class="tile row">
 							<FileThumb file={frame.thumb} size={56} />
 							<div class="identity">
-								<strong>{i + 1}. {frame.file.name}</strong>
+								<strong>{i + 1}. <bdi>{frame.file.name}</bdi></strong>
 								<p class="hint mono">
 									{tr('{width} × {height} px', { ...frame.own })}
 								</p>

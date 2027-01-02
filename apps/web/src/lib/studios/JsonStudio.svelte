@@ -352,7 +352,7 @@
 	<div class="card pane">
 		<div class="row">
 			<label class="label" for="json-in">
-				{tr('Input')} <span class="mono muted">· {name}</span>
+				{tr('Input')} <span class="mono muted">· <bdi>{name}</bdi></span>
 			</label>
 			<div class="actions">
 				<label class="file-btn">

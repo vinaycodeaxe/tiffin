@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { language, tr } from '#lib/i18n/messages.svelte.js';
+	import { language, ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, untrack } from 'svelte';
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { ParquetInfo, ParquetRows } from '@tiffin/tools/lib/parquet';
@@ -149,7 +149,7 @@
 			{takeFiles}
 			variant={info ? 'compact' : 'hero'}
 			title={info ? tr('Open another file') : tr('Add a .parquet file')}
-			hint={file?.name}
+			hint={file && ltr(file.name)}
 			onfile={open}
 			onreject={(message: string) => (refused = message)}
 			onsample={info ? undefined : sample}
@@ -172,7 +172,7 @@
 				</div>
 				<div>
 					<dt>{tr('File size')}</dt>
-					<dd>{formatBytes(file.blob.size)}</dd>
+					<dd><bdi>{formatBytes(file.blob.size)}</bdi></dd>
 				</div>
 			</dl>
 			<h3 id="pq-columns">{tr('Columns to show and save')}</h3>
@@ -336,8 +336,8 @@
 								<tr>
 									<th scope="row"><bdi>{column.path}</bdi></th>
 									<td class="mono">{column.codecs.join(', ')}</td>
-									<td class="num">{formatBytes(column.compressed)}</td>
-									<td class="num">{formatBytes(column.uncompressed)}</td>
+									<td class="num"><bdi>{formatBytes(column.compressed)}</bdi></td>
+									<td class="num"><bdi>{formatBytes(column.uncompressed)}</bdi></td>
 									<td class="num">{column.nulls?.toLocaleString(language.intl) ?? '?'}</td>
 									<td class="mono">{column.encodings.join(', ')}</td>
 								</tr>
@@ -362,8 +362,8 @@
 								<tr>
 									<th scope="row">{(i + 1).toLocaleString(language.intl)}</th>
 									<td class="num">{group.rows.toLocaleString(language.intl)}</td>
-									<td class="num">{formatBytes(group.compressed)}</td>
-									<td class="num">{formatBytes(group.uncompressed)}</td>
+									<td class="num"><bdi>{formatBytes(group.compressed)}</bdi></td>
+									<td class="num"><bdi>{formatBytes(group.uncompressed)}</bdi></td>
 								</tr>
 							{/each}
 						</tbody>

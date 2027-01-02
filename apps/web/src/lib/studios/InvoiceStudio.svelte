@@ -842,7 +842,7 @@
 				</div>
 				{#if totals.discount}<div>
 						<dt>{tr('Discount')}</dt>
-						<dd>-{fmt(totals.discount)}</dd>
+						<dd><bdi dir="ltr">-{fmt(totals.discount)}</bdi></dd>
 					</div>{/if}
 				{#each totals.taxes as t (t.label)}<div>
 						<dt>{tr(t.label)}</dt>
@@ -1033,9 +1033,9 @@
 						{#each drafts as d (d.id)}
 							<li class:current={d.id === draftId}>
 								<button type="button" class="open" onclick={() => open(d)}>
-									<strong>{d.doc.number || tr('Untitled')}</strong>
+									<strong><bdi>{d.doc.number || tr('Untitled')}</bdi></strong>
 									<span class="muted">
-										{d.doc.buyer.name || tr('No customer')} · {ago(d.updated)}
+										<bdi>{d.doc.buyer.name || tr('No customer')}</bdi> · {ago(d.updated)}
 									</span>
 								</button>
 								<ConfirmButton

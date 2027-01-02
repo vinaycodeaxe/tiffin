@@ -61,7 +61,7 @@
 										alt=""
 										style:height="{(100 * cell.height) / (cell.height + 15)}%"
 									/>
-									<figcaption>{labels[cell.index]}</figcaption>
+									<figcaption dir="ltr">{labels[cell.index]}</figcaption>
 								</figure>
 							{/each}
 						</div>

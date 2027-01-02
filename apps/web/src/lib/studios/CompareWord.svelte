@@ -350,7 +350,8 @@
 					<div class="slot" class:empty={!file}>
 						<h2>{side ? tr('Second version') : tr('First version')}</h2>
 						<p class="muted">
-							{#if file}<bdi>{file.name}</bdi> · {formatBytes(file.blob.size)}{:else}{side
+							{#if file}<bdi>{file.name}</bdi> ·
+								<bdi>{formatBytes(file.blob.size)}</bdi>{:else}{side
 									? tr('The newer DOCX file')
 									: tr('The older DOCX file')}{/if}
 						</p>

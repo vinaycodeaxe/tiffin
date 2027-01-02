@@ -243,7 +243,7 @@
 		<ol class="names" tabindex="0" aria-label={tr('File names')}>
 			{#each plan.slice(0, 200) as part, i (i)}
 				<li>
-					<span class="name">{partName(file.name, part, i, plan.length, style)}</span>
+					<span class="name"><bdi>{partName(file.name, part, i, plan.length, style)}</bdi></span>
 					<span class="muted mono small">
 						{tr(part.pages.length === 1 ? 'page {pages}' : 'pages {pages}', {
 							pages: formatPageRanges(part.pages)

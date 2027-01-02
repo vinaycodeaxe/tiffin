@@ -370,7 +370,7 @@
 						{task.sample
 							? tr('Sample')
 							: tr(files.length === 1 ? '{count} file' : '{count} files', { count: files.length })} ·
-						{formatBytes(files.reduce((n, f) => n + f.blob.size, 0))}
+						<bdi>{formatBytes(files.reduce((n, f) => n + f.blob.size, 0))}</bdi>
 					</strong>
 					<div class="row-actions">
 						<Button size="sm" variant="ghost" icon="trash" onclick={clearAll}>
@@ -443,7 +443,8 @@
 					{#each shelfCandidates.slice(-12).reverse() as f (f.id)}
 						<li>
 							<button type="button" onclick={() => addTFiles([f])}>
-								+ {f.name} <span class="mono muted">{formatBytes(f.blob.size)}</span>
+								+ <bdi>{f.name}</bdi>
+								<span class="mono muted"><bdi>{formatBytes(f.blob.size)}</bdi></span>
 							</button>
 						</li>
 					{/each}

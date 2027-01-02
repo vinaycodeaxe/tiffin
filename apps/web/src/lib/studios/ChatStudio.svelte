@@ -303,7 +303,7 @@
 			<span role="status">{tr('Reading the chat…')}</span>
 			<Button onclick={clear}>{tr('Cancel')}</Button>
 		{:else}
-			<h2 class="prompt">{source?.file}</h2>
+			<h2 class="prompt"><bdi>{source?.file}</bdi></h2>
 			<Button icon="folder-open" onclick={choose}>{tr('Choose another')}</Button>
 			<Button icon="x" variant="ghost" onclick={clear}>{tr('Clear')}</Button>
 		{/if}

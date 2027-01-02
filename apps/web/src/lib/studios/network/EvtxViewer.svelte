@@ -111,7 +111,9 @@
 					<dt>{tr('Computer')}</dt>
 					<dd>
 						<bdi>{overview.computers.slice(0, 3).join(', ')}</bdi>
-						{#if overview.computers.length > 3}+{overview.computers.length - 3}{/if}
+						{#if overview.computers.length > 3}<bdi dir="ltr">
+								+{overview.computers.length - 3}
+							</bdi>{/if}
 					</dd>
 				</div>
 			</dl>

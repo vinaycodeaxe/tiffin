@@ -482,7 +482,7 @@
 					</label>
 					<label class="field">
 						<span class="label">
-							{tr('Export size')} <span class="mono">{size}px</span>
+							{tr('Export size')} <span class="mono"><bdi dir="ltr">{size}px</bdi></span>
 						</span><input type="range" min="256" max="2048" step="64" bind:value={size} />
 					</label>
 					<label class="field">
@@ -592,7 +592,7 @@
 										<dd><bdi dir="ltr" class="mono">{pay.vpa}</bdi></dd>
 										{#if pay.name}
 											<dt>{tr('Payee name')}</dt>
-											<dd>{pay.name}</dd>
+											<dd><bdi>{pay.name}</bdi></dd>
 										{/if}
 										{#if pay.amount}
 											<dt>{tr('Amount')}</dt>

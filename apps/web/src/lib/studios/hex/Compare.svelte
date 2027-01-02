@@ -108,11 +108,11 @@
 	<dl class="facts">
 		<div>
 			<dt><bdi>{editor.name}</bdi></dt>
-			<dd>{formatBytes(editor.size)}</dd>
+			<dd><bdi>{formatBytes(editor.size)}</bdi></dd>
 		</div>
 		<div>
 			<dt><bdi>{second.file.name}</bdi></dt>
-			<dd>{formatBytes(second.file.blob.size)}</dd>
+			<dd><bdi>{formatBytes(second.file.blob.size)}</bdi></dd>
 		</div>
 	</dl>
 	<TaskStatus task={scan.task} oncancel={scan.cancel} />

@@ -60,7 +60,7 @@
 	<h2 class="eyebrow">{tr('What takes the space')}</h2>
 	{#each contents as file, i (i)}
 		<div class="file">
-			{#if contents.length > 1}<h3>{file.name}</h3>{/if}
+			{#if contents.length > 1}<h3><bdi>{file.name}</bdi></h3>{/if}
 			{#if file.problem}
 				<p class="note">{tr(file.problem)}</p>
 			{:else}
@@ -72,7 +72,7 @@
 									? tr('{label} ({count})', { label: tr(part.label), count: part.count })
 									: tr(part.label)}
 							</dt>
-							<dd class="mono">{formatBytes(part.size)}</dd>
+							<dd class="mono"><bdi>{formatBytes(part.size)}</bdi></dd>
 							<span class="bar" aria-hidden="true">
 								<span style:width="{share(part.size, file.size)}%"></span>
 							</span>

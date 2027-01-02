@@ -2,7 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import { firstButton, keepFocus } from '#lib/focus.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -87,7 +87,7 @@
 	takeFiles={() => []}
 	variant={picture ? 'compact' : 'hero'}
 	title={picture ? tr('Choose another picture') : tr('Add a picture')}
-	hint={picture?.file.name}
+	hint={picture && ltr(picture.file.name)}
 	accept={['image/*', '.heic', '.avif']}
 	onfile={open}
 	onreject={(message: string) => (refused = message)}
@@ -125,7 +125,7 @@
 				<DropZone
 					multiple={false}
 					title={file ? file.name : tr('File to hide')}
-					hint={file ? formatBytes(file.blob.size) : undefined}
+					hint={file && ltr(formatBytes(file.blob.size))}
 					onfiles={([blob]: File[]) => blob && (file = { name: blob.name, type: blob.type, blob })}
 					onreject={(message: string) => (refused = message)}
 				/>

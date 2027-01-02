@@ -227,7 +227,7 @@
 		<div class="card bar">
 			<div class="title">
 				<Icon name="table" size={18} />
-				<strong class="name">{table.name}</strong>
+				<strong class="name"><bdi>{table.name}</bdi></strong>
 				<span class="muted mono small">
 					{tr('{value} rows · {value2} columns{value3}', {
 						value:
@@ -317,7 +317,9 @@
 				{#each stats as s, i (i)}
 					<div class="stat card" role="listitem">
 						<div class="s-head">
-							<strong class="mono">{s.name}</strong><span class="type">{tr(s.type)}</span>
+							<strong class="mono"><bdi>{s.name}</bdi></strong><span class="type">
+								{tr(s.type)}
+							</span>
 						</div>
 						<div class="fill" aria-hidden="true">
 							<span style:width="{(s.filled / Math.max(1, table.rows.length)) * 100}%"></span>

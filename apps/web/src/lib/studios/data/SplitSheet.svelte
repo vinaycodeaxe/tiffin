@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { language, tr } from '#lib/i18n/messages.svelte.js';
+	import { language, ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 	import { baseName, phrase, uiLabel, type TFile } from '@tiffin/core';
 	import type { SheetInfo, SplitRequest, TableFormat } from '#lib/engine/jobs/sheets.js';
@@ -202,7 +202,7 @@
 			{takeFiles}
 			variant={file ? 'compact' : 'hero'}
 			title={file ? tr('Choose another file') : tr('Add an Excel, ODS or CSV file')}
-			hint={file?.name}
+			hint={file && ltr(file.name)}
 			accept={['.xlsx', '.xlsm', '.xlsb', '.xls', '.ods', '.csv', '.tsv', ...accept]}
 			onfile={open}
 			onreject={(message: string) => (opening.error = message)}

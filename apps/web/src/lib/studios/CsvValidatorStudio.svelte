@@ -72,7 +72,7 @@
 				<summary>{tr('Original headings')}</summary>
 				<ol>
 					{#each result.headers as name, i (i)}
-						<li class="mono">{name.trim() ? name : tr('(empty)')}</li>
+						<li class="mono"><bdi>{name.trim() ? name : tr('(empty)')}</bdi></li>
 					{/each}
 				</ol>
 			</details>

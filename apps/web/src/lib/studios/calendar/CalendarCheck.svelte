@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { language, tr } from '#lib/i18n/messages.svelte.js';
+	import { language, ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { phrase, type TFile, type UiMessage } from '@tiffin/core';
 	import { LEVELS, type IcsReport } from '@tiffin/tools/lib/ics-check';
@@ -46,7 +46,7 @@
 	takeFiles={() => []}
 	variant={report ? 'compact' : 'hero'}
 	title={report ? tr('Check another file') : tr('Add an .ics file')}
-	hint={report ? name : tr('Shows its events, and what calendar apps may get wrong')}
+	hint={report ? ltr(name) : tr('Shows its events, and what calendar apps may get wrong')}
 	accept={['.ics', '.ical', '.ifb', 'text/calendar']}
 	onfile={open}
 	onreject={(message: string) => (refused = message)}
@@ -58,7 +58,7 @@
 {#if report}
 	{@const { events, problems } = report}
 	<div role="status">
-		<h2>{report.name || name}</h2>
+		<h2><bdi>{report.name || name}</bdi></h2>
 		<p>
 			{events.length === 1
 				? tr('One event.')
