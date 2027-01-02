@@ -6,6 +6,7 @@ export const jobs: Record<string, () => Promise<WorkGroup>> = {
 	capture: () => import('./capture.js'),
 	contacts: () => import('./contacts.js'),
 	email: () => import('./email.js'),
+	events: () => import('./events.js'),
 	krutidev: () => import('./krutidev.js'),
 	parquet: () => import('./parquet.js'),
 	sheets: () => import('./sheets.js')

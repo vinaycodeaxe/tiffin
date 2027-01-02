@@ -97,3 +97,68 @@ test.describe('PCAP viewer', () => {
 		await expect(page.getByRole('alert')).toContainText('isn’t a .pcap or .pcapng file');
 	});
 });
+
+test.describe('EVTX viewer', () => {
+	test('the sample: what’s worth a look, the events behind it and a table for Excel', async ({
+		page
+	}) => {
+		await page.goto('tools/evtx-viewer');
+		await layout(page);
+		await button(page, 'Try a sample').click();
+		const look = page.getByRole('region', { name: 'Worth a look' });
+		await expect(look).toContainText(
+			'backup signed in from 192.168.10.66 after 53 failed sign-ins'
+		);
+		await expect(look).toContainText('office-support → Administrators · by backup');
+		await expect(page.getByRole('region', { name: /^Who signed in/ })).toContainText(
+			'administrator ← 192.168.10.66'
+		);
+		await layout(page);
+		const clipboard = await captureClipboard(page);
+		await button(page, 'Copy summary').click();
+		expect(await clipboard()).toContain('- Logs cleared: 1\n  System · by backup');
+
+		await look.getByRole('button', { name: 'Log entries: New services: 1' }).click();
+		await expect(page.getByText('Log entries: 1 of 95')).toBeVisible();
+		await page.getByRole('button', { name: /^Log entry 4697/ }).click();
+		const event = page.getByRole('region', { name: /^Log entry 4697/ });
+		await expect(event).toContainText('C:\\ProgramData\\PrintHelper\\helper.exe');
+		await expect(event).toContainText('S-1-5-21-1004336348-1177238915-682003330-1003');
+		await layout(page);
+		// Everything else that this account did.
+		await event.getByRole('button', { name: 'backup', exact: true }).click();
+		await expect(page.getByText('Log entries: 39 of 95')).toBeVisible();
+		await button(page, 'Clear').click();
+
+		await page.getByLabel('Event ID').fill('4625');
+		await page.getByRole('combobox', { name: 'Severity', exact: true }).selectOption('Failure');
+		await page.getByRole('searchbox', { name: 'Search' }).fill('192.168.10.23');
+		await button(page, 'Apply filter').click();
+		await expect(page.getByText('Log entries: 2 of 95')).toBeVisible();
+		const csv = await save(page, 'Save as CSV');
+		expect(csv.name).toBe('event-logs-filtered.csv');
+		expect(csv.bytes.toString()).toContain('2026-11-16 08:02:04.000,Audit failure,4625,');
+		const book = await save(page, 'Save for Excel');
+		expect(book.name).toBe('event-logs-filtered.xlsx');
+		expect(book.bytes.subarray(0, 2).toString()).toBe('PK');
+
+		await nothingStored(page, /office-support|192\.168\.10/);
+		await button(page, 'Close').click();
+		await expect(button(page, 'Try a sample')).toBeVisible();
+	});
+
+	test('logs from Windows join one timeline, and a file that isn’t one is named', async ({
+		page
+	}) => {
+		await page.goto('tools/evtx-viewer');
+		await choose(page, 'new-user.evtx', fixture('event-logs/new-user-security.evtx'));
+		const files = page.locator('#evtx-files');
+		await expect(files).toHaveText('new-user.evtx');
+		await expect(page.getByRole('region', { name: 'Worth a look' })).toContainText('IEUser');
+		await choose(page, 'forwarded.evtx', fixture('event-logs/forwarded-events.evtx'));
+		await expect(files).toHaveText('new-user.evtx, forwarded.evtx');
+		await choose(page, 'notes.evtx', Buffer.from('These are just some notes.'));
+		await expect(page.getByText('“notes.evtx” isn’t a Windows event log (.evtx).')).toBeVisible();
+		await expect(files).toHaveText('new-user.evtx, forwarded.evtx');
+	});
+});

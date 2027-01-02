@@ -36,3 +36,38 @@ export const pcap = defineTool({
 		]
 	}
 });
+
+export const evtx = defineTool({
+	id: 'security.evtx',
+	version: 1,
+	title: 'EVTX viewer',
+	summary: 'Open Windows event logs on any computer. See sign-ins, new accounts and what else is worth a look.',
+	category: 'security',
+	keywords: ['evtx', 'windows event log', 'event viewer', 'event log viewer', 'evtx to excel', 'evtx to csv', 'evtx to json', 'evtx parser', 'security.evtx', 'event id', '4625', '4624', '7045', 'sysmon', 'failed logon'],
+	icon: 'logs',
+	kind: 'studio',
+	accepts: ['application/x-ms-evtx'],
+	produces: ['text/csv', 'application/json', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+	batch: 'none',
+	env: 'main',
+	ui: 'evtx',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'EVTX viewer online — Windows event logs to Excel or CSV',
+		answer: 'Open .evtx files from Windows in your browser, also on a Mac, Linux computer or phone. See failed sign-ins, new accounts, services and cleared logs first, filter all events, and save them for Excel, as CSV or as JSON. The logs are read on your device.',
+		steps: ['Choose one or more .evtx files, or try the sample. Several files become one timeline.', 'Start with the overview, and open the events behind it.', 'Filter by words, event ID, level, source or time, and save what’s left as a table.'],
+		limits: [
+			'Event logs have values, but not the sentences that Windows shows with them. About 200 important events are explained here in our own words. For the others you see all values.',
+			'It reads logs that were saved or copied. It can’t read those of a running computer or over the network.',
+			'Logs of Windows XP and 2003 (.evt) have to be saved as .evtx first, with the Event Viewer of Windows.',
+			'A finding is a hint and not proof. What Windows wasn’t told to write down isn’t in the log.'
+		],
+		faq: [
+			{ q: 'Where are the log files?', a: 'In C:\\Windows\\System32\\winevt\\Logs. Security.evtx has the sign-ins, and System.evtx has services and restarts. Windows keeps them open, so copy them as an administrator, or choose “Save All Events As” in the Event Viewer.' },
+			{ q: 'How do I get event logs into Excel?', a: 'Filter by the event ID you need, such as 4625, and choose “Save for Excel”. Times are real dates, and each value has a column of its own.' },
+			{ q: 'How large can the files be?', a: 'Hundreds of megabytes are no problem on a computer, because only an index stays in memory. Damaged places are skipped, and the rest is shown.' }
+		]
+	}
+});
