@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { phrase, type TFile, type UiMessage } from '@tiffin/core';
 	import { LEVELS, type IcsReport } from '@tiffin/tools/lib/ics-check';
@@ -46,7 +46,7 @@
 	takeFiles={() => []}
 	variant={report ? 'compact' : 'hero'}
 	title={report ? tr('Check another file') : tr('Add an .ics file')}
-	hint={report ? name : tr('Shows its events, and what calendar apps may get wrong')}
+	hint={report ? ltr(name) : tr('Shows its events, and what calendar apps may get wrong')}
 	accept={['.ics', '.ical', '.ifb', 'text/calendar']}
 	onfile={open}
 	onreject={(message: string) => (refused = message)}
@@ -58,14 +58,14 @@
 {#if report}
 	{@const { events, problems } = report}
 	<div role="status">
-		<h2>{report.name || name}</h2>
+		<h2><bdi>{report.name || name}</bdi></h2>
 		<p>
 			{events.length === 1
 				? tr('One event.')
-				: tr('{count} events.', { count: events.length.toLocaleString() })}
+				: tr('{count} events.', { count: events.length.toLocaleString(language.intl) })}
 			{#if report.others}
 				{tr('{count} other entries, such as to-dos, aren’t shown.', {
-					count: report.others.toLocaleString()
+					count: report.others.toLocaleString(language.intl)
 				})}
 			{/if}
 		</p>
@@ -86,7 +86,7 @@
 					<span>
 						{tr(problem.message)}
 						<span class="hint muted">
-							{tr('Line {line}', { line: problem.line.toLocaleString() })}
+							{tr('Line {line}', { line: problem.line.toLocaleString(language.intl) })}
 						</span>
 					</span>
 				</li>
@@ -94,7 +94,7 @@
 		</ul>
 		{#if problems.length > SHOWN && !all}
 			<Button onclick={() => (all = true)}>
-				{tr('Show all {count}', { count: problems.length.toLocaleString() })}
+				{tr('Show all {count}', { count: problems.length.toLocaleString(language.intl) })}
 			</Button>
 		{/if}
 	{/if}
@@ -142,7 +142,7 @@
 			<p class="hint muted">
 				{tr('The first {shown} of {count}.', {
 					shown: SHOWN,
-					count: events.length.toLocaleString()
+					count: events.length.toLocaleString(language.intl)
 				})}
 			</p>
 		{/if}

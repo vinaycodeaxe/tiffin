@@ -51,7 +51,7 @@ test(
 		const status = page.getByRole('navigation', { name: 'File status' });
 		const photo = page.getByRole('region', { name: 'Photo', exact: true });
 		const photoStatus = status.getByRole('link', { name: /^Photo/ });
-		await expect(status.getByRole('link', { name: /Missing/ })).toHaveCount(3);
+		await expect(status.getByRole('link', { name: /Not added yet/ })).toHaveCount(3);
 		await photoStatus.click();
 		await expect(photo.getByRole('heading')).toBeFocused();
 		for (const [slot, name, width, height] of [
@@ -101,7 +101,7 @@ test(
 		await expect(page.getByRole('heading', { name: 'Check your files' })).toBeFocused();
 		await expect(status.getByRole('link', { name: /Meets checked limits/ })).toHaveCount(3);
 		await page.getByRole('button', { name: 'Reset checklist' }).click();
-		await expect(status.getByRole('link', { name: /Missing/ })).toHaveCount(3);
+		await expect(status.getByRole('link', { name: /Not added yet/ })).toHaveCount(3);
 		await expect(page.locator('main img[src^="blob:"]')).toHaveCount(0);
 	}
 );
@@ -171,7 +171,7 @@ test(
 		);
 		await page.getByRole('button', { name: es['Apply requirements'] }).click();
 		await expect(page).toHaveURL(`${baseURL}es/${app}`);
-		await expect(pdf).toContainText(es.Missing);
+		await expect(pdf).toContainText(es['Not added yet']!);
 		await expect(page.locator('input[type=file]')).toHaveCount(1);
 		await expect(page.getByRole('table')).toHaveCount(0);
 	}
@@ -228,7 +228,7 @@ test('checks, previews and reopens a GATE signature without changing the origina
 	await slot.getByRole('button', { name: 'Restore original' }).click();
 	expect((await save(page, 'Download original')).equals(original)).toBe(true);
 	await slot.getByRole('button', { name: 'Reset Handwritten signature' }).click();
-	await expect(slot).toContainText('Missing');
+	await expect(slot).toContainText('Not added yet');
 });
 
 test('requires a deliberate ratio crop and isolates damaged or misnamed files and live steps', async ({
@@ -351,50 +351,84 @@ test('cancels an in-flight read, ignores its late result and recovers after an o
 	await expect(slot).not.toContainText('cancelled.pdf');
 });
 
+/** A scan to be signed, or one that is and shows a stamp for it. */
 async function formPDF(signed: boolean) {
-	const doc = await PDFDocument.create();
-	const page = doc.addPage();
-	const field = doc.context.obj({
+	const doc = await PDFDocument.load(await certificate());
+	const { context } = doc;
+	const field = context.obj({
 		Type: 'Annot',
 		Subtype: 'Widget',
 		FT: 'Sig',
-		Rect: [0, 0, 40, 20],
-		T: PDFHexString.fromText('Blank field')
+		Rect: [20, 20, 120, 60],
+		T: PDFHexString.fromText('Signature')
 	});
 	if (signed) {
-		const value = doc.context.obj({
-			Type: 'Sig',
-			ByteRange: [0, 10, 30, 100],
-			Contents: PDFHexString.of('0123')
-		});
-		field.set(PDFName.of('V'), doc.context.register(value));
+		const Contents = PDFHexString.of('0123');
+		const value = context.obj({ Type: 'Sig', ByteRange: [0, 0, 0, 0], Contents });
+		field.set(PDFName.of('V'), context.register(value));
+		// Like a real one, it covers all but what is between a < and a >.
+		const draft = await doc.save();
+		const around = [draft.indexOf(0x3c), draft.indexOf(0x3e) + 1];
+		value.set(PDFName.of('ByteRange'), context.obj([0, ...around, 1]));
+		const stamp = context.stream('0 0.5 0.2 rg 0 0 100 40 re f', { BBox: [0, 0, 100, 40] });
+		field.set(PDFName.of('AP'), context.obj({ N: context.register(stamp) }));
 	}
-	const ref = doc.context.register(field);
-	page.node.addAnnot(ref);
-	doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ SigFlags: 3, Fields: [ref] }));
+	const ref = context.register(field);
+	doc.getPage(0).node.addAnnot(ref);
+	doc.catalog.set(PDFName.of('AcroForm'), context.obj({ SigFlags: 3, Fields: [ref] }));
 	return Buffer.from(await doc.save());
 }
 
-test('keeps digital signatures check-only but permits compression of a blank signing field', async ({
+const isSigned = async (pdf: Buffer) =>
+	(await PDFDocument.load(pdf)).context
+		.enumerateIndirectObjects()
+		.some(([, object]) => /\/ByteRange|\/SigFlags/.test(String(object)));
+
+test('makes a signed PDF smaller only when it’s too large, and says that the copy isn’t signed', async ({
 	page
 }) => {
+	const signed = pdfFile('signed.pdf', await formPDF(true));
+	const note = /This PDF is digitally signed\. In the smaller copy, the signature can’t be/;
+	expect(await isSigned(signed.buffer)).toBe(true);
 	await page.goto(app);
 	const slot = supporting(page);
-	const signed = pdfFile('signed.pdf', await formPDF(true));
 	await slot.locator('input[type=file]').setInputFiles(signed);
 	await expect(slot).toContainText('Digital signature detected');
-	await expect(slot.getByRole('button', { name: 'Preview compression' })).toHaveCount(0);
+	const compress = slot.getByRole('button', { name: 'Preview compression' });
+	await expect(compress).toHaveCount(0);
+	await slot.getByText('Edit requirements').click();
+	await slot.getByLabel('Max size KB').fill('200');
+	await expect(slot.getByText(note)).toBeVisible();
+	await compress.click();
+	await slot.getByRole('button', { name: /Apply copy/ }).click();
+	const copy = await save(page, 'Download copy');
+	expect(copy.length).toBeLessThanOrEqual(200_000);
+	expect(await isSigned(copy)).toBe(false);
+	await expect(slot).not.toContainText('signature');
+
 	await page.goto('tools/compress-pdf');
+	const press = () => page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
+	await page.getByRole('radio', { name: '200 KB' }).click();
 	await page.locator('input[type=file]').first().setInputFiles(signed);
-	await page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
-	await expect(page.getByRole('alert')).toContainText('digitally signed');
+	await press();
+	// Without opening anything.
+	await expect(page.getByText(note)).toBeVisible();
+	expect(await isSigned(await save(page, 'Download'))).toBe(false);
+	await page.getByRole('radio', { name: '1 MB' }).click();
+	await press();
+	await expect(
+		page.getByText(/already fits the limit, so it stays exactly as it is/)
+	).toBeVisible();
+	await expect(page.getByText(note)).toHaveCount(0);
+	expect((await save(page, 'Download')).equals(signed.buffer)).toBe(true);
+
 	await page.getByRole('button', { name: 'Clear', exact: true }).click();
-	await page
-		.locator('input[type=file]')
-		.first()
-		.setInputFiles(pdfFile('empty.pdf', await formPDF(false)));
-	await page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
-	expect((await PDFDocument.load(await save(page, 'Download'))).getPageCount()).toBe(1);
+	await page.getByRole('radio', { name: '200 KB' }).click();
+	const empty = pdfFile('empty.pdf', await formPDF(false));
+	await page.locator('input[type=file]').first().setInputFiles(empty);
+	await press();
+	expect((await save(page, 'Download')).length).toBeLessThanOrEqual(200_000);
+	await expect(page.getByText(note)).toHaveCount(0);
 });
 
 test('compresses a certificate to a real KB limit and leaves an impossible attempt unapproved', async ({
@@ -594,7 +628,7 @@ test('saves only explicit requirements, reopens empty, and deletes one or all fr
 	await page.getByRole('link', { name: 'Tiffin — home' }).click();
 	await page.getByRole('button', { name: /Delete SSC CHSL/ }).click();
 	await page.getByRole('link', { name: /Custom requirements.*200 KB/ }).press('Enter');
-	await expect(slot).toContainText('Missing');
+	await expect(slot).toContainText('Not added yet');
 	await expect(slot).toContainText('200 KB');
 	await expect(page.locator('input[type=file]')).toHaveCount(1);
 	await expect(page.locator('main')).not.toContainText('first-private');
@@ -637,7 +671,7 @@ test(
 		expect(await generic()).toMatch(/\/tools\/application-file-checker$/);
 		await page.getByRole('button', { name: 'Apply requirements' }).click();
 		await expect(page.getByLabel('Form or example')).toHaveValue('gate-2027');
-		await expect(supporting(page)).toContainText('Missing');
+		await expect(supporting(page)).toContainText('Not added yet');
 		await expect(page).toHaveURL(`${baseURL}${app}`);
 		await signature(page).getByText('Edit requirements').click();
 		await signature(page).getByLabel('Max size KB').fill('20');
@@ -760,7 +794,7 @@ test(
 			.locator('input[type=file]')
 			.setInputFiles([pdf, pngFile('private-shape.png', makePng(100, 120))]);
 		await main.getByRole('button', { name: /^Application file checker/ }).click();
-		await expect(signature(page)).toContainText('Missing');
+		await expect(signature(page)).toContainText('Not added yet');
 		await signature(page)
 			.getByRole('button', { name: /Use .*private-shape/ })
 			.click();

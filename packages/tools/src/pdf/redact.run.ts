@@ -2,14 +2,22 @@ import { phrase, renameFile, type RunFn } from '@tiffin/core';
 import { canvasToBlob, closePdfjs, openPdfjs, renderPage, toViewportRect } from '../lib/pdfjs';
 import { loadPdf, PDF_MIME, savePdf, unreadable } from '../lib/pdf';
 import { stripPdfMetadata } from '../lib/pdf-metadata';
+import { SIGNED_COPY } from '../lib/pdf-review';
+import { flattenSignatures } from '../lib/pdf-signatures';
 import { PageCopier } from '../lib/pdf-split';
 import { findPagePii, parseBoxes, type PdfRect } from '../lib/textmap';
 import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
+/** What a signature shows becomes part of its page first, so that it's searched and blacked out like the rest. */
+export async function openForRedaction(bytes: Uint8Array, name: string, password?: string) {
+	const source = await loadPdf(bytes, name, password);
+	const signed = await flattenSignatures(source);
+	return signed ? { source, signed, bytes: await savePdf(source), password: undefined } : { source, signed, bytes, password };
+}
+
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
-	const bytes = await bytesOf(f);
-	const password = str(params.password) || undefined;
+	const { source, signed, bytes, password } = await openForRedaction(await bytesOf(f), f.name, str(params.password) || undefined);
 	const pdfjsDoc = await openPdfjs(bytes, f.name, ctx.assetUrl, password);
 	try {
 		const opts = {
@@ -32,7 +40,6 @@ export const run: RunFn = async (files, params, ctx) => {
 			if (found.length) byPage.set(n, [...(byPage.get(n) ?? []), ...found]);
 		}
 
-		const source = await loadPdf(bytes, f.name, password);
 		// The two libraries can number the pages of a slightly damaged PDF differently, so they're matched by their object.
 		const numbered = new Map(source.getPages().map((page, i) => [page.ref.objectNumber, i]));
 		const from: (number | undefined)[] = [];
@@ -88,6 +95,7 @@ export const run: RunFn = async (files, params, ctx) => {
 				? phrase('Redacted {summary} on {size} page(s)', { summary, size: byPage.size })
 				: 'Nothing found to redact — metadata removed.'
 		);
+		if (signed) ctx.log(SIGNED_COPY, true);
 		return [makeFile(renameFile(f.name, { suffix: 'redacted' }), PDF_MIME, u8Part(saved))];
 	} finally {
 		await closePdfjs(pdfjsDoc);

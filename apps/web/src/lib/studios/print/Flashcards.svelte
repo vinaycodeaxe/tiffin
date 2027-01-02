@@ -18,7 +18,7 @@
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import { fileError } from '#lib/files.js';
 	import { holdFocus } from '#lib/focus.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { link } from '#lib/paths.js';
 	import { decksKey, removeDeck, saveDeck, savedDecks, type Deck } from '#lib/stores/decks.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -286,7 +286,7 @@
 				{#if damaged}
 					<p role="alert">
 						{tr('Letters that are damaged in this file: {count}. They show as �.', {
-							count: damaged.toLocaleString()
+							count: damaged.toLocaleString(language.intl)
 						})}
 					</p>
 				{/if}

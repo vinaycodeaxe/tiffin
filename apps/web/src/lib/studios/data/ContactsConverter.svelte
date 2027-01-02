@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { baseName, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type {
@@ -506,7 +506,7 @@
 					<p>
 						{tr(
 							'Dates with a hidden year: {count}. Spreadsheets add the current year when someone types only the day and month.',
-							{ count: hidden.toLocaleString() }
+							{ count: hidden.toLocaleString(language.intl) }
 						)}
 					</p>
 					<label class="check">
@@ -532,7 +532,9 @@
 					</ul>
 					{#if unread.length > ROWS}
 						<p class="hint muted">
-							{tr('And {count} more.', { count: (unread.length - ROWS).toLocaleString() })}
+							{tr('And {count} more.', {
+								count: (unread.length - ROWS).toLocaleString(language.intl)
+							})}
 						</p>
 					{/if}
 				</div>
@@ -545,7 +547,7 @@
 			<h2 id="contacts-list" tabindex="-1" aria-live="polite">
 				{contacts.length === 1
 					? tr('One contact')
-					: tr('{count} contacts', { count: contacts.length.toLocaleString() })}
+					: tr('{count} contacts', { count: contacts.length.toLocaleString(language.intl) })}
 			</h2>
 			<TaskStatus task={checking} oncancel={() => worker.cancel()} />
 			{#if past.length}
@@ -564,7 +566,7 @@
 				{/if}
 				<DataTable
 					label={tr('Contact list')}
-					columns={[tr('Name'), tr('Phone'), tr('Email'), tr('Company')]}
+					columns={[tr('Full name'), tr('Phone'), tr('Email'), tr('Company')]}
 					rows={found}
 					height={320}
 				/>
@@ -583,7 +585,7 @@
 								{copies.length === 1
 									? tr('One contact is there more than once, exactly the same.')
 									: tr('{count} contacts are there more than once, exactly the same.', {
-											count: copies.length.toLocaleString()
+											count: copies.length.toLocaleString(language.intl)
 										})}
 							</p>
 							<div class="actions">
@@ -635,7 +637,7 @@
 					{#if unsure.length > shownGroups}
 						<Button onclick={() => (shownGroups += GROUPS)}>
 							{tr('Show more ({count} left)', {
-								count: (unsure.length - shownGroups).toLocaleString()
+								count: (unsure.length - shownGroups).toLocaleString(language.intl)
 							})}
 						</Button>
 					{/if}
@@ -688,7 +690,7 @@
 									)
 								: tr(
 										'A table can’t hold photos or other files, so those of {count} contacts are left out. A vCard keeps them.',
-										{ count: withFiles.toLocaleString() }
+										{ count: withFiles.toLocaleString(language.intl) }
 									)}
 						</p>
 					{/if}
@@ -701,7 +703,7 @@
 								)
 							: tr(
 									'{count} contacts have details that this kind of file has no place for. They go into their notes.',
-									{ count: intoNotes.toLocaleString() }
+									{ count: intoNotes.toLocaleString(language.intl) }
 								)}
 					</p>
 				{/if}

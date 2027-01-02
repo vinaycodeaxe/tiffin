@@ -170,7 +170,7 @@
 					<li class="card row">
 						<span class="symbol"><Icon name={r.icon} size={20} /></span>
 						<a class="name" href={link(`/recipes/run?id=${r.id}`)}>
-							<strong>{r.name}</strong>
+							<strong><bdi>{r.name}</bdi></strong>
 							<span class="muted small">
 								{r.steps.map((s) => tr(s.title)).join(' · ')}
 							</span>

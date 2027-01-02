@@ -118,7 +118,7 @@
 
 	const tooLong = () =>
 		phrase('Use up to {count} characters at a time.', {
-			count: LIMIT.toLocaleString(language.current)
+			count: LIMIT.toLocaleString(language.intl)
 		});
 	function setText(value: string, whole = false) {
 		// What comes first tells which way it goes: only one of the two is in Hindi letters.
@@ -324,7 +324,7 @@
 
 {#snippet others(count: number)}
 	{#if count > MOST}
-		<span class="muted">+{(count - MOST).toLocaleString(language.current)}</span>
+		<span class="muted"><bdi dir="ltr">+{(count - MOST).toLocaleString(language.intl)}</bdi></span>
 	{/if}
 {/snippet}
 
@@ -386,7 +386,7 @@
 						<p role="status">
 							<strong>
 								{tr('{count} words converted', {
-									count: result.report.words.toLocaleString(language.current)
+									count: result.report.words.toLocaleString(language.intl)
 								})}
 							</strong>
 						</p>

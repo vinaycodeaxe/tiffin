@@ -2,6 +2,7 @@ import { categoryIcons } from '#lib/categories.js';
 import { link } from '#lib/paths.js';
 import {
 	CATEGORIES,
+	categoryGroups,
 	categoryPath,
 	categoryTools,
 	recipeCard,
@@ -23,6 +24,10 @@ export const load: PageServerLoad = ({ params }) => {
 	const { jobs, ...guide } = guides[category.id];
 	const all = categoryTools(category.id);
 	const tools = all.map(toolCard);
+	const groups = categoryGroups(category.id).map((group) => ({
+		...group,
+		tools: group.tools.map(toolCard)
+	}));
 	return {
 		...category,
 		path: categoryPath(category.id),
@@ -39,7 +44,9 @@ export const load: PageServerLoad = ({ params }) => {
 			const { title, icon, category } = registry.require(tool);
 			return { label, title, icon, category, href: page ? link(page) : toolHref(tool) };
 		}),
-		tools,
+		/** One list, or in groups. */
+		tools: groups.length ? [] : tools,
+		groups,
 		shared: sharedDownload(tools),
 		recipes: starterRecipes
 			.filter((r) => r.steps.some((s) => registry.require(s.tool).category === category.id))

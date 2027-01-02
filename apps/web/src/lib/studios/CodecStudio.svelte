@@ -267,7 +267,7 @@
 						{@render output(
 							tr('Data URL · {name} · {count} chars', {
 								name: b64File.name,
-								count: b64File.dataUrl.length.toLocaleString()
+								count: b64File.dataUrl.length.toLocaleString(language.intl)
 							}),
 							b64File.dataUrl
 						)}
@@ -443,7 +443,7 @@
 			</label>
 			<p class="muted small">
 				{tr('Now:')} <code>{Math.floor(now / 1000)}</code> · {new Date(now).toLocaleString(
-					language.current
+					language.intl
 				)}
 			</p>
 			{#if parsed}
@@ -459,7 +459,7 @@
 					<dd><code>{parsed.toISOString()}</code> <CopyButton text={parsed.toISOString()} /></dd>
 					<dt>{tr('Your time')}</dt>
 					<dd>
-						{parsed.toLocaleString(language.current, { dateStyle: 'full', timeStyle: 'long' })}
+						{parsed.toLocaleString(language.intl, { dateStyle: 'full', timeStyle: 'long' })}
 						<span class="muted">({zone})</span>
 					</dd>
 					<dt>UTC</dt>

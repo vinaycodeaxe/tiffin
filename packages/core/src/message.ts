@@ -18,16 +18,25 @@ export function phrase(source: UiMessage, values?: MessageValues): Phrase {
 	return typeof source === 'string' ? { source, values } : source;
 }
 
-export function renderMessage(message: UiMessage, lookup: (source: string) => string = (s) => s): string {
-	if (typeof message === 'string') return lookup(message);
-	const { source, values } = message;
-	const text = lookup(source);
-	if (!values) return text;
-	return text.replace(/\{([a-zA-Z]\w*)\}/g, (token: string, key: string) => {
-		if (!Object.hasOwn(values, key)) return token;
-		const value = values[key];
-		return value && typeof value === 'object' ? renderMessage(value, lookup) : String(value ?? '');
-	});
+/** Puts the values into a text. It can do more to each part that has some, or to the rest. */
+export type Fill = (text: string, values?: (part: string) => string) => string;
+
+export function renderMessage(
+	message: UiMessage,
+	lookup: (source: string) => string = (s) => s,
+	fill: Fill = (text, put) => put?.(text) ?? text
+): string {
+	const { source, values }: Phrase = typeof message === 'string' ? { source: message } : message;
+	return fill(
+		lookup(source),
+		values &&
+			((part) =>
+				part.replace(/\{([a-zA-Z]\w*)\}/g, (token: string, key: string) => {
+					if (!Object.hasOwn(values, key)) return token;
+					const value = values[key];
+					return value && typeof value === 'object' ? renderMessage(value, lookup, fill) : String(value ?? '');
+				}))
+	);
 }
 
 /** Pure helpers can be used outside the UI, where their result must stay in English. */

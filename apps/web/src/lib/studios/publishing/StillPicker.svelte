@@ -44,7 +44,7 @@
 			{#if source.loading}
 				{tr('Opening…')}
 			{:else if note}
-				{source.name}<br />{note}
+				<bdi>{source.name}</bdi><br />{note}
 			{:else if source.size}
 				{tr('{name} · {width} × {height} px', { name: source.name, ...source.size })}
 			{:else}

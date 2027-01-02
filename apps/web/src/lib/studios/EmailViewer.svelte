@@ -1,12 +1,19 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
-	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+	import {
+		baseName,
+		formatBytes,
+		isPreviewableImage,
+		phrase,
+		uiLabel,
+		type TFile,
+		type UiMessage
+	} from '@tiffin/core';
 	import type { EmailAttachment, EmailMessage, Person } from '@tiffin/tools/lib/email';
 	import { elsewhere, missingText, otherReplies, personText } from '@tiffin/tools/lib/email-text';
 	import { fileTitle, portableName } from '@tiffin/tools/lib/names';
 	import { StudioWorker } from '#lib/engine/studio-worker.js';
-	import { isPreviewableImage } from '#lib/files.js';
 	import { prepareSafeHtml, safeEmail, type SafeEmail } from '#lib/safe-html.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
@@ -78,7 +85,7 @@
 		const time = new Date(message?.date ?? '');
 		return Number.isNaN(time.getTime())
 			? (message?.date ?? '')
-			: time.toLocaleString(document.documentElement.lang || undefined, {
+			: time.toLocaleString(language.intl, {
 					dateStyle: 'full',
 					timeStyle: 'short'
 				});
@@ -421,7 +428,7 @@
 							<Icon name={file.message ? 'mail-open' : 'paperclip'} />
 							<span class="file">
 								<strong><bdi>{file.name}</bdi></strong>
-								<span class="hint muted">{formatBytes(file.blob.size)}</span>
+								<span class="hint muted"><bdi>{formatBytes(file.blob.size)}</bdi></span>
 								{#if file.runs}
 									<Chip tone="warning" icon="triangle-exclamation-point">
 										{tr('Can run code when opened')}

@@ -16,7 +16,9 @@ export async function layout(page: Page) {
 		.evaluateAll((els) =>
 			els
 				.filter((el) => {
-					const { width, height } = el.getBoundingClientRect();
+					// A click on its label counts for a box as well.
+					const box = el.matches('[type=checkbox], [type=radio]') ? el.closest('label') : null;
+					const { width, height } = (box ?? el).getBoundingClientRect();
 					return width && height && Math.min(width, height) < 24;
 				})
 				.map((el) => el.getAttribute('aria-label') ?? el.textContent?.trim() ?? el.tagName)

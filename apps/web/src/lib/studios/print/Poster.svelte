@@ -10,7 +10,7 @@
 		type PosterPaper
 	} from '@tiffin/tools/lib/poster';
 	import { makeFile, u8Part } from '@tiffin/tools/lib/util';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { fileError } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -217,7 +217,7 @@
 						</strong>
 						· {tr(paper.label)}
 						{p.landscape ? tr('landscape') : tr('portrait')}
-						· {show(p.width)} × {show(p.height)}
+						· {ltr(`${show(p.width)} × ${show(p.height)}`)}
 						{unit}
 					</p>
 					{#if sharp}

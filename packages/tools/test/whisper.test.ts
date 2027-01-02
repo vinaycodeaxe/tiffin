@@ -39,24 +39,22 @@ const facts: ModelFacts = {
 /** A decoder that would write what `likes` gives for all tokens so far: each with its score. */
 async function decoder(likes: (tokens: number[]) => Record<number, number>) {
 	const said: number[] = [];
-	class Tensor {
-		constructor(public type: string, public data: ArrayLike<unknown>, public dims: number[]) {}
-	}
-	const session = {
-		inputNames: ['input_ids'],
-		async run({ input_ids }: { input_ids: Tensor }) {
-			const ids = Array.from(input_ids.data as ArrayLike<bigint>, Number);
+	const value = (_: string, data: ArrayLike<unknown>, dims: number[]) => ({ data, dims, floats: data, free() {} });
+	const model = {
+		inputs: ['input_ids'],
+		async run({ input_ids }: { input_ids: { data: ArrayLike<bigint> } }) {
+			const ids = Array.from(input_ids.data, Number);
 			const size = facts.config.vocab_size;
 			const logits = new Float32Array(ids.length * size).fill(-20);
 			for (const [i, id] of ids.entries()) {
 				said.push(id);
 				for (const [token, score] of Object.entries(likes(said))) logits[i * size + Number(token)] = score;
 			}
-			return { logits: { data: logits } };
+			return { logits: value('float32', logits, []) };
 		}
 	};
-	const ort = { Tensor, InferenceSession: { create: async () => session } } as unknown as Parameters<typeof Decoder.load>[0];
-	return Decoder.load(ort, new Uint8Array(), facts);
+	const engine = { value, open: async () => model } as unknown as Parameters<typeof Decoder.load>[0];
+	return Decoder.load(engine, new Uint8Array(), facts);
 }
 /** Likes to say one token after another, whatever it's allowed to. */
 const saying = (...tokens: number[]) => (said: number[]) => (said.length < 3 ? {} : { [tokens[said.length - 3] ?? END]: 10 });

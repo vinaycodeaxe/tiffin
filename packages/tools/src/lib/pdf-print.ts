@@ -2,10 +2,13 @@ import { degrees, PDFName, type PDFDocument, type PDFEmbeddedPage, type PDFPage 
 import { loadUnlockedPdf } from './pdf';
 import type { Box } from './pdf-crop';
 import { visiblePage } from './pdf-edit';
+import { flattenSignatures } from './pdf-signatures';
 
 /** Use a disposable source document. Embed together to share images and fonts across sheets. */
 export async function printPages(src: PDFDocument, out: PDFDocument, only?: number) {
 	const pages = only === undefined ? src.getPages() : [src.getPage(only)];
+	// Before the other fields: pdf-lib would show hidden ones, and wouldn't fit or turn what they show.
+	await flattenSignatures(src);
 	if (src.catalog.has(PDFName.of('AcroForm'))) {
 		src.getForm().flatten();
 		await src.flush();

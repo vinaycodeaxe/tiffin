@@ -128,7 +128,7 @@
 			</Button>
 		{:else}
 			<div class="name">
-				<h2 tabindex="-1" bind:this={heading}>{loaded?.name}</h2>
+				<h2 tabindex="-1" bind:this={heading}><bdi>{loaded?.name}</bdi></h2>
 			</div>
 			<div class="row">
 				<Button icon="folder-open" variant="primary" onclick={choose}>

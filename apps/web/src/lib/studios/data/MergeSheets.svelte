@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { phrase, uiLabel, uniqueNames, type TFile, type UiMessage } from '@tiffin/core';
@@ -63,7 +63,7 @@
 	/** The column that each one goes into, by key, or null for one that's left out. */
 	const choices = new SvelteMap<string, string | null>();
 	let withSource = $state(true);
-	let sourceName = $state(tr('Source'));
+	let sourceName = $state(tr('Source file'));
 	let format = $state<TableFormat>('xlsx');
 	let safe = $state(true);
 	/** Columns that aren't in every table, and the tables they were looked for in. */
@@ -513,8 +513,8 @@
 					<div>
 						<h3>
 							{tr('{rows} rows, {columns} columns', {
-								rows: preview.total.toLocaleString(),
-								columns: preview.headers.length.toLocaleString()
+								rows: preview.total.toLocaleString(language.intl),
+								columns: preview.headers.length.toLocaleString(language.intl)
 							})}
 						</h3>
 						<p class="hint muted">

@@ -161,12 +161,12 @@
 						toggle(n.children ? (under[n.path] ?? []) : [n.path], e.currentTarget.checked)}
 				/>
 				<Icon name={n.children ? 'folder-open' : 'file'} size={16} />
-				<span class="name" title={n.path}>{n.name}</span>
+				<span class="name" title={n.path}><bdi>{n.name}</bdi></span>
 			</label>
 			<span class="meta mono">
 				{n.children
 					? tr(n.files === 1 ? '{files} file ·' : '{files} files ·', { files: n.files }) + ' '
-					: ''}{formatBytes(n.size)}
+					: ''}<bdi>{formatBytes(n.size)}</bdi>
 			</span>
 		</div>
 		{#if n.children && open.has(n.path)}
@@ -221,8 +221,8 @@
 	{/if}
 	{#if single}
 		<p>
-			{tr('This gzip file holds one file:')} <strong>{single.name}</strong>
-			<span class="muted mono">({formatBytes(single.size)})</span>
+			{tr('This gzip file holds one file:')} <strong><bdi>{single.name}</bdi></strong>
+			<span class="muted mono">(<bdi>{formatBytes(single.size)}</bdi>)</span>
 		</p>
 	{:else if tree.children?.length}
 		<ul class="tree" aria-label={tr('Files in the archive')}>

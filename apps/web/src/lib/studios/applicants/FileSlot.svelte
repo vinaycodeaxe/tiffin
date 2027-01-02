@@ -4,6 +4,7 @@
 	import { uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 
 	import {
+		canShrink,
 		formats,
 		invalidRule,
 		report,
@@ -69,9 +70,7 @@
 	const checked = $derived(current && report(rule, current.reading, preset));
 	const previewed = $derived(candidate && report(rule, candidate.reading, preset));
 	const after = $derived(previewed?.result);
-	const pageMismatch = $derived(
-		checked?.rows.some((r) => r.label === 'Pages' && r.verdict === 'fail')
-	);
+	const fixable = $derived(!!current && !!checked && canShrink(current.reading, checked.rows));
 	const chooseLabel = $derived(
 		tr('Choose {value}', {
 			value: isPDF ? 'PDF' : (role === 'photo' ? tr('Photo') : tr('Signature')).toLowerCase()
@@ -95,7 +94,7 @@
 			return { tone: 'fail', label: tr('Review manually'), action: tr('Edit requirements') };
 		if (job) return { tone: 'busy', label: tr('Working…'), action: tr('Cancel') };
 		if (error) return { tone: 'fail', label: tr('Needs a fix'), action: tr('Try again') };
-		if (!checked) return { tone: 'missing', label: tr('Missing'), action: chooseLabel };
+		if (!checked) return { tone: 'missing', label: tr('Not added yet'), action: chooseLabel };
 		const outcome = previewed ?? checked;
 		if (outcome.result !== 'pass') {
 			const fields = outcome.rows.filter((r) => r.verdict !== 'pass').map((r) => tr(r.label));
@@ -104,13 +103,7 @@
 				: isPDF
 					? tr('Preview compression')
 					: tr('Preview fix');
-			if (
-				outcome.result === 'fail' &&
-				!previewed &&
-				!pageMismatch &&
-				!(current?.reading.format === 'pdf' && current.reading.signed)
-			)
-				fields.push(fix);
+			if (outcome.result === 'fail' && !previewed && fixable) fields.push(fix);
 			return {
 				tone: outcome.result,
 				label: outcome.result === 'fail' ? tr('Needs a fix') : tr('Review manually'),
@@ -245,7 +238,9 @@
 			<h3 id="slot-{role}" tabindex="-1"><Icon name={icon[role]} size={21} />{tr(label)}</h3>
 			{#if isSample}<Chip tone="accent">{tr('Sample')}</Chip>{/if}
 			{#if !current && !job}
-				<Chip tone={error ? 'danger' : 'neutral'}>{error ? tr('Needs a fix') : tr('Missing')}</Chip>
+				<Chip tone={error ? 'danger' : 'neutral'}>
+					{error ? tr('Needs a fix') : tr('Not added yet')}
+				</Chip>
 			{/if}
 			{#if current || retry || job || error}
 				<Button
@@ -412,7 +407,7 @@
 						</Button>
 					{/if}
 				</div>
-				{#if !applied && !pageMismatch && !(current.reading.format === 'pdf' && current.reading.signed)}
+				{#if !applied && fixable}
 					<div class="fix">
 						{#if image}
 							<div class="fields">

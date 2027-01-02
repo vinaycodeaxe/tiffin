@@ -348,7 +348,7 @@
 					<select class="input" bind:value={options.trailingComma}>
 						<option value="all">{tr('All')}</option>
 						<option value="es5">ES5</option>
-						<option value="none">{tr('None')}</option>
+						<option value="none">{tr('No commas')}</option>
 					</select>
 				</label>
 			{/if}
@@ -394,7 +394,7 @@
 		<section class="card pane" aria-label={tr('Input')}>
 			<div class="row between">
 				<h2 class="h">{tr('Input{value}', { value: fileName ? ` · ${fileName}` : '' })}</h2>
-				<span class="muted mono small">{formatBytes(before)}</span>
+				<span class="muted mono small"><bdi>{formatBytes(before)}</bdi></span>
 				<Button size="sm" variant="ghost" onclick={clear}>{tr('Clear')}</Button>
 			</div>
 			<textarea

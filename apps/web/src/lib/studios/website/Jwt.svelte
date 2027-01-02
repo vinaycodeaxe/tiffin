@@ -204,7 +204,7 @@
 						<div>
 							<dt>{tr(label)}</dt>
 							<dd>
-								{at.toLocaleString(language.current)}
+								{at.toLocaleString(language.intl)}
 								<span class="hint">({relativeTime(at)})</span>
 							</dd>
 						</div>

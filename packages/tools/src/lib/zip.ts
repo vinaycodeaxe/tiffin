@@ -307,9 +307,9 @@ export interface OpenZip {
 }
 
 /** A ZIP whose files are unpacked one at a time, when they're needed. Close it when done. */
-export async function openZip(file: TFile, limits: ZipReadLimits): Promise<OpenZip> {
+export async function openZip(file: TFile, limits: ZipReadLimits, password = ''): Promise<OpenZip> {
 	const { BlobReader, ZipReader } = await zipjs();
-	const reader = new ZipReader(new BlobReader(file.blob));
+	const reader = new ZipReader(new BlobReader(file.blob), password ? { password } : {});
 	try {
 		const entries = new Map((await zipDirectory(reader, file.name, limits, true)).map(({ entry, path }) => [path, entry]));
 		return {
@@ -317,7 +317,7 @@ export async function openZip(file: TFile, limits: ZipReadLimits): Promise<OpenZ
 			async read(path, signal) {
 				const entry = entries.get(path);
 				if (!entry) throw new ToolError(phrase('“{path}” isn’t in this ZIP.', { path }));
-				if (entry.encrypted) throw new ToolError(phrase('“{name}” is password-protected.', { name: file.name }), 'Unpack it first, then add the files inside.');
+				if (entry.encrypted && !password) throw new ToolError(phrase('“{name}” is password-protected.', { name: file.name }), 'Unpack it first, then add the files inside.');
 				return readEntry(entry, path, file.name, signal);
 			},
 			close: () => reader.close()

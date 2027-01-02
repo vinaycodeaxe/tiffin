@@ -139,7 +139,9 @@
 			<header>
 				<div class="files">
 					{#each dropped.slice(0, 5) as f, i (i)}<FileThumb file={f} size={40} />{/each}
-					{#if dropped.length > 5}<span class="more mono">+{dropped.length - 5}</span>{/if}
+					{#if dropped.length > 5}<span class="more mono">
+							<bdi dir="ltr">+{dropped.length - 5}</bdi>
+						</span>{/if}
 				</div>
 				<div class="meta">
 					<h2 id="magic-h" tabindex="-1" bind:this={heading}>

@@ -9,7 +9,7 @@ const mint = '#73f6d3';
 const paper = '#f8f9ff';
 const gold = '#ffd681';
 
-function background(canvas: HTMLCanvasElement, height: number) {
+export function background(canvas: HTMLCanvasElement, height: number) {
 	const g = context(canvas, 1200, height);
 	const wash = g.createLinearGradient(0, 0, 1200, height);
 	wash.addColorStop(0, '#272459');

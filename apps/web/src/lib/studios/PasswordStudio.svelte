@@ -1,19 +1,20 @@
 <script lang="ts">
-	import { uiLabel, type UiMessage } from '@tiffin/core';
-	import { tr } from '#lib/i18n/messages.svelte.js';
-	import {
-		generatePassphrase,
-		generatePassword,
-		strength,
-		WORDLIST_SIZE
-	} from '@tiffin/tools/lib/passwords';
+	import { onDestroy } from 'svelte';
+	import type { UiMessage } from '@tiffin/core';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
+	import { generatePassphrase, generatePassword, WORDLIST_SIZE } from '@tiffin/tools/lib/passwords';
+	import type { PasswordCheck } from '@tiffin/tools/security/password-check';
+	import { StudioWorker } from '#lib/engine/studio-worker.js';
 	import { loadError } from '#lib/offline.js';
+	import { link } from '#lib/paths.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import LoadFailed from '#lib/ui/LoadFailed.svelte';
+	import { timeText } from './security/guess-time';
+	import Strength from './security/Strength.svelte';
 
 	let mode = $state<'password' | 'passphrase'>('password');
 	let length = $state(20);
@@ -72,25 +73,14 @@
 	);
 
 	/** Average time to guess at 10 billion guesses per second (a large GPU rig vs. a fast hash). */
-	function crackTime(b: number): string {
-		const sec = 2 ** (b - 1) / 1e10;
-		const Y = 31_557_600;
-		if (sec < 1) return tr('instantly');
-		if (sec < 60) return tr('seconds');
-		if (sec < 3600) return tr('{sec} minutes', { sec: Math.round(sec / 60) });
-		if (sec < 86_400) return tr('{sec} hours', { sec: Math.round(sec / 3600) });
-		if (sec < Y) return tr('{sec} days', { sec: Math.round(sec / 86_400) });
-		if (sec < Y * 1000) return tr('{sec} years', { sec: Math.round(sec / Y) });
-		if (sec < Y * 1e6) return tr('{sec} thousand years', { sec: Math.round(sec / Y / 1000) });
-		if (sec < Y * 1e9) return tr('{sec} million years', { sec: Math.round(sec / Y / 1e6) });
-		if (sec < Y * 1.38e10) return tr('{sec} billion years', { sec: Math.round(sec / Y / 1e9) });
-		return tr('longer than the age of the universe');
-	}
+	const crackSeconds = $derived(2 ** (bits - 1) / 1e10);
 
 	// Checker
 	let check = $state('');
 	let showCheck = $state(false);
-	let checked = $state<Awaited<ReturnType<typeof strength>> | null>(null);
+	let checked = $state.raw<PasswordCheck | null>(null);
+	const checker = new StudioWorker('password');
+	onDestroy(() => checker.close());
 	let checkError = $state<UiMessage | null>(null);
 	let retries = $state(0);
 	$effect(() => {
@@ -102,7 +92,7 @@
 		}
 		let stale = false;
 		const t = setTimeout(() => {
-			strength(pw).then(
+			checker.run('check', pw).then(
 				(r) => {
 					if (stale) return;
 					checked = r;
@@ -118,7 +108,6 @@
 			clearTimeout(t);
 		};
 	});
-	const SCORE = [uiLabel('Very weak'), 'Weak', 'Fair', 'Strong', uiLabel('Very strong')];
 </script>
 
 <div class="studio">
@@ -157,9 +146,13 @@
 		</div>
 		<p class="muted small strength">
 			<Chip tone={rating.tone}>{tr(rating.label)}</Chip>
-			{tr('≈ {bits} bits · a well-funded attacker would need about', { bits })}
-			<strong>{crackTime(bits)}</strong>
-			{tr('on average.')}
+			{#if crackSeconds < 1}
+				{tr('Guessing it takes less than a second.')}
+			{:else}
+				{tr('≈ {bits} bits · a well-funded attacker would need about', { bits })}
+				<strong>{timeText(crackSeconds)}</strong>
+				{tr('on average.')}
+			{/if}
 		</p>
 
 		<div class="actions">
@@ -184,7 +177,7 @@
 		<h2 class="h">{tr('Options')}</h2>
 		{#if mode === 'password'}
 			<label class="field">
-				<span class="label">{tr('Length')} <output class="mono">{length}</output></span>
+				<span class="label">{tr('Length')} <span class="mono">{length}</span></span>
 				<input type="range" min="8" max="64" bind:value={length} />
 			</label>
 			<div class="checks">
@@ -200,7 +193,7 @@
 			</label>
 		{:else}
 			<label class="field">
-				<span class="label">{tr('Words')} <output class="mono">{words}</output></span>
+				<span class="label">{tr('Words')} <span class="mono">{words}</span></span>
 				<input type="range" min="3" max="10" bind:value={words} />
 			</label>
 			<label class="field">
@@ -224,7 +217,7 @@
 			<p class="muted small">
 				{tr(
 					'Words are drawn from the EFF long wordlist ({WORDLIST_SIZE} words, ≈12.9 bits each). Passphrases are easier to type and remember at the same strength.',
-					{ WORDLIST_SIZE: WORDLIST_SIZE.toLocaleString() }
+					{ WORDLIST_SIZE: WORDLIST_SIZE.toLocaleString(language.intl) }
 				)}
 			</p>
 		{/if}
@@ -262,23 +255,24 @@
 		<LoadFailed bind:error={checkError} onretry={() => retries++} />
 		{#if checked}
 			<div class="score" aria-live="polite">
-				<div class="pips" aria-hidden="true">
-					{#each [0, 1, 2, 3, 4] as i (i)}<span
-							class:on={i <= checked.score}
-							class="s{checked.score}"
-						></span>{/each}
-				</div>
-				<strong>{tr(SCORE[checked.score])}</strong>
+				<Strength score={checked.score} />
 				<span class="muted">
-					{tr('· cracked in {crackTime} against a slow-hashed database', {
-						crackTime: tr(checked.estimate)
-					})}
+					{#if checked.seconds.slow < 1}
+						{tr('Guessing it takes less than a second.')}
+					{:else}
+						{tr('· cracked in {crackTime} against a slow-hashed database', {
+							crackTime: timeText(checked.seconds.slow)
+						})}
+					{/if}
 				</span>
 			</div>
 			{#if checked.warning}<p class="warn">
 					<Icon name="triangle-exclamation-point" size={16} />
 					{tr(checked.warning)}
 				</p>{/if}
+			<p>
+				<a href={link('/tools/password-strength-checker')}>{tr('Password strength checker')}</a>
+			</p>
 			{#if checked.suggestions.length}
 				<ul class="tips">
 					{#each checked.suggestions as s (s)}<li>{tr(s)}</li>{/each}
@@ -429,27 +423,6 @@
 		align-items: center;
 		gap: 10px;
 		flex-wrap: wrap;
-	}
-	.pips {
-		display: flex;
-		gap: 4px;
-	}
-	.pips span {
-		width: 28px;
-		height: 6px;
-		border-radius: 3px;
-		background: var(--tile);
-	}
-	.pips span.on.s0,
-	.pips span.on.s1 {
-		background: var(--danger);
-	}
-	.pips span.on.s2 {
-		background: var(--warning);
-	}
-	.pips span.on.s3,
-	.pips span.on.s4 {
-		background: var(--success);
 	}
 	.warn {
 		display: flex;

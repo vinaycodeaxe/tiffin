@@ -3,8 +3,13 @@
 	import { getContext, onMount, type Snippet } from 'svelte';
 	import { formatBytes, type TFile, type UiMessage } from '@tiffin/core';
 
-	import { reviewPdf, type PdfLimits, type ReviewPdf } from '@tiffin/tools/lib/pdf-review';
-	import { link } from '#lib/paths.js';
+	import {
+		reviewPdf,
+		SIGNED_COPY,
+		type PdfLimits,
+		type ReviewPdf
+	} from '@tiffin/tools/lib/pdf-review';
+	import Icon from '#lib/ui/Icon.svelte';
 	import { fileError } from './applicants/pdf';
 	import { EXAMPLE } from './pdf-tools';
 	import PdfPicker from './PdfPicker.svelte';
@@ -22,6 +27,7 @@
 		takeFiles: () => TFile[];
 		documents: ReviewPdf[];
 		pair?: boolean;
+		/** What it saves, if anything, isn't a changed PDF. */
 		readOnly?: boolean;
 		/** Instead of 25 MB and 100 pages. */
 		limits?: PdfLimits;
@@ -35,7 +41,7 @@
 	let error = $state<UiMessage>('');
 	const withExample = getContext<(() => boolean) | undefined>(EXAMPLE);
 	const missingBacks = $derived(pair && documents.length === 1);
-	const checkOnly = $derived(!readOnly && documents.some((d) => d.signed !== false));
+	const signed = $derived(!readOnly && documents.some((d) => d.signed !== false));
 
 	onMount(() => {
 		const files = takeFiles();
@@ -114,23 +120,14 @@
 				<p>
 					{#if pair}<strong>{i === 0 ? tr('Fronts') : tr('Backs')}:</strong>{/if}
 					<bdi>{pdf.file.name}</bdi> · {count}
-					{count === 1 ? tr('page') : tr('pages')} · {formatBytes(pdf.file.blob.size)}
+					{count === 1 ? tr('page') : tr('pages')} · <bdi>{formatBytes(pdf.file.blob.size)}</bdi>
 				</p>
 			{/each}
 		</div>
-		{#if checkOnly}
-			<p role="alert">
-				{tr(
-					'{value} Check only. Rewriting can invalidate a signature. Choose an unsigned copy or open the original in',
-					{
-						value: documents.some((d) => d.signed)
-							? tr('This PDF may be digitally signed.')
-							: tr('Digital signature status unavailable.')
-					}
-				)}
-				<a href={link('/tools/pdf-inspector')}>{tr('PDF inspector')}</a>.
-			</p>
-		{:else if !missingBacks}
+		{#if signed}
+			<p class="signed" role="status"><Icon name="info" size={16} /> {tr(SIGNED_COPY)}</p>
+		{/if}
+		{#if !missingBacks}
 			{@render children()}
 		{/if}
 	{/if}
@@ -140,5 +137,16 @@
 	.sources {
 		display: grid;
 		gap: var(--s-1);
+	}
+	.signed {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		color: var(--warning);
+		font-size: var(--fs-14);
+		line-height: var(--lines, 1.4);
+	}
+	.signed > :global(svg) {
+		flex: none;
 	}
 </style>

@@ -44,7 +44,7 @@
 					{:else if it.status === 'running'}<span class="spin"></span>
 					{:else}<span class="q"></span>{/if}
 				</span>
-				<span class="name" title={it.name}>{it.name}</span>
+				<span class="name" title={it.name}><bdi>{it.name}</bdi></span>
 				<span class="detail mono">
 					{#if it.status === 'error'}{tr(it.error)}
 					{:else if it.status === 'running'}{[

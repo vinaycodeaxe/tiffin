@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 	import { baseName, phrase, uiLabel, type TFile } from '@tiffin/core';
 	import type { SheetInfo, SplitRequest, TableFormat } from '#lib/engine/jobs/sheets.js';
@@ -202,7 +202,7 @@
 			{takeFiles}
 			variant={file ? 'compact' : 'hero'}
 			title={file ? tr('Choose another file') : tr('Add an Excel, ODS or CSV file')}
-			hint={file?.name}
+			hint={file && ltr(file.name)}
 			accept={['.xlsx', '.xlsm', '.xlsb', '.xls', '.ods', '.csv', '.tsv', ...accept]}
 			onfile={open}
 			onreject={(message: string) => (opening.error = message)}
@@ -304,7 +304,7 @@
 				{parts.length === 1
 					? tr('One file')
 					: parts.length
-						? tr('{count} files', { count: parts.length.toLocaleString() })
+						? tr('{count} files', { count: parts.length.toLocaleString(language.intl) })
 						: tr('Files')}
 			</h2>
 			<TaskStatus task={planning} />
@@ -342,7 +342,7 @@
 				</ul>
 				{#if parts.length > SHOWN && !all}
 					<Button onclick={() => (all = true)}>
-						{tr('Show all {count}', { count: parts.length.toLocaleString() })}
+						{tr('Show all {count}', { count: parts.length.toLocaleString(language.intl) })}
 					</Button>
 				{/if}
 			{/if}

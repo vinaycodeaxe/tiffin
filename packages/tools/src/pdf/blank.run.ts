@@ -2,7 +2,8 @@ import { phrase, formatPageRanges, renameFile, ToolError, type RunContext, type 
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
 import { findBlankPages, type BlankCheck } from '../lib/pdf-blank';
 import { blankParts, partName } from '../lib/pdf-parts';
-import { requireEditable, reviewedDocument } from '../lib/pdf-review';
+import { SIGNED_COPY } from '../lib/pdf-review';
+import { flattenSignatures } from '../lib/pdf-signatures';
 import { PageCopier, removePages } from '../lib/pdf-split';
 import { bytesOf, makeFile, num, str, throwIfAborted, tick, u8Part } from '../lib/util';
 
@@ -13,7 +14,7 @@ import { bytesOf, makeFile, num, str, throwIfAborted, tick, u8Part } from '../li
 async function open(file: TFile, params: Record<string, unknown>, ctx: RunContext) {
 	const password = str(params.password) || undefined;
 	const doc = await loadPdf(await bytesOf(file), file.name, password);
-	requireEditable(reviewedDocument(file, doc));
+	const signed = await flattenSignatures(doc);
 	const found = await findBlankPages(file, {
 		check: str(params.blankCheck, 'scans') as BlankCheck,
 		password,
@@ -21,12 +22,12 @@ async function open(file: TFile, params: Record<string, unknown>, ctx: RunContex
 		signal: ctx.signal,
 		onpage: (count, numPages) => ctx.progress(((count - 1) / numPages) * 0.9, phrase('Checking page {count} of {numPages}', { count, numPages }))
 	});
-	return { doc, ...found };
+	return { doc, signed, ...found };
 }
 
 export const remove: RunFn = async (files, params, ctx) => {
 	const file = files[0]!;
-	const { doc, blank, count } = await open(file, params, ctx);
+	const { doc, signed, blank, count } = await open(file, params, ctx);
 	if (!blank.length) {
 		ctx.log(phrase('“{name}” has no blank pages, so it’s unchanged.', { name: file.name }));
 		return [file];
@@ -36,12 +37,13 @@ export const remove: RunFn = async (files, params, ctx) => {
 	throwIfAborted(ctx.signal);
 	const bytes = await savePdf(doc);
 	ctx.log(phrase('{name}: removed {count} blank page(s), {pages}. Kept {kept}.', { name: file.name, count: blank.length, pages: formatPageRanges(blank), kept: count - blank.length }));
+	if (signed) ctx.log(SIGNED_COPY, true);
 	return [makeFile(renameFile(file.name, { suffix: 'no-blanks' }), PDF_MIME, u8Part(bytes))];
 };
 
 export const split: RunFn = async (files, params, ctx) => {
 	const file = files[0]!;
-	const { doc, blank, count } = await open(file, params, ctx);
+	const { doc, signed, blank, count } = await open(file, params, ctx);
 	const run = Math.max(1, Math.floor(num(params.blankRun, 1)));
 	const { parts, separators } = blankParts(blank, count, run);
 	if (blank.length >= count) throw new ToolError('Every page looks blank, so there is nothing to split.');
@@ -59,5 +61,6 @@ export const split: RunFn = async (files, params, ctx) => {
 		out.push(makeFile(partName(file.name, part, i, parts.length, 'number'), PDF_MIME, u8Part(await copier.save(part.pages))));
 	}
 	ctx.log(phrase('Split into {count} file(s) at blank page(s) {pages}, which are left out.', { count: out.length, pages: formatPageRanges(separators) }));
+	if (signed) ctx.log(SIGNED_COPY, true);
 	return out;
 };

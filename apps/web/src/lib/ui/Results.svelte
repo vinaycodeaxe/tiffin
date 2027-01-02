@@ -6,10 +6,12 @@
 		extOf,
 		formatBytes,
 		formatDelta,
+		isPreviewableImage,
 		kindOf,
 		uiLabel,
 		type TFile,
-		type ToolMeta
+		type ToolMeta,
+		type UiMessage
 	} from '@tiffin/core';
 
 	import { checkSize, kbReview, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
@@ -18,7 +20,6 @@
 		canShare,
 		download,
 		downloadAll,
-		isPreviewableImage,
 		releaseMedia,
 		saveToFolder,
 		share
@@ -44,6 +45,8 @@
 		inputs: TFile[];
 		inputBytes: number;
 		outputBytes: number;
+		/** What nobody should miss. */
+		warnings?: UiMessage[];
 		/** What this was the first time for. */
 		milestone?: string;
 		publicPath?: PublicTaskPath;
@@ -70,6 +73,7 @@
 		inputs,
 		inputBytes,
 		outputBytes,
+		warnings = [],
 		milestone,
 		publicPath,
 		sample = false,
@@ -260,10 +264,10 @@
 		</h2>
 		<p class="sizes">
 			{#if sized}
-				<span>{formatBytes(inputBytes)}</span>
+				<span><bdi>{formatBytes(inputBytes)}</bdi></span>
 				<Icon name="arrow-right" size={14} />
 			{/if}
-			<span class:good={shrink}>{formatBytes(outputBytes)}</span>
+			<span class:good={shrink}><bdi>{formatBytes(outputBytes)}</bdi></span>
 			{#if shrink}<span class="delta" dir="ltr">{formatDelta(inputBytes, outputBytes)}</span>{/if}
 		</p>
 	</header>
@@ -292,6 +296,11 @@
 			</Button>
 		{/if}
 	</div>
+
+	<!-- Phones show this before the button. -->
+	{#each warnings as text, i (i)}
+		<p class="warning"><Icon name="info" size={16} /> {tr(text)}</p>
+	{/each}
 
 	{@render review?.()}
 
@@ -339,14 +348,14 @@
 			<li>
 				<FileThumb file={f} size={40} />
 				<span class="meta">
-					<span class="name" title={f.name}>{f.name}</span>
+					<span class="name" title={f.name}><bdi>{f.name}</bdi></span>
 					<span class="sub">{extOf(f.name).toUpperCase()} · {formatBytes(f.blob.size)}</span>
 				</span>
 				{#if f.note}<span class="limit">{tr(f.note)}</span>{/if}
 				{#if target && verdicts}
 					{@const verdict = verdicts[i]}
 					{@const values = {
-						size: f.blob.size.toLocaleString(language.current),
+						size: f.blob.size.toLocaleString(language.intl),
 						value: target.min ? `${target.min}–` : tr('Max') + ' ',
 						max: target.max,
 						value2:
@@ -515,6 +524,17 @@
 		grid-column: 2;
 		align-self: center;
 		min-inline-size: 200px;
+	}
+	.warning {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		color: var(--warning);
+		font-size: var(--fs-14);
+		line-height: var(--lines, 1.4);
+	}
+	.warning > :global(svg) {
+		flex: none;
 	}
 	.files {
 		list-style: none;

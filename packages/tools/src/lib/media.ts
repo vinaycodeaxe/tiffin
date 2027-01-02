@@ -348,12 +348,16 @@ export async function openMedia(file: TFile, formats?: (M: Mediabunny) => InputF
 	const M = await import('mediabunny');
 	const input = new M.Input({ source: new M.BlobSource(file.blob), formats: formats ? formats(M) : M.ALL_FORMATS });
 	try {
-		await input.getFormat();
-	} catch {
+		// A file that was cut off can lack the list of its tracks.
+		await input.getTracks();
+	} catch (cause) {
 		input.dispose();
+		// It was moved, or the page goes. Those who know about that have their own words.
+		if (/^Not(Readable|Found)Error$/.test((cause as Error).name)) throw cause;
 		throw new ToolError(
 			phrase("Couldn't read “{name}” as video or audio.", { name: file.name }),
-			'The format may not be supported, or the file is damaged.'
+			'The format may not be supported, or the file is damaged.',
+			{ cause }
 		);
 	}
 	return { M, input };

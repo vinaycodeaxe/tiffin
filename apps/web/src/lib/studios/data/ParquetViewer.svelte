@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, untrack } from 'svelte';
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { ParquetInfo, ParquetRows } from '@tiffin/tools/lib/parquet';
@@ -149,7 +149,7 @@
 			{takeFiles}
 			variant={info ? 'compact' : 'hero'}
 			title={info ? tr('Open another file') : tr('Add a .parquet file')}
-			hint={file?.name}
+			hint={file && ltr(file.name)}
 			onfile={open}
 			onreject={(message: string) => (refused = message)}
 			onsample={info ? undefined : sample}
@@ -160,19 +160,19 @@
 			<dl class="facts">
 				<div>
 					<dt>{tr('Rows')}</dt>
-					<dd>{info.rows.toLocaleString()}</dd>
+					<dd>{info.rows.toLocaleString(language.intl)}</dd>
 				</div>
 				<div>
 					<dt>{tr('Columns')}</dt>
-					<dd>{info.columns.length.toLocaleString()}</dd>
+					<dd>{info.columns.length.toLocaleString(language.intl)}</dd>
 				</div>
 				<div>
 					<dt>{tr('Row groups')}</dt>
-					<dd>{info.groups.length.toLocaleString()}</dd>
+					<dd>{info.groups.length.toLocaleString(language.intl)}</dd>
 				</div>
 				<div>
 					<dt>{tr('File size')}</dt>
-					<dd>{formatBytes(file.blob.size)}</dd>
+					<dd><bdi>{formatBytes(file.blob.size)}</bdi></dd>
 				</div>
 			</dl>
 			<h3 id="pq-columns">{tr('Columns to show and save')}</h3>
@@ -183,12 +183,12 @@
 				</label>
 			{/if}
 			<div class="actions">
-				<Button size="sm" onclick={() => pick(listed, true)}>{tr('All')}</Button>
-				<Button size="sm" onclick={() => pick(listed, false)}>{tr('None')}</Button>
+				<Button size="sm" onclick={() => pick(listed, true)}>{tr('Select all')}</Button>
+				<Button size="sm" onclick={() => pick(listed, false)}>{tr('Select none')}</Button>
 				<span class="hint muted" aria-live="polite">
 					{tr('{count} of {total}', {
-						count: chosen.length.toLocaleString(),
-						total: info.columns.length.toLocaleString()
+						count: chosen.length.toLocaleString(language.intl),
+						total: info.columns.length.toLocaleString(language.intl)
 					})}
 				</span>
 			</div>
@@ -235,7 +235,7 @@
 						<p class="hint">
 							{tr('Showing the first {shown} of {count} columns. Saving keeps all of them.', {
 								shown: SHOWN,
-								count: chosen.length.toLocaleString()
+								count: chosen.length.toLocaleString(language.intl)
 							})}
 						</p>
 					{/if}
@@ -277,7 +277,7 @@
 								inputmode="numeric"
 								bind:value={wanted}
 							/>
-							<Button type="submit">{tr('Go')}</Button>
+							<Button type="submit">{tr('Jump')}</Button>
 						</form>
 					{/if}
 					{#if page}<p class="hint muted">{tr('∅ is NULL. "" is empty text.')}</p>{/if}
@@ -336,9 +336,9 @@
 								<tr>
 									<th scope="row"><bdi>{column.path}</bdi></th>
 									<td class="mono">{column.codecs.join(', ')}</td>
-									<td class="num">{formatBytes(column.compressed)}</td>
-									<td class="num">{formatBytes(column.uncompressed)}</td>
-									<td class="num">{column.nulls?.toLocaleString() ?? '?'}</td>
+									<td class="num"><bdi>{formatBytes(column.compressed)}</bdi></td>
+									<td class="num"><bdi>{formatBytes(column.uncompressed)}</bdi></td>
+									<td class="num">{column.nulls?.toLocaleString(language.intl) ?? '?'}</td>
 									<td class="mono">{column.encodings.join(', ')}</td>
 								</tr>
 							{/each}
@@ -360,10 +360,10 @@
 						<tbody>
 							{#each info.groups.slice(0, 500) as group, i (i)}
 								<tr>
-									<th scope="row">{(i + 1).toLocaleString()}</th>
-									<td class="num">{group.rows.toLocaleString()}</td>
-									<td class="num">{formatBytes(group.compressed)}</td>
-									<td class="num">{formatBytes(group.uncompressed)}</td>
+									<th scope="row">{(i + 1).toLocaleString(language.intl)}</th>
+									<td class="num">{group.rows.toLocaleString(language.intl)}</td>
+									<td class="num"><bdi>{formatBytes(group.compressed)}</bdi></td>
+									<td class="num"><bdi>{formatBytes(group.uncompressed)}</bdi></td>
 								</tr>
 							{/each}
 						</tbody>
@@ -373,7 +373,7 @@
 					<p class="hint muted">
 						{tr('The first {shown} of {count}.', {
 							shown: 500,
-							count: info.groups.length.toLocaleString()
+							count: info.groups.length.toLocaleString(language.intl)
 						})}
 					</p>
 				{/if}
@@ -414,8 +414,8 @@
 				</Button>
 				<span class="hint muted">
 					{tr('All {rows} rows, {count} columns', {
-						rows: info.rows.toLocaleString(),
-						count: chosen.length.toLocaleString()
+						rows: info.rows.toLocaleString(language.intl),
+						count: chosen.length.toLocaleString(language.intl)
 					})}
 				</span>
 			</div>

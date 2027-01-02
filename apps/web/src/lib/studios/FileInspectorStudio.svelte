@@ -52,7 +52,7 @@
 	{#if loading}<p role="status">{tr('Reading the header…')}</p>{/if}
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if report}
-		<h2>{report.name}</h2>
+		<h2><bdi>{report.name}</bdi></h2>
 		<p role="status" class:warning={report.status !== 'No mismatch found'}>
 			<strong>{tr(report.status)}</strong>
 			{#if report.conflicts.length}
@@ -68,7 +68,7 @@
 			<div>
 				<dt>{tr('Extension')}</dt>
 				<dd>
-					{report.extension ? `.${report.extension}` : tr('None')}{report.expected
+					{report.extension ? `.${report.extension}` : tr('No extension')}{report.expected
 						? ` (${report.expected})`
 						: ''}
 				</dd>

@@ -6,11 +6,12 @@ import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream, type PDFCo
 import { parsePageRanges, ToolError, type TFile } from '@tiffin/core';
 import { zlibSync } from 'fflate';
 import { dropUnused, loadUnlockedPdf } from './pdf';
-import { decodeStream, isolateContent, joinBytes, joinContents, meaningOf, namesIn, pdfNumber, readContent, type ContentOp } from './pdf-content';
+import { copyOf, decodeStream, drawOver, joinBytes, joinContents, meaningOf, namesIn, pack, pdfNumber, readContent, type ContentOp } from './pdf-content';
 import { areaOf, ENDS_PATH, FILLS, IDENTITY, matrixIn, multiply, Pen, SHOWS_TEXT, type Box, type Matrix } from './pdf-drawing';
 import { visiblePage, type PageGeometry } from './pdf-edit';
 import { numbersIn } from './pdf-functions';
-import { checkedPdf, requireEditable, type ReviewPdf } from './pdf-review';
+import { checkedPdf, type ReviewPdf } from './pdf-review';
+import { flattenSignatures } from './pdf-signatures';
 import { bytesOf, throwIfAborted, tick } from './util';
 
 const n = PDFName.of;
@@ -226,8 +227,6 @@ function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFD
 	return { bytes: joinBytes(parts), forms, changed: parts.length > 1 || forms.size > 0, painted };
 }
 
-const copyOf = (dict: PDFObject | undefined, context: PDFContext) => PDFDict.fromMapWithContext(new Map(dict instanceof PDFDict ? dict.entries() : []), context);
-
 function withForms(resources: PDFDict | undefined, forms: Map<string, PDFRef>, context: PDFContext): PDFDict {
 	const own = copyOf(resources, context);
 	const objects = copyOf(own.lookup(n('XObject')), context);
@@ -245,17 +244,15 @@ function stamp(page: PDFPage, index: number, letterhead: Ready, place: Letterhea
 	const original = node.Contents();
 	let resources = node.Resources();
 	let contents: PDFObject[] = original instanceof PDFArray ? original.asArray() : original ? [node.get(PDFName.Contents)!] : [];
-	const joined = joinContents(original);
-	const readable = joined.whole && !joined.missing;
 	let cleared = false;
 	known.left = 64 * 1024 * 1024;
-	const stream = (bytes: Uint8Array) => context.register(PDFRawStream.of(context.obj({ Filter: 'FlateDecode' }), zlibSync(bytes, { level: 6 })));
 
-	if (place === 'behind' && readable) {
+	const joined = place === 'behind' ? joinContents(original) : undefined;
+	if (joined?.whole && !joined.missing) {
 		const without = withoutBackdrop(context, joined.bytes, resources, IDENTITY, view.box, known);
 		if (without.changed) {
 			cleared = true;
-			contents = [stream(without.bytes)];
+			contents = [pack(context, without.bytes)];
 			if (without.forms.size) resources = withForms(resources, without.forms, context);
 		}
 	}
@@ -278,11 +275,8 @@ function stamp(page: PDFPage, index: number, letterhead: Ready, place: Letterhea
 
 	// Marked as decoration, so that screen readers skip it on every page.
 	const drawing = encode(`/Artifact BMC q ${blend}${placed(letterhead, view).map(pdfNumber).join(' ')} cm ${key.toString()} Do Q EMC\n`);
-	const apart = place !== 'behind' && readable ? isolateContent(joined.bytes) : undefined;
-	if (place === 'behind') contents = [stream(drawing), ...contents];
-	else if (apart) contents = [stream(joinBytes([apart, drawing]))];
-	else contents = [stream(encode('q\n')), ...contents, stream(joinBytes([encode('\nQ\n'), drawing]))];
-	node.set(PDFName.Contents, context.obj(contents as never));
+	if (place === 'behind') node.set(PDFName.Contents, context.obj([pack(context, drawing), ...contents] as never));
+	else drawOver(node, drawing);
 	return cleared;
 }
 
@@ -307,9 +301,9 @@ export async function addLetterhead(doc: PDFDocument, { first, next, pages, plac
 
 /** Works on a fresh copy and opens the result again to compare it. */
 export async function letterheadPdf(pdf: ReviewPdf, options: LetterheadOptions, name: string, signal: AbortSignal): Promise<{ file: TFile; report: LetterheadReport }> {
-	requireEditable(pdf);
 	const doc = await loadUnlockedPdf(await bytesOf(pdf.file), pdf.file.name);
 	throwIfAborted(signal);
+	await flattenSignatures(doc);
 	const report = await addLetterhead(doc, options, signal);
 	await dropUnused(doc);
 	return { file: await checkedPdf(doc, doc.getPages(), name, signal), report };

@@ -255,7 +255,7 @@ test('photo stamp: saves the strip in a JPG between the smallest and largest siz
 }) => {
 	await open(page, 'photo-name-and-date-stamp');
 	await page.locator('input[type=file]').setInputFiles(pngFile('IMG 1.png', makePng(1500, 2000)));
-	await field(page, 'Name').fill('ASHA VERMA');
+	await field(page, 'Full name').fill('ASHA VERMA');
 	await page.getByLabel('Date', { exact: true }).fill('2026-04-05');
 	await expect(page.getByRole('img', { name: 'It says: ASHA VERMA, 05-04-2026' })).toBeVisible();
 	const jpg = await save(page, 'Download JPG', 'IMG 1-name-date.jpg');

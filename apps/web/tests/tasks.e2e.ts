@@ -70,6 +70,8 @@ test('goes on when its page goes, and opens from anywhere the way it was', async
 	isMobile
 }) => {
 	const tools = await scriptTools(page);
+	const asked: string[] = [];
+	page.on('request', (request) => asked.push(new URL(request.url()).pathname));
 	await page.goto('tools/compress-image');
 	await compress(page, tools, 'one.png');
 	await go(page, isMobile, 'Recipes');
@@ -85,6 +87,8 @@ test('goes on when its page goes, and opens from anywhere the way it was', async
 	await expect(page).toHaveTitle(/^50% · /);
 	await expect(card(page)).toBeFocused();
 	await expect(button(page)).toHaveCount(0);
+	// It had the page's data from the start. Beside large tasks, that can take long to come.
+	expect(asked.filter((path) => path.endsWith('/tools/compress-image.json'))).toHaveLength(1);
 
 	// From another task of the same tool, too.
 	await press(page, 'Start another task');

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack } from 'svelte';
 	import {
 		maxPixels,
@@ -294,7 +294,7 @@
 			aria-valuetext="{value}{unit}"
 			oninput={(e) => change(e.currentTarget.valueAsNumber)}
 		/>
-		<span class="mono muted" aria-hidden="true">{value}{unit}</span>
+		<span class="mono muted" dir="ltr" aria-hidden="true">{value}{unit}</span>
 	</label>
 {/snippet}
 
@@ -307,7 +307,7 @@
 			{#if loading}
 				{tr('Opening…')}
 			{:else if source}
-				{source.name}
+				<bdi>{source.name}</bdi>
 			{:else}
 				<span class="with-mouse">{tr('Drop or paste an image')}</span>
 			{/if}
@@ -438,7 +438,7 @@
 			<select class="input" bind:value={sizeId}>
 				{#if isShot}<option value="fit">{tr('Fit screenshot')}</option>{/if}
 				{#each presets as s (s.id)}
-					<option value={s.id}>{tr(s.label)} · {s.width} × {s.height}</option>
+					<option value={s.id}>{tr(s.label)} · {ltr(`${s.width} × ${s.height}`)}</option>
 				{/each}
 				<option value="custom">{tr('Custom size')}</option>
 			</select>

@@ -6,7 +6,7 @@ import es from '#lib/i18n/locales/es.json';
 import hi from '#lib/i18n/locales/hi.json';
 import { taskPath, toolLocales, translatedSlugs } from '#lib/i18n/tool-pages.js';
 import { fingerprint, sitemapEntry } from '#lib/page-dates.js';
-import { categoryPath, categoryTools, toolPath, toolSlug } from '#lib/registry.js';
+import { categoryGroups, categoryPath, categoryTools, toolPath, toolSlug } from '#lib/registry.js';
 import { publicUrl } from '#lib/site.js';
 import { starterGuide } from '../recipes/[id]/guides.server.js';
 import { guides } from '../tools/[category=category]/guides.server.js';
@@ -33,7 +33,7 @@ export function GET(): Response {
 		['/about'],
 		...CATEGORIES.map((c): [`/${string}`, unknown] => [
 			categoryPath(c.id),
-			[guides[c.id], listed(categoryTools(c.id))]
+			[guides[c.id], listed(categoryTools(c.id)), ...categoryGroups(c.id).map(({ title }) => title)]
 		]),
 		...tools.map((tool): [`/${string}`, unknown] => [toolPath(tool), wordsOf(tool)]),
 		...[...exactSizes].map(([slug, words]): [`/${string}`, unknown] => [`/tools/${slug}`, words]),

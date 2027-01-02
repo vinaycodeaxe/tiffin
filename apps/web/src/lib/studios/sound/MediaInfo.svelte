@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import type { MediaReport } from '@tiffin/tools/media/recording';
 	import type { Intake } from './job.svelte.js';
 	import RecordingInput from './RecordingInput.svelte';
@@ -12,7 +12,7 @@
 <RecordingInput {takeFiles} {accept}>
 	{#snippet report(info: MediaReport)}
 		<section class="card panel" aria-label={tr('Media details')}>
-			<h2>{info.format} · {duration(info.seconds)}</h2>
+			<h2>{info.format} · <bdi dir="ltr">{duration(info.seconds)}</bdi></h2>
 			<p class="hint">
 				{tr(
 					info.streams.length === 1
@@ -29,13 +29,13 @@
 							<dt>{tr('Codec')}</dt>
 							<dd>{stream.codec ?? tr('Unavailable')}</dd>
 							<dt>{tr('Duration')}</dt>
-							<dd>{duration(stream.seconds)}</dd>
+							<dd><bdi dir="ltr">{duration(stream.seconds)}</bdi></dd>
 							{#if stream.type === 'audio'}
 								<dt>{tr('Channels')}</dt>
 								<dd>{stream.channels ?? tr('Unavailable')}</dd>
 								<dt>{tr('Source sample rate')}</dt>
 								<dd>
-									{stream.rate ? `${stream.rate.toLocaleString('en')} Hz` : tr('Unavailable')}
+									{stream.rate ? ltr(`${stream.rate.toLocaleString('en')} Hz`) : tr('Unavailable')}
 								</dd>
 							{:else if stream.type === 'video'}
 								<dt>{tr('Display dimensions')}</dt>

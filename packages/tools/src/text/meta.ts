@@ -176,8 +176,8 @@ export const list = defineTool({
 	...textStudio,
 	id: 'text.list',
 	title: 'Text list extractor',
-	summary: 'Collect selected hashtags, email addresses, web links or dates from your own notes.',
-	keywords: ['extract list', 'extract links', 'extract emails', 'email addresses', 'url list', 'extract dates', 'hashtag list', 'deduplicate notes'],
+	summary: 'Collect email addresses, phone numbers, links, domains, IP addresses and more from a text.',
+	keywords: ['extract list', 'extract links', 'extract emails', 'email addresses', 'email extractor', 'extract phone numbers', 'url list', 'url extractor', 'link extractor', 'extract domains', 'extract ip addresses', 'extract hashes', 'cve list', 'ioc extractor', 'indicators of compromise', 'defang', 'refang', 'hxxp', 'extract dates', 'hashtag list', 'deduplicate notes'],
 	icon: 'list',
 	ui: 'text-list',
 	produces: ['text/plain'],
@@ -185,7 +185,8 @@ export const list = defineTool({
 		title: 'Extract email addresses, links and dates from text',
 		answer: 'Make a deduplicated list from notes you provide. Review the matching items in their original order before saving. No pages are visited and no addresses are contacted.',
 		steps: ['Paste your own non-sensitive notes or open a UTF-8 file.', 'Select the categories to include and inspect the unique items.', 'Copy the reviewed list or download one item per line.'],
-		limits: ['Up to 64 KB. Looks for whitespace-separated items up to 2,048 characters, not arbitrary patterns. HTTP and HTTPS links with logins, queries or fragments are skipped. This is not a redaction tool.']
+		limits: ['Up to 1 MB of text. Links with a login in them are left out, and dates are only found as YYYY-MM-DD.', 'File names and program code can look like domains, and version numbers like IP addresses. Look through the list before you use it.', 'This is not a redaction tool.'],
+		faq: [{ q: 'Why do people write hxxp and [.] in addresses?', a: 'So that nobody opens a dangerous address in a report or a mail by accident. People who work in security read it like an ordinary one.' }]
 	}
 });
 

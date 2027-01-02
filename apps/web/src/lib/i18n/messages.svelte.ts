@@ -1,7 +1,7 @@
 import { CODE_CACHE } from '#lib/cache-names.js';
 import { page } from '$app/state';
 import { phrase, renderMessage, type MessageValues, type UiMessage } from '@tiffin/core';
-import { direction, type Locale } from './languages';
+import { direction, intlLocale, isolate, shield, type Locale } from './languages';
 
 interface Index {
 	schema: string;
@@ -125,6 +125,10 @@ class Language {
 		if (import.meta.env.SSR) return page.data.prerendered?.locale ?? 'en';
 		return this.messages?.locale ?? 'en';
 	}
+	/** For numbers and dates, in Intl and toLocaleString(). */
+	get intl(): string {
+		return intlLocale(this.current, import.meta.env.SSR ? [] : navigator.languages);
+	}
 	pending = $state<Locale>();
 	messages = $state.raw<Awaited<ReturnType<typeof load>>>();
 	// Keep at most one decoded pack, even when toggling between English and a translation.
@@ -176,6 +180,11 @@ class Language {
 
 export const language = new Language();
 
+const fromRight = () => direction(language.current) === 'rtl';
+
+/** Keeps what code puts together in order, such as a position, and a file's name as a hint. In tr(), values have it. */
+export const ltr = (text: string) => (fromRight() ? isolate(text) : text);
+
 /** Only the build and the matching tool guide supply slots. Dynamic keys always require exact text. */
 export function tr(
 	source: UiMessage | undefined | null,
@@ -183,23 +192,20 @@ export function tr(
 	slot?: number
 ): string {
 	if (!source) return '';
+	const message = values ? phrase(source, values) : source;
+	const fill = fromRight() ? shield : undefined;
 	if (import.meta.env.SSR) {
 		const copy = page.data.prerendered?.copy;
-		return renderMessage(values ? phrase(source, values) : source, (key) => {
+		const lookup = (key: string) => {
 			const trimmed = key.trim();
 			return copy && Object.hasOwn(copy, trimmed)
 				? key.replace(trimmed, () => copy[trimmed]!)
 				: key;
-		});
+		};
+		return renderMessage(message, lookup, fill);
 	}
 	const dict = language.messages;
-	if (typeof source === 'string' && !values) {
-		if (!dict) return source;
-		return slot === undefined ? dict.lookup(source) : (dict.values[slot] ?? source);
-	}
-	const message = values ? phrase(source, values) : source;
-	if (!dict || slot === undefined) return renderMessage(message, dict?.lookup);
-	return renderMessage(message, (key) =>
-		key === source ? (dict.values[slot] ?? key) : dict.lookup(key)
-	);
+	if (!dict || slot === undefined) return renderMessage(message, dict?.lookup, fill);
+	const lookup = (key: string) => (key === source ? (dict.values[slot] ?? key) : dict.lookup(key));
+	return renderMessage(message, lookup, fill);
 }

@@ -25,6 +25,7 @@
 	import { throwIfAborted, u8Part } from '@tiffin/tools/lib/util';
 	import { openZip, type OpenZip } from '@tiffin/tools/lib/zip';
 	import { loadAhead } from '#lib/ahead.js';
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { assetUrl } from '#lib/paths.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -73,10 +74,7 @@
 	let style = $state<'bubbles' | 'list'>('bubbles');
 	let paper = $state<'a4' | 'letter'>('a4');
 
-	/** The visitor's own way of writing dates when the page is in their language. */
-	const locale = $derived(
-		navigator.language.split('-')[0] === language.current ? navigator.language : language.current
-	);
+	const locale = $derived(language.intl);
 	const read = $derived.by((): { chat?: Chat; problem?: UiMessage } => {
 		if (!source) return {};
 		try {
@@ -211,7 +209,11 @@
 		status = 'Laying out the chat…';
 		try {
 			const hidden = hide
-				? withoutPhones(chat, (number) => tr('Person {number}', { number }), tr('[number hidden]'))
+				? withoutPhones(
+						chat,
+						(number) => plain(tr('Person {number}', { number })),
+						plain(tr('[number hidden]'))
+					)
 				: undefined;
 			const clean = hidden?.clean ?? ((text: string) => text);
 			const messages = hidden ? between(hidden.chat.messages, from, to) : chosen;
@@ -227,10 +229,12 @@
 					title,
 					about: [
 						people.length > 12
-							? tr('{names} and {count} more', {
-									names: people.slice(0, 12).join(', '),
-									count: people.length - 12
-								})
+							? plain(
+									tr('{names} and {count} more', {
+										names: people.slice(0, 12).join(', '),
+										count: people.length - 12
+									})
+								)
 							: people.join(', '),
 						first === last ? first : `${first} – ${last}`
 					],
@@ -244,10 +248,10 @@
 					// A document's name says what it is; a photo's is only a number. iPhones put one before both.
 					media: (kind, name) =>
 						name && /^(document|contact)$/.test(kind)
-							? `${tr(KINDS[kind])}: ${clean(name.replace(/^\d{8}-/, ''))}`
-							: tr(KINDS[kind]),
-					edited: tr('edited'),
-					page: (number, count) => tr('Page {number} of {count}', { number, count }),
+							? `${plain(tr(KINDS[kind]))}: ${clean(name.replace(/^\d{8}-/, ''))}`
+							: plain(tr(KINDS[kind])),
+					edited: plain(tr('edited')),
+					page: (number, count) => plain(tr('Page {number} of {count}', { number, count })),
 					emoji: drawEmoji,
 					picture: reader?.read ?? (() => Promise.resolve(null)),
 					paint: drawLines
@@ -299,7 +303,7 @@
 			<span role="status">{tr('Reading the chat…')}</span>
 			<Button onclick={clear}>{tr('Cancel')}</Button>
 		{:else}
-			<h2 class="prompt">{source?.file}</h2>
+			<h2 class="prompt"><bdi>{source?.file}</bdi></h2>
 			<Button icon="folder-open" onclick={choose}>{tr('Choose another')}</Button>
 			<Button icon="x" variant="ghost" onclick={clear}>{tr('Clear')}</Button>
 		{/if}

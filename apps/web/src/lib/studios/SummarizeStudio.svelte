@@ -203,7 +203,7 @@
 				bind:value={length}
 				options={[
 					{ value: 'short', label: 'Short' },
-					{ value: 'medium', label: 'Medium' },
+					{ value: 'medium', label: 'Medium length' },
 					{ value: 'long', label: 'Long' }
 				]}
 			/>

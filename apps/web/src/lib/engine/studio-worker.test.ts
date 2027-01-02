@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CancelledError, ToolError } from '@tiffin/core';
+import { goneMessage } from '@tiffin/tools/lib/gone';
 import { StudioWorker } from './studio-worker';
-import { work, type WorkMessage, type WorkReply } from './work';
+import { stop, work, type StopMessage, type WorkMessage, type WorkReply } from './work';
 
 vi.stubGlobal('location', { href: 'https://tiffin.test/' });
 // Every browser has it, but Node only since version 25.
@@ -11,14 +12,16 @@ if (!('ErrorEvent' in globalThis)) vi.stubGlobal('ErrorEvent', class extends Eve
 class FakeWorker {
 	static all: FakeWorker[] = [];
 	sent: WorkMessage[] = [];
+	stopped: number[] = [];
 	ended = false;
 	onmessage?: (event: { data: WorkReply }) => void;
 	onerror?: (event: Event) => void;
 	constructor() {
 		FakeWorker.all.push(this);
 	}
-	postMessage(message: WorkMessage) {
-		this.sent.push(message);
+	postMessage(message: WorkMessage | StopMessage) {
+		if (message.type === 'stop') this.stopped.push(message.id);
+		else this.sent.push(message);
 	}
 	terminate() {
 		this.ended = true;
@@ -52,6 +55,21 @@ describe('a studio’s worker', () => {
 		await expect(one).rejects.toEqual(new ToolError('Damaged.', 'Save it again.'));
 		expect(progress).toHaveBeenCalledWith(0.5);
 		expect(FakeWorker.all).toHaveLength(1);
+	});
+
+	it('can stop one job and leave the worker and everything else alone', async () => {
+		const studio = make();
+		const controller = new AbortController();
+		const search = studio.run('open', { id: 1, file, limits }, { signal: controller.signal });
+		const other = studio.run('close', { id: 1 });
+		const [worker] = FakeWorker.all;
+		controller.abort();
+		expect(worker!.stopped).toEqual([worker!.sent[0]!.id]);
+		worker!.reply(0, { stopped: true });
+		worker!.reply(1, { result: undefined });
+		await expect(search).rejects.toBeInstanceOf(CancelledError);
+		await expect(other).resolves.toBeUndefined();
+		expect(worker!.ended).toBe(false);
 	});
 
 	it('opens again what was open before it does anything else after a cancel', async () => {
@@ -124,6 +142,11 @@ describe('jobs in the worker', () => {
 				throw new ToolError('No.', 'Try this.');
 			},
 			missing: () => Promise.reject(new TypeError('Importing a module script failed.')),
+			gone: () => Promise.reject(new DOMException('Could not be read.', 'NotReadableError')),
+			long: (_: unknown, { signal }: { signal: AbortSignal }) =>
+				new Promise((_done, fail) =>
+					signal.addEventListener('abort', () => fail(signal.reason as Error))
+				),
 			rest: vi.fn(() => Promise.resolve())
 		};
 		const send = (id: number, job: string) =>
@@ -135,16 +158,28 @@ describe('jobs in the worker', () => {
 		send(3, 'memory');
 		send(4, 'refused');
 		send(5, 'missing');
+		send(6, 'long');
+		send(7, 'quick');
+		send(8, 'quick');
+		// One is running by then, and one hasn't started.
 		await vi.waitFor(() => expect(posted).toHaveLength(5));
+		stop({ type: 'stop', id: 8 });
+		stop({ type: 'stop', id: 6 });
+		send(9, 'gone');
+		await vi.waitFor(() => expect(posted).toHaveLength(9));
 		// What the other jobs need is loaded once, after the first one that worked.
 		expect(jobs.rest).toHaveBeenCalledOnce();
-		expect(order).toEqual(['slow', 'quick']);
+		expect(order).toEqual(['slow', 'quick', 'quick']);
 		expect(posted).toMatchObject([
 			{ id: 1, result: 1 },
 			{ id: 2, result: 2 },
 			{ id: 3, error: { detail: 'This device ran out of memory.' } },
 			{ id: 4, error: { detail: 'No.', advice: 'Try this.' } },
-			{ id: 5, unloaded: true }
+			{ id: 5, unloaded: true },
+			{ id: 6, stopped: true },
+			{ id: 7, result: 2 },
+			{ id: 8, stopped: true },
+			{ id: 9, error: { detail: goneMessage } }
 		]);
 	});
 });

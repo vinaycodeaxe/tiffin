@@ -103,7 +103,7 @@
 	const brief = $derived((ms: number) =>
 		stamp(ms, point).slice((cues.at(-1)?.end ?? 0) < 3_600_000 ? 3 : 0)
 	);
-	const most = MAX_CUES.toLocaleString(language.current);
+	const most = MAX_CUES.toLocaleString(language.intl);
 	const index = $derived(
 		Math.max(
 			0,

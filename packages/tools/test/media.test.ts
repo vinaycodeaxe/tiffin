@@ -16,6 +16,7 @@ import {
 	normalizeGain,
 	isContainer,
 	nextSizeAttempt,
+	openMedia,
 	overshot,
 	parseTime,
 	scaleToShortSide,
@@ -24,6 +25,7 @@ import {
 } from '../src/lib/media';
 import { TARGET_MB } from '../src/media/compress.run';
 import { run as convert } from '../src/media/convert.run';
+import { openRecording } from '../src/media/recording';
 import { ctx, device, file } from './helpers';
 
 describe('video edits', () => {
@@ -94,6 +96,27 @@ describe('video edits', () => {
 		for (let start = 0; start < 44_100; start += 997)
 			frames += resampler.push([new Float32Array(Math.min(997, 44_100 - start))])[0]!.length;
 		expect(frames + resampler.flush()[0]!.length).toBe(32_000);
+	});
+});
+
+describe('a file that can’t be read', () => {
+	const clip = readFileSync(new URL('../../../apps/web/tests/media/clip.mp4', import.meta.url));
+
+	it('says so when it was cut off before the list of its tracks', async () => {
+		const cut = clip.subarray(0, 600);
+		const damaged = { detail: { values: { name: 'clip.mp4' } }, advice: 'The format may not be supported, or the file is damaged.' };
+		await expect(openMedia(file('clip.mp4', 'video/mp4', cut))).rejects.toMatchObject(damaged);
+		await expect(openRecording(new File([cut], 'clip.mp4'), false, false)).rejects.toMatchObject(damaged);
+	});
+
+	it('isn’t called damaged when it was only moved, or when the page goes', async () => {
+		class Gone extends Blob {
+			slice(): Blob {
+				const error = new DOMException('The requested file could not be read.', 'NotReadableError');
+				return { arrayBuffer: () => Promise.reject(error), stream: () => new ReadableStream({ start: (stream) => stream.error(error) }) } as unknown as Blob;
+			}
+		}
+		await expect(openMedia({ name: 'clip.mp4', type: 'video/mp4', blob: new Gone([clip]) })).rejects.toMatchObject({ name: 'NotReadableError' });
 	});
 });
 

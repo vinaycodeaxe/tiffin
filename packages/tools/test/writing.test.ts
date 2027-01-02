@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { wordList } from '../src/lib/text';
-import { alphabetNames, formatCaption, noteList, placeholderCopy, repetitions, styleText } from '../src/lib/writing';
+import { alphabetNames, formatCaption, placeholderCopy, repetitions, styleText } from '../src/lib/writing';
 
 describe('repetition in context', () => {
 	it('matches canonical spellings while preserving original context and punctuation boundaries', () => {
@@ -55,18 +55,4 @@ it('fills the requested number of words and nonempty paragraphs, even on uneven 
 	expect(() => placeholderCopy(3, 4)).toThrow(/at least one word/);
 	expect(() => placeholderCopy(1.5, 1)).toThrow(/whole word/);
 	expect(() => placeholderCopy(3001, 2)).toThrow(/3,000/);
-});
-
-it('extracts complete selected items in note order, not login fields, fragments or query strings', () => {
-	const notes = [
-		'(#Sun) #sun green@example.test, GREEN@example.test 2024-02-29 2023-02-29',
-		'https://example.test/Page. https://EXAMPLE.test/Page https://example.test/page',
-		'https://reader:demo@example.test/p https://example.test/?thing=demo https://example.test/#excerpt',
-		'www.example.test/ user:demo@example.test'
-	].join('\n');
-	expect(noteList(notes, ['Email addresses', 'Web links', 'Hashtags', 'ISO dates'])).toEqual({
-		items: ['#Sun', 'green@example.test', '2024-02-29', 'https://example.test/Page', 'https://example.test/page'], duplicates: 3
-	});
-	expect(noteList(notes, ['Hashtags']).items).toEqual(['#Sun']);
-	expect(noteList(notes, []).items).toEqual([]);
 });

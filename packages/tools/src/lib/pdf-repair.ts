@@ -12,6 +12,8 @@ import { phrase, sniffMime, ToolError, uiLabel, type UiMessage } from '@tiffin/c
 import { checkJpeg } from './jpeg-check';
 import { closeContent, decodeStream, filtersOf, inflate, isWhite, joinBytes, parseObject, readContent, skipNested, skipSpace, unfilter, type Decoded } from './pdf-content';
 import { matchReferences, mayBeSigned, reachable } from './pdf';
+import { SIGNED_COPY } from './pdf-review';
+import { flattenSignatures } from './pdf-signatures';
 import { throwIfAborted, tick } from './util';
 
 const n = PDFName.of;
@@ -1491,6 +1493,18 @@ async function decrypt(bytes: Uint8Array, scan: Scan, trailer: PDFDict, name: st
 	}
 }
 
+function write(context: PDFContext): Promise<Uint8Array> {
+	// What was dropped can have had the highest numbers, and the file says how high they go.
+	context.largestObjectNumber = context.enumerateIndirectObjects().reduce((most, [{ objectNumber }]) => Math.max(most, objectNumber), 0);
+	return PDFWriter.forContext(context, 200).serializeToBuffer();
+}
+
+async function withoutSignatures(bytes: Uint8Array): Promise<Uint8Array> {
+	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+	await flattenSignatures(doc);
+	return write(doc.context);
+}
+
 export async function repairPdf(bytes: Uint8Array, name: string, options: RepairOptions = {}): Promise<{ report: RepairReport; bytes: Uint8Array }> {
 	const { signal, password } = options;
 	const progress = async (fraction: number, message: UiMessage) => {
@@ -1606,7 +1620,6 @@ export async function repairPdf(bytes: Uint8Array, name: string, options: Repair
 	const damagedPages = pages.some((page) => page.state !== 'whole');
 
 	await progress(0.88, 'Writing a clean copy…');
-	if ((structural || damagedPages || losses.length) && mayBeSigned({ context, catalog: root })) notes.push(uiLabel('Digital signatures don’t stay valid in a repaired copy. Keep the original too.'));
 	if (encrypted) notes.push(uiLabel('The copy has no password or restrictions. Protect it again if you need to.'));
 
 	// Keep only what the document uses: no old versions, containers or fragments.
@@ -1615,9 +1628,15 @@ export async function repairPdf(bytes: Uint8Array, name: string, options: Repair
 	for (const [ref] of context.enumerateIndirectObjects()) if (!keep.has(ref)) context.delete(ref);
 	const id = trailers.map((dict) => context.lookup(dict.get(n('ID')))).findLast((item) => item instanceof PDFArray && item.asArray().every((part) => part instanceof PDFHexString || part instanceof PDFString));
 	context.trailerInfo = { Root: rootRef, Info: info, ID: id };
-	const out = await PDFWriter.forContext(context, 200).serializeToBuffer();
-	const count = await PDFDocument.load(out, { updateMetadata: false }).then((copy) => copy.getPageCount()).catch(() => -1);
-	if (count !== pages.length) throw new ToolError('The repaired copy didn’t open again, so it wasn’t saved.', 'This file is damaged in a way Tiffin can’t repair yet.');
+	let out = await write(context);
+	const count = (bytes: Uint8Array) => PDFDocument.load(bytes, { updateMetadata: false }).then((copy) => copy.getPageCount()).catch(() => -1);
+	if (await count(out) !== pages.length) throw new ToolError('The repaired copy didn’t open again, so it wasn’t saved.', 'This file is damaged in a way Tiffin can’t repair yet.');
+	if (mayBeSigned({ context, catalog: root })) {
+		notes.unshift(SIGNED_COPY);
+		const flat = await withoutSignatures(out).catch(() => undefined);
+		// What the signature shows can be damaged itself. It's better to have that than no copy.
+		if (flat && await count(flat) === pages.length) out = flat;
+	}
 	await progress(1, 'Done');
 	return {
 		bytes: out,

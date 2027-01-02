@@ -4,9 +4,10 @@ import { formatBytes, phrase, renderMessage, ToolError, uiLabel, type UiMessage 
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readMetadata, stripMetadata, type ExifSummary } from './exif';
 import { OfficeRemains, XL_COMMENTS } from './office-remains';
-import { loadPdf, savePdf } from './pdf';
+import { loadPdf, mayBeSigned, peoplesSignatures, savePdf } from './pdf';
 import { dictionaries, photosIn, propertiesInside, PROPERTIES, stripPdfMetadata, textOf } from './pdf-metadata';
 import { pdfRemains } from './pdf-remains';
+import { flattenSignatures } from './pdf-signatures';
 import { daysOf, shownPath, someOf, type Finding, type Remains } from './remains';
 import { videoDetails, withoutVideoDetails } from './video-details';
 import { elementsOf, replaceElements, xmlText } from './xml';
@@ -42,7 +43,7 @@ export function photoFindings(m: ExifSummary): Finding[] {
 	const out: Finding[] = [];
 	const add = (label: string, value: UiMessage | undefined) => value && out.push({ label, value });
 	if (m.gps) add(uiLabel('GPS location'), `${m.gps.lat.toFixed(5)}, ${m.gps.lon.toFixed(5)}`);
-	add('Camera', m.camera);
+	add(uiLabel('Camera model'), m.camera);
 	add(uiLabel('Lens'), m.lens);
 	add(uiLabel('Camera serial number'), m.serial);
 	add(uiLabel('Date taken'), m.date);
@@ -58,6 +59,7 @@ export function photoFindings(m: ExifSummary): Finding[] {
 }
 
 const EMBEDDED = uiLabel('Metadata in embedded photos');
+export const SIGNATURE = uiLabel('Digital signature');
 
 /** How many of a document's photos or videos have metadata, or nothing if none do. */
 function counted(all: { any: boolean; place: boolean }[]): UiMessage {
@@ -405,7 +407,7 @@ const PDF_FIELDS: Record<(typeof PROPERTIES)[number], string> = {
 	Subject: 'Subject',
 	Keywords: 'Keywords',
 	Creator: uiLabel('Made with'),
-	Producer: 'PDF producer',
+	Producer: uiLabel('PDF producer'),
 	CreationDate: uiLabel('Created'),
 	ModDate: uiLabel('Modified')
 };
@@ -445,6 +447,8 @@ export function pdfFindings(doc: PDFDocument): Finding[] {
 	const authors = new Set(markupAnnots(doc).map((comment) => textOf(comment.lookup(PDFName.of('T')))).filter(Boolean));
 	add(uiLabel('Comment authors'), [...authors].join(', '));
 	add(EMBEDDED, embedded([...photosIn(doc)].map(({ photo }) => photo)));
+	const signers = peoplesSignatures(doc).flatMap((part) => ['Name', 'ContactInfo', 'Location', 'Reason'].map((key) => textOf(part.lookup(PDFName.of(key)))));
+	if (mayBeSigned(doc)) add(SIGNATURE, someOf([...new Set(signers.filter(Boolean))]) || phrase('present'));
 	return [...out, ...pdfRemains(doc)];
 }
 
@@ -461,11 +465,12 @@ export async function inspectPdf(bytes: Uint8Array, name: string): Promise<Findi
 	return pdfFindings(await loadPdf(bytes, name));
 }
 
-/** Remove properties, XMP packets, private data of the app that made it, photo metadata and comment authors; content is untouched. */
+/** Remove properties, XMP packets, private data of the app that made it, photo metadata, comment authors and signatures; what the pages show stays. */
 export async function scrubPdf(bytes: Uint8Array, name: string): Promise<Uint8Array> {
 	await refuseEncrypted(bytes, name);
 	const doc = await loadPdf(bytes, name);
 	for (const a of markupAnnots(doc)) a.delete(PDFName.of('T'));
+	await flattenSignatures(doc);
 	await stripPdfMetadata(doc);
 	return savePdf(doc);
 }

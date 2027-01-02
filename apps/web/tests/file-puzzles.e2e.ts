@@ -356,6 +356,7 @@ test(
 			await expect(page.getByLabel('Placeholder text')).toHaveValue(/painted houses/);
 			await page.goto('tools/text-list-extractor');
 			await page.getByLabel('Your notes').fill('memo #Blue #blue');
+			await page.getByLabel('Hashtags', { exact: true }).check();
 			await expect(page.getByLabel('Unique items')).toHaveValue('#Blue');
 			await page.goto('tools/clean-sort-text');
 			await page.getByLabel('Your text').fill('“clean”');

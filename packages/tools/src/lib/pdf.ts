@@ -1,6 +1,8 @@
 import { PDFArray, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFStream, type PDFContext, type PDFObject } from '@cantoo/pdf-lib';
 import { phrase, ToolError } from '@tiffin/core';
 
+const n = PDFName.of;
+
 /**
  * A reference can have the wrong generation number. Most readers go by the object's number alone, but pdf-lib would
  * take the object for missing and leave the page blank. Points such references at the object, unless it is in use:
@@ -76,22 +78,35 @@ export async function loadPdf(bytes: Uint8Array, name: string, password?: string
 	}
 }
 
-/** A blank signature widget (/FT /Sig without a value) isn't a signed document. */
-export function mayBeSigned(doc: Pick<PDFDocument, 'catalog' | 'context'>): boolean {
-	const n = PDFName.of;
-	if (doc.catalog.lookupMaybe(n('Perms'), PDFDict)?.has(n('DocMDP'))) return true;
+/** Where signatures and their fields can be direct dictionaries. */
+const CONTAINERS = ['AcroForm', 'Fields', 'Kids', 'Annots', 'V'].map(n);
+
+/** Every signature in a PDF, and every field that has one. */
+export function signaturesIn({ context }: Pick<PDFDocument, 'context'>): PDFDict[] {
+	const found: PDFDict[] = [];
 	// Fields and their values can be direct dictionaries inside an array. Follow only
 	// direct children here: indirect objects are already enumerated and can link back.
-	const containers = ['AcroForm', 'Fields', 'Kids', 'Annots', 'V'].map(n);
-	function signed(obj: PDFObject | undefined): boolean {
-		if (obj instanceof PDFArray) {
-			for (let i = 0; i < obj.size(); i++) if (signed(obj.get(i))) return true;
-		}
-		if (!(obj instanceof PDFDict)) return false;
-		if (obj.has(n('ByteRange')) || obj.get(n('Type')) === n('Sig') || (obj.get(n('FT')) === n('Sig') && obj.has(n('V')))) return true;
-		return containers.some((key) => signed(obj.get(key)));
-	}
-	return doc.context.enumerateIndirectObjects().some(([, obj]) => signed(obj));
+	const look = (obj: PDFObject | undefined): void => {
+		if (obj instanceof PDFArray) for (let i = 0; i < obj.size(); i++) look(obj.get(i));
+		if (!(obj instanceof PDFDict)) return;
+		if (obj.has(n('ByteRange')) || obj.get(n('Type')) === n('Sig') || (obj.get(n('FT')) === n('Sig') && obj.has(n('V')))) found.push(obj);
+		for (const key of CONTAINERS) look(obj.get(key));
+	};
+	for (const [, obj] of context.enumerateIndirectObjects()) look(obj);
+	return found;
+}
+
+/** Those that say something about people. Adobe signs a form so that its free reader may save it. */
+export function peoplesSignatures(doc: Pick<PDFDocument, 'catalog' | 'context'>): PDFDict[] {
+	const perms = doc.catalog.lookup(n('Perms'));
+	const rights = perms instanceof PDFDict ? ['UR3', 'UR'].map((key) => perms.lookup(n(key))) : [];
+	return signaturesIn(doc).filter((part) => !rights.includes(part));
+}
+
+/** A blank signature widget (/FT /Sig without a value) isn't a signed document. */
+export function mayBeSigned(doc: Pick<PDFDocument, 'catalog' | 'context'>): boolean {
+	const perms = doc.catalog.lookup(n('Perms'));
+	return (perms instanceof PDFDict && perms.has(n('DocMDP'))) || peoplesSignatures(doc).length > 0;
 }
 
 /** A part of the file that pdf-lib can't read, which it keeps as it is. */

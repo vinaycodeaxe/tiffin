@@ -118,9 +118,9 @@
 			/>?
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-of">{tidy(rOf)}</output>
+			= <output class="mono" dir="ltr" data-testid="pct-of">{tidy(rOf)}</output>
 		</p>
-		<p class="how mono">{of[0] || '?'} × {of[1] || '?'} ÷ 100</p>
+		<p class="how mono"><bdi dir="ltr">{of[0] || '?'} × {of[1] || '?'} ÷ 100</bdi></p>
 	</section>
 
 	<section class="card q" aria-labelledby="p-is">
@@ -143,7 +143,7 @@
 			/>?
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-is">{tidy(rIs)}%</output>
+			= <output class="mono" dir="ltr" data-testid="pct-is">{tidy(rIs)}%</output>
 		</p>
 		<p class="how mono">
 			{tr('{value} ÷ {value2} × 100 · e.g. marks out of total', {
@@ -156,32 +156,26 @@
 	<section class="card q" aria-labelledby="p-ch">
 		<h2 id="p-ch" class="h">{tr('Percentage change')}</h2>
 		<p class="sentence">
-			{tr('From')}
-			<input
-				dir="ltr"
-				class="inl mono"
-				inputmode="decimal"
-				bind:value={ch[0]}
-				aria-label={tr('Old value')}
-			/>
-			{tr('to')}
-			<input
-				dir="ltr"
-				class="inl mono"
-				inputmode="decimal"
-				bind:value={ch[1]}
-				aria-label={tr('New value')}
-			/>
+			<label>
+				{tr('Old value')}
+				<input dir="ltr" class="inl mono" inputmode="decimal" bind:value={ch[0]} />
+			</label>
+			<label>
+				{tr('New value')}
+				<input dir="ltr" class="inl mono" inputmode="decimal" bind:value={ch[1]} />
+			</label>
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-change">
+			= <output class="mono" dir="ltr" data-testid="pct-change">
 				{rCh === null ? '—' : `${rCh > 0 ? '+' : ''}${tidy(rCh)}%`}
 			</output>
 			{#if rCh !== null && rCh !== 0}<span class="tag" class:down={rCh < 0}>
 					{rCh > 0 ? tr('increase') : tr('decrease')}
 				</span>{/if}
 		</p>
-		<p class="how mono">({ch[1] || '?'} − {ch[0] || '?'}) ÷ |{ch[0] || '?'}| × 100</p>
+		<p class="how mono">
+			<bdi dir="ltr">({ch[1] || '?'} − {ch[0] || '?'}) ÷ |{ch[0] || '?'}| × 100</bdi>
+		</p>
 	</section>
 
 	<section class="card q" aria-labelledby="p-ad">
@@ -214,11 +208,13 @@
 			/>%
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-add">{tidy(rAd)}</output>
+			= <output class="mono" dir="ltr" data-testid="pct-add">{tidy(rAd)}</output>
 		</p>
 		<p class="how mono">
-			{ad[0] || '?'} × (100 {adDir === 'up' ? '+' : '−'}
-			{ad[1] || '?'}) ÷ 100
+			<bdi dir="ltr">
+				{ad[0] || '?'} × (100 {adDir === 'up' ? '+' : '−'}
+				{ad[1] || '?'}) ÷ 100
+			</bdi>
 		</p>
 	</section>
 
@@ -242,9 +238,9 @@
 			/>{tr('% of what?')}
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-whole">{tidy(rWh)}</output>
+			= <output class="mono" dir="ltr" data-testid="pct-whole">{tidy(rWh)}</output>
 		</p>
-		<p class="how mono">{wh[0] || '?'} × 100 ÷ {wh[1] || '?'}</p>
+		<p class="how mono"><bdi dir="ltr">{wh[0] || '?'} × 100 ÷ {wh[1] || '?'}</bdi></p>
 	</section>
 
 	<section class="card q" aria-labelledby="p-be">
@@ -276,11 +272,13 @@
 			/>{tr('. What was it before?')}
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-before">{tidy(rBe)}</output>
+			= <output class="mono" dir="ltr" data-testid="pct-before">{tidy(rBe)}</output>
 		</p>
 		<p class="how mono">
-			{be[0] || '?'} × 100 ÷ (100 {beDir === 'up' ? '+' : '−'}
-			{be[1] || '?'})
+			<bdi dir="ltr">
+				{be[0] || '?'} × 100 ÷ (100 {beDir === 'up' ? '+' : '−'}
+				{be[1] || '?'})
+			</bdi>
 		</p>
 	</section>
 </div>
@@ -303,12 +301,16 @@
 	.h {
 		font-size: var(--fs-16);
 	}
-	.sentence {
+	.sentence,
+	.sentence label {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 		font-size: var(--fs-16);
+	}
+	.sentence:has(label) {
+		column-gap: var(--s-4);
 	}
 	.inl {
 		width: 7.5em;

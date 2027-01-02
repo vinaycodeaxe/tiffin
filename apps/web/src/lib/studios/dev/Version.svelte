@@ -104,9 +104,9 @@
 					<dt>{tr('Major / minor / patch')}</dt>
 					<dd>{v.major.toString()} / {v.minor.toString()} / {v.patch.toString()}</dd>
 					<dt>{tr('Prerelease')}</dt>
-					<dd>{v.prerelease.join('.') || tr('None')}</dd>
+					<dd>{v.prerelease.join('.') || tr('Not set')}</dd>
 					<dt>{tr('Build')}</dt>
-					<dd>{v.build || tr('None')}</dd>
+					<dd>{v.build || tr('Not set')}</dd>
 				</dl>
 				<p class="hint">
 					{tr(

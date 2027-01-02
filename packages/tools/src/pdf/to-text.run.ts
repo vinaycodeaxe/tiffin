@@ -1,4 +1,4 @@
-import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { formatCount, phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { closePdfjs, openPdfjs } from '../lib/pdfjs';
 import { htmlEncode } from '../lib/codec';
@@ -84,7 +84,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			ctx.log('No text layer found — this looks like a scan. Try “OCR PDF” first.');
 		} else {
 			ctx.log(
-				phrase('Extracted {chars} characters from {numPages} page(s)', { chars: chars.toLocaleString(), numPages: doc.numPages })
+				phrase('Extracted {chars} characters from {numPages} page(s)', { chars: formatCount(chars), numPages: doc.numPages })
 			);
 		}
 		throwIfAborted(ctx.signal);

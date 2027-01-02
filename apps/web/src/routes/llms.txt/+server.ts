@@ -1,10 +1,19 @@
 import { renderMessage } from '@tiffin/core';
-import { CATEGORIES, tools } from '@tiffin/tools';
+import { CATEGORIES } from '@tiffin/tools';
 import { exactSizes } from '#lib/exact-sizes.server.js';
-import { toolPath } from '#lib/registry.js';
+import { categoryGroups, registry, toolPath } from '#lib/registry.js';
 import { publicUrl, SITE } from '#lib/site.js';
 
 export const prerender = true;
+
+/** One for each category, or for each group of a large one. */
+const sections = CATEGORIES.flatMap(({ id, title }) => {
+	const groups = categoryGroups(id);
+	if (groups.length)
+		return groups.map((group) => ({ ...group, title: `${title}: ${group.title}` }));
+	const tools = registry.byCategory(id);
+	return [{ title, tools: tools.sort((a, b) => a.title.localeCompare(b.title, 'en')) }];
+});
 
 /** For AI assistants: what the site is and every tool in one line, in the format of https://llmstxt.org. */
 export function GET(): Response {
@@ -21,14 +30,11 @@ export function GET(): Response {
 			([slug, { name, answer }]) =>
 				`- [${renderMessage(name)}](${publicUrl(`/tools/${slug}`)}): ${renderMessage(answer)}`
 		),
-		...CATEGORIES.flatMap(({ id, title }) => [
+		...sections.flatMap(({ title, tools }) => [
 			'',
 			`## ${title}`,
 			'',
-			...tools
-				.filter((tool) => tool.category === id)
-				.sort((a, b) => a.title.localeCompare(b.title, 'en'))
-				.map((tool) => `- [${tool.title}](${publicUrl(toolPath(tool))}): ${tool.summary}`)
+			...tools.map((tool) => `- [${tool.title}](${publicUrl(toolPath(tool))}): ${tool.summary}`)
 		]),
 		''
 	].join('\n');

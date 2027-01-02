@@ -1,5 +1,5 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream, type PDFPage } from '@cantoo/pdf-lib';
-import { phrase, sniffBlob, ToolError, type TFile } from '@tiffin/core';
+import { phrase, sniffBlob, ToolError, uiLabel, type TFile } from '@tiffin/core';
 import { loadUnlockedPdf, mayBeSigned, PDF_MIME, savePdf } from './pdf';
 import { bytesOf, makeFile, throwIfAborted, tick, u8Part } from './util';
 
@@ -23,74 +23,25 @@ export interface PdfLimits {
 	pages: number;
 }
 
-export async function reviewPdf(file: TFile, signal: AbortSignal, limits?: PdfLimits): Promise<ReviewPdf> {
+export async function reviewPdf(file: TFile, signal: AbortSignal, limits?: PdfLimits, load = loadUnlockedPdf): Promise<ReviewPdf> {
 	throwIfAborted(signal);
 	if (file.blob.size > (limits?.megabytes ?? 25) * 1_000_000)
 		throw new ToolError(limits ? phrase('Choose a PDF no larger than {size} MB.', { size: limits.megabytes }) : 'Choose a PDF no larger than 25 MB.');
 	if (await sniffBlob(file.blob) !== PDF_MIME)
 		throw new ToolError('The file contents are not PDF.', 'Export a PDF instead of renaming a file.');
 	throwIfAborted(signal);
-	const doc = await loadUnlockedPdf(await bytesOf(file), file.name);
+	const doc = await load(await bytesOf(file), file.name);
 	throwIfAborted(signal);
 	const count = doc.getPageCount();
 	if (!count || count > (limits?.pages ?? 100))
 		throw new ToolError(limits ? phrase('Choose a PDF with 1 to {pages} pages.', { pages: limits.pages }) : 'Choose a PDF with 1 to 100 pages.');
-	return reviewedDocument(file, doc);
-}
-
-export function reviewedDocument(file: TFile, doc: PDFDocument): ReviewPdf {
 	return { file, doc, signed: available(() => mayBeSigned(doc)) };
 }
 
-export function requireEditable(pdf: ReviewPdf) {
-	if (pdf.signed !== false) throw new ToolError('This PDF may be digitally signed. Check only.', 'Choose an unsigned copy to make changes.');
-}
+/** What nobody should miss about a changed copy of a signed PDF (flattenSignatures). */
+export const SIGNED_COPY = uiLabel('This PDF is digitally signed. In the copy you save, the signature can’t be verified any more. Keep the original, too.');
 
 const n = PDFName.of;
-
-/** Count file specifications, not streams. The same spec often appears in both Names and AF. */
-function attachmentCount(doc: PDFDocument) {
-	const files = new Set<PDFDict>();
-	const seen = new Set<PDFDict>();
-	function add(spec: PDFDict) {
-		const embedded = spec.lookup(n('EF'), PDFDict);
-		if (!embedded.keys().some((key) => embedded.lookup(key) instanceof PDFStream)) throw new Error('Unsupported file specification');
-		files.add(spec);
-	}
-	function tree(node: PDFDict, depth: number) {
-		if (seen.has(node) || depth > 32) throw new Error('Invalid name tree');
-		seen.add(node);
-		if (node.has(n('Kids'))) {
-			const kids = node.lookup(n('Kids'), PDFArray);
-			if (node.has(n('Names'))) throw new Error('Ambiguous name tree');
-			for (let i = 0; i < kids.size(); i++) tree(kids.lookup(i, PDFDict), depth + 1);
-		} else {
-			const entries = node.lookup(n('Names'), PDFArray);
-			if (entries.size() % 2) throw new Error('Incomplete name tree');
-			for (let i = 1; i < entries.size(); i += 2) add(entries.lookup(i, PDFDict));
-		}
-	}
-	function associated(dict: PDFDict) {
-		if (!dict.has(n('AF'))) return;
-		const af = dict.lookup(n('AF'), PDFArray);
-		for (let i = 0; i < af.size(); i++) add(af.lookup(i, PDFDict));
-	}
-	if (doc.catalog.has(n('Names'))) {
-		const names = doc.catalog.lookup(n('Names'), PDFDict);
-		if (names.has(n('EmbeddedFiles'))) tree(names.lookup(n('EmbeddedFiles'), PDFDict), 0);
-	}
-	associated(doc.catalog);
-	for (const page of doc.getPages()) {
-		associated(page.node);
-		if (!page.node.has(n('Annots'))) continue;
-		const annotations = page.node.lookup(n('Annots'), PDFArray);
-		for (let i = 0; i < annotations.size(); i++) {
-			const annot = annotations.lookup(i, PDFDict);
-			if (annot.lookup(n('Subtype')) === n('FileAttachment')) add(annot.lookup(n('FS'), PDFDict));
-		}
-	}
-	return files.size;
-}
 
 function fontDetails(font: PDFDict) {
 	const subtype = font.lookupMaybe(n('Subtype'), PDFName)?.decodeText();
@@ -149,7 +100,6 @@ export function inspectPdf({ doc, signed }: ReviewPdf) {
 			Created: available(() => doc.getCreationDate()?.toISOString()),
 			Modified: available(() => doc.getModificationDate()?.toISOString())
 		},
-		attachments: available(() => attachmentCount(doc)),
 		fonts: available(() => resourceFonts(doc)),
 		pages: doc.getPages().map((p) => ({
 			rotation: available(() => p.getRotation().angle),

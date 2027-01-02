@@ -26,7 +26,7 @@
 		{:else}
 			<Icon name="files" size={20} />
 			<strong>{tr('{count} files', { count: files.length })}</strong>
-			<span>{size}</span>
+			<span><bdi>{size}</bdi></span>
 		{/if}
 	</div>
 	{#if onclear}

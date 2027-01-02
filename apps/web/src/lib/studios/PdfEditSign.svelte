@@ -64,6 +64,8 @@
 	let loading = $state(false);
 	let saving = $state(false);
 	let error = $state<UiMessage | null>(null);
+	/** What to know about a PDF that is digitally signed. */
+	let signed = $state<UiMessage>();
 	let flatten = $state(true);
 	let ink = $state('#1d3fbf');
 	let colW = $state(0);
@@ -107,11 +109,13 @@
 				const vp = (await pdf.getPage(n)).getViewport({ scale: 1 });
 				list.push({ n, w: vp.width, h: vp.height });
 			}
-			const [{ loadPdf }, { readForm }] = await Promise.all([
+			const [{ loadPdf, mayBeSigned }, { readForm }, { SIGNED_COPY }] = await Promise.all([
 				import('@tiffin/tools/lib/pdf'),
-				import('@tiffin/tools/lib/pdf-edit')
+				import('@tiffin/tools/lib/pdf-edit'),
+				import('@tiffin/tools/lib/pdf-review')
 			]);
-			const form = readForm(await loadPdf(data, f.name, pw));
+			const source = await loadPdf(data, f.name, pw);
+			const form = readForm(source);
 			if (doc) await closePdfjs(doc);
 			doc = pdf;
 			docId++;
@@ -119,6 +123,7 @@
 			file = f;
 			pages = list;
 			fields = form;
+			signed = mayBeSigned(source) ? SIGNED_COPY : undefined;
 			original = Object.fromEntries(form.map((x) => [x.name, x.value]));
 			values = { ...original };
 			items = [];
@@ -652,7 +657,7 @@
 			{:else if tool === 'text'}{tr('Click where you want to type.')}
 			{:else if tool === 'date'}{tr("Click where today's date should go.")}
 			{:else if tool === 'check'}{tr('Click to place a tick.')}
-			{:else}<strong>{file.name}</strong>
+			{:else}<strong><bdi>{file.name}</bdi></strong>
 				{tr(
 					pages.length === 1
 						? '· {count} page · drag items to move, arrow keys to nudge, Delete to remove.'
@@ -662,6 +667,9 @@
 					}
 				)}{/if}
 		</p>
+		{#if signed}
+			<p class="signed" role="status"><Icon name="info" size={16} /> {tr(signed)}</p>
+		{/if}
 		{#if error}<p class="err" role="alert">
 				<Icon name="triangle-exclamation-point" size={16} />
 				{tr(error)}
@@ -790,11 +798,11 @@
 											bind:checked={() => values[f.name] === true, (v) => (values[f.name] = v)}
 											disabled={f.readOnly}
 										/>
-										{f.name}
+										<bdi>{f.name}</bdi>
 									</label>
 								{:else if f.kind === 'select'}
 									<label class="field">
-										<span>{f.name}</span>
+										<span><bdi>{f.name}</bdi></span>
 										<select
 											class="input"
 											bind:value={() => String(values[f.name] ?? ''), (v) => (values[f.name] = v)}
@@ -806,7 +814,7 @@
 									</label>
 								{:else if f.kind === 'radio'}
 									<fieldset class="field radio" disabled={f.readOnly}>
-										<legend>{f.name}</legend>
+										<legend><bdi>{f.name}</bdi></legend>
 										{#each f.options ?? [] as o (o)}<label class="check">
 												<input
 													type="radio"
@@ -820,7 +828,7 @@
 									</fieldset>
 								{:else if f.kind === 'list'}
 									<label class="field">
-										<span>{f.name}</span>
+										<span><bdi>{f.name}</bdi></span>
 										<select
 											class="input"
 											multiple
@@ -835,7 +843,7 @@
 									</label>
 								{:else if f.multiline}
 									<label class="field">
-										<span>{f.name}</span><textarea
+										<span><bdi>{f.name}</bdi></span><textarea
 											dir="auto"
 											class="input"
 											rows="3"
@@ -845,7 +853,7 @@
 									</label>
 								{:else}
 									<label class="field">
-										<span>{f.name}</span><input
+										<span><bdi>{f.name}</bdi></span><input
 											class="input"
 											bind:value={() => String(values[f.name] ?? ''), (v) => (values[f.name] = v)}
 											maxlength={f.maxLength}
@@ -989,6 +997,16 @@
 	.hint {
 		font-size: var(--fs-14);
 		min-height: 22px;
+	}
+	.signed {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		color: var(--warning);
+		font-size: var(--fs-14);
+	}
+	.signed > :global(svg) {
+		flex: none;
 	}
 	.body {
 		display: grid;

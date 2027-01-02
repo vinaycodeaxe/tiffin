@@ -5,6 +5,7 @@ import type { AudioSample } from 'mediabunny';
 import type * as Ort from 'onnxruntime-web';
 import { newVideoSize, openMedia, samplePlanes } from '../lib/media';
 import { startOrt } from '../lib/ort';
+import { Pause } from '../lib/pause';
 import { SincResampler } from '../lib/resample';
 import { cutSpeech, expectSpeech, hearSpeech, lengthOf, PLACE_LENGTH, placesIn, SPEECH_FRAME, SPEECH_RATE, speechIn, speechWindows, type Ear, type Place, type Window } from '../lib/speech';
 import { answerCalls, tell } from '../lib/worker-calls';
@@ -18,6 +19,8 @@ export interface FindSpeech {
 	finder: Uint8Array;
 	/** Goes on after this window. */
 	from?: Mark;
+	/** Says when to pause (leaving.ts). */
+	pausing?: Int32Array;
 }
 
 /** Where the reader is, in seconds. */
@@ -183,6 +186,7 @@ class SpeechFinder {
 	constructor(
 		private readonly ort: typeof Ort,
 		private readonly session: Ort.InferenceSession,
+		private readonly pause: Pause,
 		memory: number[] = new Array<number>(STATE + CONTEXT).fill(0)
 	) {
 		this.#state = new ort.Tensor('float32', Float32Array.from(memory.slice(0, STATE)), [2, 1, 128]);
@@ -197,6 +201,7 @@ class SpeechFinder {
 	async score(sound: Float32Array): Promise<number[]> {
 		const scores: number[] = [];
 		for (let at = 0; at < sound.length; at += SPEECH_FRAME) {
+			if (this.pause.on) await this.pause.over();
 			this.#heard.copyWithin(0, SPEECH_FRAME);
 			this.#heard.fill(0, CONTEXT).set(sound.subarray(at, at + SPEECH_FRAME), CONTEXT);
 			const input = new this.ort.Tensor('float32', this.#heard, [1, this.#heard.length]);
@@ -303,7 +308,7 @@ async function find(sound: AsyncIterable<Float32Array>, length: number, finder: 
 answerCalls({
 	newVideoSize,
 	/** Starts to read. False when this browser can only decode the sound on the page. */
-	async open({ file, sound, engine, glue, finder, from }: FindSpeech): Promise<boolean> {
+	async open({ file, sound, engine, glue, finder, from, pausing }: FindSpeech): Promise<boolean> {
 		const media = sound ? null : await openMedia(file).catch(() => null);
 		const track = await media?.input.getPrimaryAudioTrack();
 		// Nobody speaks in a silent film.
@@ -315,7 +320,7 @@ answerCalls({
 		const placed: Placed[] = [];
 		const all = sound ? (async function* () { yield sound.subarray((from?.block ?? 0) * BLOCK); })() : readSound(media!, length, placed, from);
 		const soundAt = sound ? async (at: number) => sound.slice(at * SPEECH_RATE, (at + PLACE_LENGTH) * SPEECH_RATE) : (at: number) => soundOf(media!, at);
-		const finderFor = (memory?: number[]) => new SpeechFinder(ort, session, memory);
+		const finderFor = (memory?: number[]) => new SpeechFinder(ort, session, new Pause(pausing), memory);
 		void listenIn(soundAt, length, finderFor)
 			.catch(() => [])
 			.then((places) => find(all, length, finderFor(from?.memory), places, placed, from))

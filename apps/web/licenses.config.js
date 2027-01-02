@@ -346,7 +346,7 @@ export function readNotices() {
 			.sort();
 	if (!existsSync(NOTICES_DIR)) return notices;
 	for (const top of readdirSync(NOTICES_DIR, { withFileTypes: true })) {
-		if (!top.isDirectory()) continue;
+		if (!top.isDirectory() || top.name === 'adapted') continue;
 		const nested = top.name.startsWith('@') || top.name === 'packs';
 		const keys = nested
 			? readdirSync(join(NOTICES_DIR, top.name)).map((n) => `${top.name}/${n}`)
@@ -354,6 +354,13 @@ export function readNotices() {
 		for (const key of keys) notices.set(key, files(join(NOTICES_DIR, key)));
 	}
 	return notices;
+}
+
+/** Notices for code and data taken over into Tiffin's own files: licenses/notices/adapted/<name>.txt. */
+export function readAdapted() {
+	const dir = join(NOTICES_DIR, 'adapted');
+	const names = existsSync(dir) ? readdirSync(dir).sort() : [];
+	return names.map((name) => readFileSync(join(dir, name), 'utf8').trim());
 }
 
 /** The licence files a package comes with (LICENSE, COPYING, NOTICE…), anywhere in it but node_modules. */
@@ -440,8 +447,9 @@ function contents(/** @type {string[]} */ files) {
  * @param {{ id: string, title: string, license: string, source?: string }[]} o.packs
  * @param {string[]} o.texts publishedTexts()
  * @param {Map<string, string[]>} o.notices readNotices()
+ * @param {string[]} [o.adapted] readAdapted()
  */
-export function noticesText({ packages, declarations, packs, texts, notices }) {
+export function noticesText({ packages, declarations, packs, texts, notices, adapted = [] }) {
 	const have = new Set(texts);
 	const rule = '-'.repeat(78);
 	/** @type {Map<string, string>} */
@@ -482,6 +490,8 @@ export function noticesText({ packages, declarations, packs, texts, notices }) {
 		}
 		lines.push(...extra(p.name));
 	}
+	if (adapted.length) lines.push(...heading('Code and data taken over into Tiffin’s own files'));
+	for (const text of adapted) lines.push(rule, text, '');
 	lines.push(...heading('Copyleft components and their source (also on the About page)'));
 	for (const d of declarations) {
 		lines.push(`${d.name}, in ${d.in ?? `the ${d.pack} pack`}: ${licence(d.license)}`);

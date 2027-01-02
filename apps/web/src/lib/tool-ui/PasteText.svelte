@@ -37,7 +37,7 @@
 		</label>
 		{#if value}
 			<span class="meta">
-				<span class="mono muted">{formatBytes(bytes)}</span>
+				<span class="mono muted"><bdi>{formatBytes(bytes)}</bdi></span>
 				<Button size="sm" variant="ghost" icon="trash" onclick={clear}>
 					{tr('Clear')}
 				</Button>

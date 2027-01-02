@@ -3,7 +3,8 @@ import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { parseISODate, toISODate } from '../lib/dates';
 import { loadUnlockedPdf, PDF_MIME, savePdf } from '../lib/pdf';
 import { displayToPdf, visiblePage } from '../lib/pdf-edit';
-import { checkedPdf, requireEditable, reviewedDocument, reviewPdf } from '../lib/pdf-review';
+import { checkedPdf, reviewPdf, SIGNED_COPY } from '../lib/pdf-review';
+import { flattenSignatures } from '../lib/pdf-signatures';
 import { pdfTextFonts } from '../lib/pdf-text';
 import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
@@ -18,9 +19,8 @@ export const run: RunFn = async (files, params, ctx) => {
 	const header = str(params.header).trim();
 	const footer = str(params.footer).trim();
 	const fields = !!(header || footer);
-	const pdf = fields ? await reviewPdf(f, ctx.signal) : reviewedDocument(f, await loadUnlockedPdf(await bytesOf(f), f.name));
-	requireEditable(pdf);
-	const { doc } = pdf;
+	const doc = fields ? (await reviewPdf(f, ctx.signal)).doc : await loadUnlockedPdf(await bytesOf(f), f.name);
+	const signed = await flattenSignatures(doc);
 	const pages = doc.getPages();
 	const total = pages.length;
 	const start = Math.floor(num(params.start, 1));
@@ -99,6 +99,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		}
 	});
 	ctx.log(phrase('Stamped {total} page(s)', { total }));
+	if (signed) ctx.log(SIGNED_COPY, true);
 	const name = renameFile(f.name, { suffix: 'stamped' });
 	return [fields ? await checkedPdf(doc, pages, name, ctx.signal) : makeFile(name, PDF_MIME, u8Part(await savePdf(doc)))];
 };

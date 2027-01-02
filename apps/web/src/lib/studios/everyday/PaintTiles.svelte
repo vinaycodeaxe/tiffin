@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { TFile } from '@tiffin/core';
 	import {
@@ -271,7 +272,7 @@
 				: tr('Tiles are counted by area. It doesn’t plan the layout or take off grout gaps.')}
 		</p>
 		<div class="actions no-print">
-			<CopyButton text={summary} size="md" label={tr('Copy the list')} />
+			<CopyButton text={plain(summary)} size="md" label={tr('Copy the list')} />
 		</div>
 	{/if}
 </Desk>

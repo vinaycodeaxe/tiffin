@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { formatBytes, type TFile } from '@tiffin/core';
+	import { formatBytes, isPreviewableImage, type TFile } from '@tiffin/core';
 	import { kbReview } from '@tiffin/tools/lib/byte-limits';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
-	import { isPreviewableImage } from '#lib/files.js';
 	import { previewUrl } from '#lib/studios/applicants/pdf.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CompareSlider from '#lib/ui/CompareSlider.svelte';
@@ -50,11 +49,11 @@
 				<button type="button" aria-pressed={index === i} onclick={() => (index = i)}>
 					<FileThumb {file} size={60} />
 					<span>
-						<bdi>{inputs[i]!.name}</bdi> · {formatBytes(inputs[i]!.blob.size)}
+						<bdi>{inputs[i]!.name}</bdi> · <bdi>{formatBytes(inputs[i]!.blob.size)}</bdi>
 						<strong>{tr('Preview')} <bdi>{file.name}</bdi></strong>
 						<span class:warn={sizes[i] !== 'pass'}>
 							{tr('{size} bytes · {value}{max} KB — {value2}', {
-								size: file.blob.size.toLocaleString(language.current),
+								size: file.blob.size.toLocaleString(language.intl),
 								value: tr('Max') + ' ',
 								max: limit,
 								value2:

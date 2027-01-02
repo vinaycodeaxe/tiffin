@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { uiLabel, type UiMessage } from '@tiffin/core';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { sizeError, type RegexOptions } from '@tiffin/tools/lib/regex';
 	import { makeFile } from '@tiffin/tools/lib/util';
@@ -236,7 +236,7 @@
 							? '{count}{value} match · {value3} ms'
 							: '{count}{value} matches · {value3} ms',
 						{
-							count: result.matches.length.toLocaleString(),
+							count: result.matches.length.toLocaleString(language.intl),
 							value: result.truncated ? '+' : '',
 							value3: result.ms < 1 ? '<1' : Math.round(result.ms)
 						}
@@ -294,7 +294,7 @@
 						>{:else}{s.text}{/if}{/each}</pre>
 			{#if text.length > RENDER_LIMIT}<p class="muted small">
 					{tr('Showing the first {RENDER_LIMIT} characters.', {
-						RENDER_LIMIT: RENDER_LIMIT.toLocaleString()
+						RENDER_LIMIT: RENDER_LIMIT.toLocaleString(language.intl)
 					})}
 				</p>{/if}
 		{:else if view === 'list'}
@@ -332,7 +332,9 @@
 					{/each}
 				</ol>
 				{#if result.matches.length > 500}<p class="muted small">
-						{tr('Showing 500 of {count}.', { count: result.matches.length.toLocaleString() })}
+						{tr('Showing 500 of {count}.', {
+							count: result.matches.length.toLocaleString(language.intl)
+						})}
 					</p>{/if}
 			{:else}
 				<p class="muted">{tr('No matches yet.')}</p>

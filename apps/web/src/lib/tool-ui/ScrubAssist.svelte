@@ -88,7 +88,7 @@
 	<ul>
 		{#each rows as r, i (i)}
 			<li>
-				<strong class="name" title={r.file.name}>{r.file.name}</strong>
+				<strong class="name" title={r.file.name}><bdi>{r.file.name}</bdi></strong>
 				{#if r.findings === null}
 					<p class="muted small">{tr(r.note)}</p>
 				{:else if r.findings.length}

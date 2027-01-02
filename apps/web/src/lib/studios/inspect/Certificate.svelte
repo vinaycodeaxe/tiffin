@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { ToolError, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
@@ -63,7 +64,7 @@
 
 	const covered = $derived(host.trim() && items[0] ? coversName(leaf(), host) : undefined);
 	const when = $derived(
-		new Intl.DateTimeFormat(language.current, {
+		new Intl.DateTimeFormat(language.intl, {
 			dateStyle: 'long',
 			timeStyle: 'medium',
 			timeZone: 'UTC'
@@ -481,7 +482,7 @@
 						{:else}
 							<Chip tone={PERIODS[period.state].tone}>
 								{tr(PERIODS[period.state].text, {
-									days: period.days.toLocaleString(language.current)
+									days: period.days.toLocaleString(language.intl)
 								})}
 							</Chip>
 							{#if problems.length}
@@ -524,7 +525,7 @@
 					</dl>
 				{/each}
 				<div class="task-actions save">
-					<CopyButton text={() => details(item, i)} label={tr('Copy details')} />
+					<CopyButton text={() => plain(details(item, i))} label={tr('Copy details')} />
 					<Button
 						size="sm"
 						icon="download"

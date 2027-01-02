@@ -151,10 +151,6 @@ export async function saveToFolder(files: TFile[]): Promise<boolean> {
 	return true;
 }
 
-export function isPreviewableImage(type: string): boolean {
-	return /^image\/(png|jpeg|webp|gif|avif|svg\+xml|bmp)$/.test(type);
-}
-
 /** How long WebKit's media pipeline may still read a blob after its element is emptied. */
 export const RELEASE_DELAY = 2000;
 

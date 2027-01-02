@@ -12,11 +12,13 @@ import {
 	TextRenderingMode,
 	type PDFFont
 } from '@cantoo/pdf-lib';
-import { phrase, renameFile, type RunFn } from '@tiffin/core';
+import { formatCount, phrase, renameFile, type RunFn } from '@tiffin/core';
 import { pictureOf, readerOf, withOcr } from '../lib/ocr';
 import { isWhole } from '../lib/ocr-scan';
 import { readPage } from '../lib/ocr-text';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
+import { SIGNED_COPY } from '../lib/pdf-review';
+import { flattenSignatures } from '../lib/pdf-signatures';
 import { canvasToBlob, closePdfjs, openPdfjs, renderPage } from '../lib/pdfjs';
 import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
@@ -46,6 +48,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		const pdfjsDoc = await openPdfjs(bytes, f.name, ctx.assetUrl, password);
 		try {
 			const doc = await loadPdf(bytes, f.name, password);
+			const signed = await flattenSignatures(doc);
 			const font = await doc.embedFont(StandardFonts.Helvetica);
 			let recognised = 0;
 			let skipped = 0;
@@ -66,7 +69,10 @@ export const run: RunFn = async (files, params, ctx) => {
 						continue;
 					}
 				}
-				const { canvas, ctx: drawn, viewport, page } = await renderPage(pdfjsDoc, n, dpi);
+				// What a signature shows is text in the copy already, so it isn't read again.
+				const fields = signed ? await (await pdfjsDoc.getPage(n)).getAnnotations() : [];
+				const without = fields.filter(({ fieldType }) => fieldType === 'Sig').map(({ id }): string => id);
+				const { canvas, ctx: drawn, viewport, page } = await renderPage(pdfjsDoc, n, dpi, without.length ? { without } : {});
 				const picture = await pictureOf(drawn, () => canvasToBlob(canvas, 'image/png'));
 				// It isn't straightened: the words have to stay where they are on the page.
 				const read = readerOf(worker, picture, { dpi, straighten: false });
@@ -122,12 +128,13 @@ export const run: RunFn = async (files, params, ctx) => {
 			ctx.log(
 				recognised
 					? phrase('Recognised {words} words on {recognised} page(s){value}', {
-							words: words.toLocaleString(),
+							words: formatCount(words),
 							recognised,
 							value: skipped ? phrase('; {skipped} page(s) already had text', { skipped }) : ''
 						})
 					: 'Every page already has text — nothing to OCR.'
 			);
+			if (signed) ctx.log(SIGNED_COPY, true);
 			return [makeFile(renameFile(f.name, { suffix: 'ocr' }), PDF_MIME, u8Part(await savePdf(doc)))];
 		} finally {
 			await closePdfjs(pdfjsDoc);

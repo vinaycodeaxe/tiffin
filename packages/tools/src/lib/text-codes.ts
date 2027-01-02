@@ -1,4 +1,5 @@
 import { phrase, ToolError, uiLabel } from '@tiffin/core';
+import { DIGITS, LETTERS, SIGNS } from './morse';
 import { base32Decode, base32Encode } from './totp';
 
 export const textCodes = {
@@ -20,22 +21,19 @@ const byteFormats = {
 	octal: { radix: 8, width: 3, digits: /^[0-7]+$/ }
 };
 
-const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,?/- ';
-const signals = (
-	'.- -... -.-. -.. . ..-. --. .... .. .--- -.- .-.. -- -. --- .--. --.- .-. ... - ..- ...- .-- -..- -.-- --.. ' +
-	'----- .---- ..--- ...-- ....- ..... -.... --... ---.. ----. .-.-.- --..-- ..--.. -..-. -....- /'
-).split(' ');
+const signals = new Map([...LETTERS, ...DIGITS, ...SIGNS.filter(([sign]) => '.,?/-'.includes(sign)), [' ', '/']]);
+const signs = new Map([...signals].map(([sign, signal]) => [signal, sign]));
 
 function morse(input: string, encode: boolean) {
 	if (encode) {
 		if (/[^a-z0-9.,?/\- ]/i.test(input)) throw new ToolError('Morse supports A-Z, digits, spaces and . , ? / - only.');
-		return [...input.toUpperCase()].map((c) => signals[letters.indexOf(c)]!).join(' ');
+		return [...input.toUpperCase()].map((c) => signals.get(c)!).join(' ');
 	}
 	if (!input.trim()) return '';
 	const parts = input.replaceAll('/', ' / ').trim().split(/\s+/);
 	if (parts.length > bytesLimit) throw new ToolError(tooLarge);
 	return parts.map((p, i) => {
-		const letter = letters[signals.indexOf(p)];
+		const letter = signs.get(p);
 		if (!letter) throw new ToolError(
 			phrase('Unknown Morse signal at position {index}. Use spaces between letters and / between words.', {
 				index: i + 1

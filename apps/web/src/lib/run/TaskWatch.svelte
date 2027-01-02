@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { navigating } from '$app/state';
+	import { navigating, page } from '$app/state';
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { holdFiles } from '#lib/storage/held-files.js';
 	import { offerBell, ring } from './bell.js';
 	import { follow } from './keep.js';
+	import { rememberPage } from './page-memory.js';
 	import type { Task } from './task.svelte.js';
 	import { nameOf, outcome, stateOf, tasks } from './tasks.svelte.js';
 
@@ -18,6 +20,7 @@
 	// Without a gap when it goes from its page to the background: large results are deleted when nothing holds them.
 	$effect(() => holdFiles(task.holds));
 	$effect(() => follow(task));
+	$effect(() => rememberPage(task.href(page.params.lang)));
 
 	$effect(() => {
 		if (at === 'working' && task.run?.shown) offerBell(task.run);
@@ -29,7 +32,7 @@
 		if (at !== 'review' && at !== 'ready' && at !== 'failed') return;
 		untrack(() => {
 			const text = tr(outcome(task));
-			void ring(task, text, `${nameOf(task)} · ${task.title}`);
+			void ring(task, plain(text), plain(`${nameOf(task)} · ${task.title}`));
 			// On its own page, that says it.
 			if (!task.place) tasks.say(`${task.title}, ${nameOf(task)}: ${text}`);
 		});

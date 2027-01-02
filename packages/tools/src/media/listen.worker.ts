@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
 // One half of Whisper: the encoder, which takes in windows of speech, or the decoder, which writes them down. The page
 // runs a worker for each (listener.ts), as they need different numbers of threads and can work at the same time.
-import { startOrt } from '../lib/ort';
+import { Engine } from '../lib/ort-direct';
+import { Pause } from '../lib/pause';
 import { heardLines, SPEECH_RATE, type Span } from '../lib/speech';
 import { Decoder, Encoder, type Heard, type ModelFacts, type Task } from '../lib/whisper';
 import { answerCalls, tell } from '../lib/worker-calls';
@@ -13,6 +14,8 @@ export interface OpenHalf {
 	engine: Uint8Array;
 	glue: string;
 	threads: number;
+	/** Says when to pause (leaving.ts). */
+	pausing?: Int32Array;
 }
 
 export interface Write {
@@ -41,20 +44,27 @@ export interface Writing extends WrittenLines {
 	at: number;
 }
 
+let running: Engine | undefined;
 let encoder: Encoder | undefined;
 let decoder: Decoder | undefined;
+let pause: Pause;
 
 answerCalls({
-	async open({ model, facts, engine, glue, threads }: OpenHalf) {
-		const ort = await startOrt(engine, glue, threads);
-		await (encoder ?? decoder)?.release();
-		if (facts) decoder = await Decoder.load(ort, model, facts);
-		else encoder = await Encoder.load(ort, model);
+	async open({ model, facts, engine, glue, threads, pausing }: OpenHalf): Promise<void> {
+		pause = new Pause(pausing);
+		if (!running) {
+			running = await Engine.start(engine, glue, threads);
+			// Only a run of the encoder takes seconds.
+			if (!facts) pause.mark(running.stop);
+		}
+		(encoder ?? decoder)?.release();
+		if (facts) decoder = await Decoder.load(running, model, facts);
+		else encoder = await Encoder.load(running, model);
 	},
 	/** Takes in a window, from a second of it on. */
 	async hear({ sound, from }: { sound: Blob; from: number }): Promise<Heard> {
 		const samples = new Int16Array(await sound.arrayBuffer()).subarray(Math.round(from * SPEECH_RATE));
-		return encoder!.hear(Float32Array.from(samples, (value) => value / 32768));
+		return encoder!.hear(Float32Array.from(samples, (value) => value / 32768), pause);
 	},
 	/** How likely each language is, by its code. */
 	language: (heard: Heard): Promise<Map<string, number>> => decoder!.language(heard),
@@ -72,7 +82,7 @@ answerCalls({
 			const time = tokens.findLast((token) => token >= firstTime) ?? firstTime;
 			tell({ at: (time - firstTime) / 50, ...read(tokens) } satisfies Writing);
 		};
-		const o = { language, task, onTokens };
+		const o = { language, task, onTokens, pause };
 		let written = await decoder!.write(heard, o);
 		if (written.round) written = await decoder!.write(heard, { ...o, fresh: true });
 		return { ...read(written.tokens), unsure: written.unsure };

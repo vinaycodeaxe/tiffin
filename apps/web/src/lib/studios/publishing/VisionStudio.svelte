@@ -166,7 +166,7 @@
 			</p>
 		{:else if colours.length}
 			<div class="swatches">
-				<span class="visually-hidden">{tr('Number')}</span>
+				<span class="visually-hidden">{tr('Row number')}</span>
 				<span aria-hidden="true"></span>
 				<strong>{tr('Original')}</strong><strong>{tr(modes[mode])}</strong>
 				{#each colours as { from, to }, i (i)}
@@ -175,7 +175,7 @@
 						<span class="swatch mono">
 							<span class="visually-hidden">{j ? tr(modes[mode]) : tr('Original')}</span>
 							<span class="chip" style:background-color={hex}></span>
-							{hex}
+							<bdi dir="ltr">{hex}</bdi>
 						</span>
 					{/each}
 				{/each}

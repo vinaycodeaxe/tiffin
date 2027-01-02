@@ -1,6 +1,8 @@
 /** Rows from a database or a Parquet file: how a page shows them, and CSV and JSON written a slice at a time. */
-import { phrase, ToolError, uiLabel } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import { safeCell } from './formula-guard';
+
+export { goneMessage } from './gone';
 
 /** A value for a table on screen. Integers too long for a number are text, and binary data is only described. */
 export type ShownValue = string | number | null | { bytes: number };
@@ -8,9 +10,6 @@ export type ShownValue = string | number | null | { bytes: number };
 /** Characters of a cell on screen. */
 export const SHOWN = 1000;
 const MAX_EXPORT = 500 * 1024 * 1024;
-
-/** Browsers stop reading a chosen file once another app has changed, moved or deleted it. */
-export const goneMessage = uiLabel('This file has changed or moved since you opened it. Choose it again.');
 
 /** Longer text is cut for display only. Exports always have all of it. By way of JSON, as a slice keeps the whole text in memory. */
 export const cut = (text: string): string => (text.length > SHOWN ? (JSON.parse(JSON.stringify(`${text.slice(0, SHOWN)}…`)) as string) : text);

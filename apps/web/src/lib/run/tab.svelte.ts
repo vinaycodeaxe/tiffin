@@ -1,4 +1,5 @@
 import type { Component } from 'svelte';
+import { plain } from '#lib/i18n/languages.js';
 import type { Tasks } from './tasks.svelte.js';
 
 /** What the pages know about the work in this tab. The code for it comes with the first file (runtime.ts). */
@@ -20,4 +21,4 @@ export const tab = $state<{
 	screen?: typeof import('./screen.js');
 }>({ note: '', working: false });
 
-export const tabTitle = (title: string) => (tab.note ? `${tab.note} · ${title}` : title);
+export const tabTitle = (title: string) => (tab.note ? `${plain(tab.note)} · ${title}` : title);

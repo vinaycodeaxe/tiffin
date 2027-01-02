@@ -424,4 +424,4 @@ export function checkCalendar(bytes: Uint8Array): IcsReport {
 }
 
 /** A label for each level of problem, for the page. */
-export const LEVELS: Record<IcsProblem['level'], string> = { error: uiLabel('Problem'), warning: uiLabel('Warning'), note: uiLabel('Note') };
+export const LEVELS: Record<IcsProblem['level'], string> = { error: uiLabel('Problem'), warning: uiLabel('Warning'), note: uiLabel('Remark') };

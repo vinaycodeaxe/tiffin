@@ -3,6 +3,11 @@ import type { TFile } from './types';
 /** Browser image types shared by the still-photo tools and their header checks. */
 export const STILL_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
+/** Can a browser show it as it is? */
+export function isPreviewableImage(type: string): boolean {
+	return /^image\/(png|jpeg|webp|gif|avif|svg\+xml|bmp)$/.test(type);
+}
+
 /** Microsoft Office, OpenDocument and RTF documents by extension (canonical MIME types). */
 export const OFFICE_TYPES = {
 	doc: 'application/msword',
@@ -16,10 +21,13 @@ export const OFFICE_TYPES = {
 	rtf: 'application/rtf',
 	xls: 'application/vnd.ms-excel',
 	xlt: 'application/vnd.ms-excel',
+	xla: 'application/vnd.ms-excel',
 	xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 	xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
 	xlsb: 'application/vnd.ms-excel.sheet.binary.macroEnabled.12',
 	xltx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.template',
+	xltm: 'application/vnd.ms-excel.template.macroEnabled.12',
+	xlam: 'application/vnd.ms-excel.addin.macroEnabled.12',
 	ods: 'application/vnd.oasis.opendocument.spreadsheet',
 	ots: 'application/vnd.oasis.opendocument.spreadsheet-template',
 	ppt: 'application/vnd.ms-powerpoint',
@@ -29,15 +37,23 @@ export const OFFICE_TYPES = {
 	pptm: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12',
 	ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
 	potx: 'application/vnd.openxmlformats-officedocument.presentationml.template',
+	ppsm: 'application/vnd.ms-powerpoint.slideshow.macroEnabled.12',
+	potm: 'application/vnd.ms-powerpoint.template.macroEnabled.12',
+	ppam: 'application/vnd.ms-powerpoint.addin.macroEnabled.12',
 	odp: 'application/vnd.oasis.opendocument.presentation',
 	otp: 'application/vnd.oasis.opendocument.presentation-template'
 } as const;
 
+/** Android apps: one file, or a ZIP with the files of one app. */
+const APP_TYPE = 'application/vnd.android.package-archive';
+const APP_EXTS = ['apk', 'xapk', 'apks', 'apkm'];
+
 /** Extensions of Office files stored as an OLE compound file (legacy binary formats). */
-const CFB_EXTS = new Set(['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot']);
+const CFB_EXTS = new Set(['doc', 'dot', 'xls', 'xlt', 'xla', 'ppt', 'pps', 'pot']);
 
 const EXT_TO_MIME: Record<string, string> = {
 	...OFFICE_TYPES,
+	...Object.fromEntries(APP_EXTS.map((ext) => [ext, APP_TYPE])),
 	pdf: 'application/pdf',
 	png: 'image/png',
 	jpg: 'image/jpeg',
@@ -128,7 +144,11 @@ const EXT_TO_MIME: Record<string, string> = {
 	msg: 'application/vnd.ms-outlook',
 	vcf: 'text/vcard',
 	vcard: 'text/vcard',
-	ics: 'text/calendar'
+	ics: 'text/calendar',
+	pcap: 'application/vnd.tcpdump.pcap',
+	pcapng: 'application/vnd.tcpdump.pcap',
+	cap: 'application/vnd.tcpdump.pcap',
+	evtx: 'application/x-ms-evtx'
 };
 
 const MIME_TO_EXT: Record<string, string> = {
@@ -153,6 +173,7 @@ const MIME_TO_EXT: Record<string, string> = {
 	'text/vtt': 'vtt',
 	'application/yaml': 'yaml',
 	'application/zip': 'zip',
+	[APP_TYPE]: 'apk',
 	'application/vnd.rar': 'rar',
 	'application/x-7z-compressed': '7z',
 	'application/x-tar': 'tar',
@@ -189,6 +210,8 @@ const MIME_TO_EXT: Record<string, string> = {
 	'application/rtf': 'rtf',
 	'application/vnd.sqlite3': 'sqlite',
 	'application/vnd.apache.parquet': 'parquet',
+	'application/vnd.tcpdump.pcap': 'pcap',
+	'application/x-ms-evtx': 'evtx',
 	'message/rfc822': 'eml',
 	'application/vnd.ms-outlook': 'msg',
 	'text/vcard': 'vcf',
@@ -302,7 +325,7 @@ export function sniffMime(head: Uint8Array, name = ''): string {
 			const odf = ascii(head, 38, 38 + 80).match(/^application\/vnd\.oasis\.opendocument\.[a-z-]+/)?.[0];
 			if (odf) return odf;
 		}
-		if (ext in OFFICE_TYPES && !CFB_EXTS.has(ext)) return EXT_TO_MIME[ext]!;
+		if ((ext in OFFICE_TYPES && !CFB_EXTS.has(ext)) || APP_EXTS.includes(ext)) return EXT_TO_MIME[ext]!;
 		return 'application/zip';
 	}
 	// OLE compound files: legacy Office documents, Outlook messages, and password-protected OOXML files.
@@ -312,6 +335,9 @@ export function sniffMime(head: Uint8Array, name = ''): string {
 	if (ascii(head, 0, 16) === 'SQLite format 3\0') return 'application/vnd.sqlite3';
 	// Its write-ahead log, which belongs with a database and opens where that does.
 	if (startsWith(head, [0x37, 0x7f, 0x06, 0x82]) || startsWith(head, [0x37, 0x7f, 0x06, 0x83])) return 'application/vnd.sqlite3';
+	// Network recordings in both byte orders, with microseconds or nanoseconds, and the newer kind.
+	if ([[0xd4, 0xc3, 0xb2, 0xa1], [0xa1, 0xb2, 0xc3, 0xd4], [0x4d, 0x3c, 0xb2, 0xa1], [0xa1, 0xb2, 0x3c, 0x4d], [0x0a, 0x0d, 0x0d, 0x0a]].some((magic) => startsWith(head, magic))) return 'application/vnd.tcpdump.pcap';
+	if (ascii(head, 0, 7) === 'ElfFile') return 'application/x-ms-evtx';
 	if (ascii(head, 0, 4) === 'PAR1' || ascii(head, 0, 4) === 'PARE') return 'application/vnd.apache.parquet';
 	if (ascii(head, 0, 5) === '{\\rtf') return 'application/rtf';
 	if (ascii(head, 0, 21) === 'age-encryption.org/v1') return 'application/x-age-encrypted';
@@ -381,6 +407,6 @@ export function kindOf(
 		return 'document';
 	}
 	if (mime.startsWith('text/')) return 'text';
-	if (/^application\/(zip|x-age-encrypted|vnd\.rar|x-7z-compressed|x-tar|gzip|x-bzip2|x-xz|zstd|vnd\.ms-cab-compressed)$/.test(mime)) return 'archive';
+	if (/^application\/(zip|vnd\.android\.package-archive|x-age-encrypted|vnd\.rar|x-7z-compressed|x-tar|gzip|x-bzip2|x-xz|zstd|vnd\.ms-cab-compressed)$/.test(mime)) return 'archive';
 	return 'other';
 }

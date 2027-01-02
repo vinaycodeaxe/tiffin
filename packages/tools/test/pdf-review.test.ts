@@ -19,7 +19,7 @@ async function stack(labels: string[]) {
 }
 
 describe('read-only PDF inventory', () => {
-	it('reads boxes and fonts and counts one attachment referenced in both Names and AF without returning its data', async () => {
+	it('reads boxes, fonts and properties', async () => {
 		const doc = await PDFDocument.create();
 		doc.setTitle('Field notes');
 		doc.setAuthor('Fictional author');
@@ -27,7 +27,6 @@ describe('read-only PDF inventory', () => {
 		const page = doc.addPage([500, 650]);
 		page.setCropBox(18, 36, 432, 554);
 		page.setRotation(degrees(90));
-		await doc.attach(new TextEncoder().encode('unexamined content'), 'private-attachment.txt');
 		const report = inspectPdf(await reviewPdf(await pdfFile(doc), signal));
 		expect(report.properties).toMatchObject({ Title: 'Field notes', Author: 'Fictional author' });
 		expect(report.pages[1]).toMatchObject({
@@ -36,19 +35,15 @@ describe('read-only PDF inventory', () => {
 			}
 		});
 		expect(report.fonts).toEqual([{ name: 'Helvetica', subtype: 'Type1', embedded: false }]);
-		expect(report.attachments).toBe(1);
-		expect(JSON.stringify(report)).not.toMatch(/private-attachment|unexamined/);
 	});
 
 	it('does not turn malformed optional dictionaries into zero counts', async () => {
 		const doc = await PDFDocument.create();
 		const page = doc.addPage();
-		expect(inspectPdf(await reviewPdf(await pdfFile(doc), signal))).toMatchObject({ attachments: 0, fonts: [] });
-		doc.catalog.set(PDFName.of('Names'), doc.context.obj({ EmbeddedFiles: { Names: [1] } }));
+		expect(inspectPdf(await reviewPdf(await pdfFile(doc), signal))).toMatchObject({ fonts: [] });
 		page.node.set(PDFName.of('Resources'), doc.context.obj({ Font: 42 }));
 		page.node.set(PDFName.of('Rotate'), PDFName.of('bad'));
 		const report = inspectPdf(await reviewPdf(await pdfFile(doc), signal));
-		expect(report.attachments).toBeNull();
 		expect(report.fonts).toBeNull();
 		expect(report.pages[0]!.rotation).toBeNull();
 	});
@@ -117,15 +112,13 @@ describe('duplex scans', () => {
 			}
 		});
 
-		it('fails closed on impossible margins, signature markers and cancellation', async () => {
+		it('fails closed on impossible margins and cancellation', async () => {
 			const doc = await PDFDocument.create();
 			doc.addPage([80, 80]);
 			const file = await pdfFile(doc);
 			await expect(layoutPdf(file, { ...fit, paper: 'original' }, signal)).rejects.toThrow(/printable area/);
 			await expect(layoutPdf(file, { ...fit, binding: NaN }, signal)).rejects.toThrow(/margin/);
 			await expect(layoutPdf(file, fit, AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
-			doc.context.register(doc.context.obj({ Type: 'Sig', ByteRange: [0, 1, 3, 8] }));
-			await expect(layoutPdf(await pdfFile(doc), fit, signal)).rejects.toThrow(/signed/);
 		});
 	});
 
@@ -177,7 +170,7 @@ describe('duplex scans', () => {
 describe('PDF markup', () => {
 	const highlight: Mark = { kind: 'highlight', page: 1, x: 40, y: 60, width: 75, height: 25 };
 
-	it('leaves signed PDFs check-only but permits a blank signature field', async () => {
+	it('tells a signed PDF from one with a blank signature field', async () => {
 		const doc = await PDFDocument.create();
 		const field = doc.context.obj({ FT: 'Sig', Subtype: 'Widget', Rect: [0, 0, 40, 20] });
 		doc.addPage().node.addAnnot(doc.context.register(field));
@@ -185,8 +178,6 @@ describe('PDF markup', () => {
 		field.set(PDFName.of('V'), doc.context.obj({ ByteRange: [0, 10, 12, 40] }));
 		const signed = await reviewPdf(await pdfFile(doc), signal);
 		expect(inspectPdf(signed).signed).toBe(true);
-		await expect(annotatePdf(signed.file, [highlight], ctx(), signal)).rejects.toThrow(/digitally signed/);
-		await expect(interleave(signed, signed, true, '', signal)).rejects.toThrow(/digitally signed/);
 		const direct = await PDFDocument.create();
 		direct.addPage();
 		direct.catalog.set(PDFName.of('AcroForm'), direct.context.obj({ Fields: [{ FT: 'Sig', V: { Type: 'Sig' } }] }));
