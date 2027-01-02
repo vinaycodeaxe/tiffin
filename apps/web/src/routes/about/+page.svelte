@@ -189,6 +189,12 @@
 			use: 'Password strength'
 		},
 		{
+			name: 'Wikidata',
+			by: 'Wikidata contributors',
+			license: 'CC0-1.0',
+			use: 'Password strength'
+		},
+		{
 			name: 'EFF Large Wordlist',
 			by: 'Electronic Frontier Foundation',
 			license: 'CC-BY-3.0-US',

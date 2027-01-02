@@ -10,6 +10,7 @@ interface Groups {
 	email: typeof import('./jobs/email.js');
 	krutidev: typeof import('./jobs/krutidev.js');
 	parquet: typeof import('./jobs/parquet.js');
+	password: typeof import('./jobs/password.js');
 	sheets: typeof import('./jobs/sheets.js');
 }
 type Job = (input: never, ctx: never) => unknown;

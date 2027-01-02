@@ -35,3 +35,37 @@ export const linkCheck = defineTool({
 		]
 	}
 });
+
+export const passwordCheck = defineTool({
+	id: 'security.password-check',
+	version: 1,
+	title: 'Password strength checker',
+	summary: 'See how long guessing a password would take, and which parts make it easy.',
+	category: 'security',
+	keywords: ['how strong is my password', 'password checker', 'password tester', 'test my password', 'password meter', 'is my password safe', 'weak password', 'strong password', 'how long to guess a password', 'password entropy', 'common passwords'],
+	icon: 'gauge',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'password-check',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Password strength checker — how strong is my password?',
+		answer: 'Type a password and see how long guessing it would take. The parts that make it easy are marked: names, dates, rows of keys and common words, also those that people in India use. It’s checked on your device, and never sent or saved.',
+		steps: ['Type a password. If you’d rather not type your own, build one like it with the buttons.', 'See how long it would hold, and which parts are tried first.', 'Follow the tips, or make a new one with the password generator.'],
+		limits: [
+			'The times are estimates. Somebody who knows you, or one of your other passwords, needs far fewer tries.',
+			'It can’t tell whether a password has leaked already. For that, it would have to ask a list on the internet.',
+			'It knows words in English and words from India. Words from other languages can look stronger than they are.'
+		],
+		faq: [
+			{ q: 'Is it safe to type my password here?', a: 'It stays on this page, isn’t saved, and is gone when you leave. You don’t have to believe that: switch off the internet before you type, or build a password like yours instead.' },
+			{ q: 'What makes a password strong?', a: 'Length and chance. Five words drawn by lot or 16 random characters take longer to guess than anybody has time. A password that you thought up yourself is nearly always easier than it looks.' },
+			{ q: 'Why is a password like Rahul@1995 weak?', a: 'Because so many people build theirs the same way. Programs that guess passwords go through names and add @123, a year or both. That takes them seconds.' }
+		]
+	}
+});

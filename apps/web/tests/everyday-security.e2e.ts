@@ -14,7 +14,7 @@ test('Phishing link checker shows where links and codes lead, and opens none of 
 	await layout(page);
 	const clipboard = await captureClipboard(page);
 	await button(page, 'Try a sample').click();
-	const panel = page.getByRole('region', { name: 'Phishing link checker' });
+	const panel = page.getByRole('region', { name: 'Phishing link checker', exact: true });
 	const [link, payment] = [panel.getByRole('article').first(), panel.getByRole('article').nth(1)];
 	await expect(link.getByRole('heading', { level: 2 })).toHaveText('login-check.example');
 	await expect(link).toContainText('Looks like State Bank of India');
@@ -88,4 +88,41 @@ test('Phishing link checker reads a payment code from a picture, and says when t
 		page.getByRole('alert').getByRole('link', { name: 'Image to text (OCR)' })
 	).toHaveAttribute('href', /\/tools\/image-to-text-ocr$/);
 	await nothingStored(page, /canary/);
+});
+
+test('Password strength checker marks what makes a password easy, and keeps nothing @smoke', async ({
+	page
+}) => {
+	await page.goto('tools/password-strength-checker');
+	await layout(page);
+	const panel = page.getByRole('region', { name: 'Password strength checker', exact: true });
+	const field = page.getByLabel('Password to check');
+	await expect(field).toHaveAttribute('type', 'password');
+	await field.fill('Canary@1995');
+	await expect(panel.getByText('Weak', { exact: true })).toBeVisible();
+	const parts = panel.getByRole('listitem').filter({ has: page.locator('.text') });
+	await expect(parts).toHaveText([/^••••••\s*Word/, /^•\s*Symbol\s*$/, /^••••\s*Year/]);
+	await expect(panel).not.toContainText('Canary');
+	await expect(panel).toContainText('From a stolen list, badly protected');
+	await layout(page);
+	await button(page, 'Show password').click();
+	await expect(parts.first()).toContainText('Canary');
+	await nothingStored(page, /canary/i);
+
+	// Whoever leaves and comes back finds it empty.
+	await panel.getByRole('link', { name: 'Password generator' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Password generator');
+	await page.goBack();
+	await expect(field).toHaveValue('');
+
+	// One that's built like it, so that nobody has to type their own.
+	for (const piece of ['Name', 'Symbol', 'Year']) await button(page, piece).click();
+	await expect(field).toHaveValue(/^[A-Z][a-z]+[^\w\s]?_?(?:19|20)\d\d$/);
+	await expect(parts).toHaveText([/Name/, /Symbol/, /Year/]);
+	await field.press('ControlOrMeta+a');
+	await field.pressSequentially('m9');
+	await expect(field).toHaveAttribute('type', 'password');
+	await button(page, 'Clear').click();
+	await expect(field).toBeFocused();
+	await expect(field).toHaveValue('');
 });

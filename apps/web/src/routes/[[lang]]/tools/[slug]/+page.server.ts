@@ -59,6 +59,18 @@ const related: Record<string, string[]> = {
 		'media.visualiser',
 		'data.ctf-results'
 	],
+	'security.password': [
+		'security.password-check',
+		'security.totp',
+		'security.note',
+		'security.encrypt'
+	],
+	'security.password-check': [
+		'security.password',
+		'security.totp',
+		'security.link-check',
+		'security.encrypt'
+	],
 	'security.link-check': ['utility.qr', 'archive.email', 'security.clean-link', 'image.ocr'],
 	'security.clean-link': [
 		'security.link-check',
