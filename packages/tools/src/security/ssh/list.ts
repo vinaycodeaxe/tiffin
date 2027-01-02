@@ -62,6 +62,8 @@ const numberOf = (bytes: Uint8Array) => bytes.reduce<number>((n, b) => n * 256 +
 
 const CUT = uiLabel('The key is cut short or was changed, so it doesn’t work. Copy the whole line again.');
 const OTHER_FORM = uiLabel('Servers don’t accept it in this form. Use the line below.');
+/** Only where nothing worse is said about a key. */
+const FINE = uiLabel('Still fine. For a new key, take Ed25519 or a longer RSA key.');
 const WEAK = uiLabel('Too short for today. Make a new key, and remove this one wherever it’s used.');
 /** What a public key is, from its own bytes. Throws for anything that isn't whole. `own` is the key inside a certificate. */
 export function describe(blob: Uint8Array): { type: string; name: string; notes: Note[]; own: Uint8Array } {
@@ -78,7 +80,7 @@ export function describe(blob: Uint8Array): { type: string; name: string; notes:
 		const size = sizeOf(modulus);
 		name = `RSA ${size}`;
 		if (size < 2048) notes.push({ weight: 3, text: WEAK });
-		else if (size < 3072) notes.push({ weight: 1, text: uiLabel('Still fine. For a new key, take Ed25519 or a longer RSA key.') });
+		else if (size < 3072) notes.push({ weight: 1, text: FINE });
 		if (size <= 16384 && isRoca(modulus)) notes.push({ weight: 3, text: uiLabel('Made by a chip with a known fault (ROCA), so its private key can be worked out. Replace it at once.') });
 		else if (exponent.length === 1 && exponent[0]! < 17) notes.push({ weight: 1, text: uiLabel('Its exponent is unusually small, as in very old keys.') });
 	} else if (base === 'ssh-dss') {
@@ -338,6 +340,7 @@ function judged(entries: Entry[]): Entry[] {
 				: { weight: 2, text: phrase('The same key is also on line {lines}. One line is enough, and the first that fits counts.', { lines }) });
 		}
 	}
+	for (const entry of entries) if (weightOf(entry) > 1) entry.notes = entry.notes.filter((n) => n.text !== FINE);
 	return entries;
 }
 export const weightOf = (entry: Entry) => Math.max(0, ...entry.notes.map((n) => n.weight));

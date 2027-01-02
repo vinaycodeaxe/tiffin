@@ -2,7 +2,7 @@
 import { ToolError, uiLabel } from '@tiffin/core';
 import { base64ToBytes, bytesToBase64 } from '../../lib/codec';
 import { BITS, bits, concat, expect, inside, INTEGER, OCTETS, oid, readNode, SEQUENCE, write, type Bytes } from '../der';
-import { keyFile, Locked, makeKey, readKey, type KeyPair } from '../pki/keys';
+import { keyFile, Locked, makeKey, readKey, WRONG, type KeyPair } from '../pki/keys';
 import { bcryptPbkdf } from './bcrypt';
 import { ed25519Public } from './ed25519';
 import { damaged, plain, put, Reader, utf8 } from './wire';
@@ -20,7 +20,6 @@ export interface SshKey {
 }
 
 export const UNKNOWN = uiLabel('This kind of private key can’t be used here. RSA, ECDSA and Ed25519 keys work.');
-export const WRONG = uiLabel('The passphrase doesn’t fit this key.');
 const CURVES: Record<string, { curve: Curve; size: number }> = {
 	'1.2.840.10045.3.1.7': { curve: 'nistp256', size: 32 }, '1.3.132.0.34': { curve: 'nistp384', size: 48 }, '1.3.132.0.35': { curve: 'nistp521', size: 66 }
 };
@@ -191,4 +190,4 @@ export async function readOpenssh(pem: string, passphrase = ''): Promise<Opened>
 export async function readPem(pem: string, passphrase = ''): Promise<SshKey> {
 	return { secret: fromPair(await readKey(pem, passphrase)), comment: '' };
 }
-export { Locked };
+export { Locked, WRONG };

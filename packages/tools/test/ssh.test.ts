@@ -160,6 +160,17 @@ describe('looking at keys', () => {
 		expect(isRoca(bytes(faulty.padStart(faulty.length + (faulty.length % 2), '0')))).toBe(true);
 		for (let i = 0; i < 5; i++) expect(isRoca(Buffer.from((generateKeyPairSync('rsa', { modulusLength: 1024 }).publicKey.export({ format: 'jwk' }) as { n: string }).n, 'base64url'))).toBe(false);
 	});
+	it('only calls a key fine when nothing worse is said about it', async () => {
+		const blob = (n: Uint8Array) => bytesToBase64(concat(put.string('ssh-rsa'), put.big(Uint8Array.of(1, 0, 1)), put.big(n)));
+		// The rests of a power of 65537 are powers of it, too. This one is long enough to be fine otherwise.
+		const [roca] = await look(`ssh-rsa ${blob(bytes((65537n ** 128n).toString(16).padStart(514, '0')))}`);
+		expect(notes(roca!).some((n) => n.includes('ROCA'))).toBe(true);
+		expect(notes(roca!).join()).not.toContain('Still fine');
+		const { n } = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ format: 'jwk' }) as { n: string };
+		const fine = `ssh-rsa ${blob(Buffer.from(n, 'base64url'))}`;
+		expect(notes((await look(fine))[0]!)).toEqual(['Still fine. For a new key, take Ed25519 or a longer RSA key.']);
+		expect(notes((await look(`@revoked host.example ${fine}`))[0]!)).toEqual(['Marked as no longer valid (@revoked).']);
+	});
 	it('says what is wrong with old kinds', async () => {
 		const { publicKey } = generateKeyPairSync('dsa', { modulusLength: 1024, divisorLength: 160 });
 		const numbers = Buffer.from(publicKey.export({ type: 'spki', format: 'der' }));

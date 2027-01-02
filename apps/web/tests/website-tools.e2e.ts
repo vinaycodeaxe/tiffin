@@ -390,6 +390,9 @@ test.describe('self-signed certificate generator', () => {
 			passphrase: 'abc'
 		});
 		await together.getByRole('textbox', { name: 'Or paste them' }).fill(String(other));
+		await together.getByLabel('Passphrase', { exact: true }).fill('abd');
+		await together.getByRole('button', { name: 'Open' }).click();
+		await expect(together.getByRole('alert')).toHaveText('The passphrase doesn’t fit this key.');
 		await together.getByLabel('Passphrase', { exact: true }).fill('abc');
 		await together.getByRole('button', { name: 'Open' }).click();
 		await expect(page.getByText('No. Each belongs to another key.')).toBeVisible();
@@ -467,6 +470,9 @@ test.describe('SSH key generator', () => {
 		const input = list.locator('input[type=file]');
 		await input.setInputFiles(join(folder, 'id_rsa'));
 		await expect(entry('RSA 2048')).toContainText('SHA256:');
+		await list.getByLabel('Passphrase', { exact: true }).fill('Mango');
+		await list.getByRole('button', { name: 'Open', exact: true }).click();
+		await expect(list.getByRole('alert')).toHaveText('The passphrase doesn’t fit this key.');
 		await list.getByLabel('Passphrase', { exact: true }).fill('Papaya');
 		await list.getByRole('button', { name: 'Open', exact: true }).click();
 		await expect(list.getByRole('region', { name: 'Public key' })).toHaveText(open);

@@ -96,7 +96,7 @@ export async function keyFile(key: KeyPair, passphrase = ''): Promise<string> {
 
 const UNKNOWN = uiLabel('This kind of private key can’t be used here. RSA, ECDSA and Ed25519 keys work.');
 const DAMAGED = uiLabel('This private key is damaged or cut short. Copy the whole block again.');
-const WRONG = uiLabel('The passphrase doesn’t fit this key.');
+export const WRONG = uiLabel('The passphrase doesn’t fit this key.');
 /** The key has a passphrase, and none was given. */
 export class Locked extends ToolError {
 	constructor() {
