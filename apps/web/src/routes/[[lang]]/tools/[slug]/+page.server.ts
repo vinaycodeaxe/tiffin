@@ -45,7 +45,7 @@ const related: Record<string, string[]> = {
 	'security.yara': ['security.hex', 'security.file-type', 'security.checksum', 'dev.regex', 'archive.extract'],
 	'security.file-type': ['security.checksum', 'security.hex', 'security.yara', 'security.scrub', 'security.spreadsheet', 'image.exif', 'security.apk', 'security.macros'],
 	'security.text-redactor': ['security.mask', 'pdf.redact', 'security.clean-link', 'pdf.to-text', 'image.screenshot', 'security.privacy-ctf'],
-	'security.privacy-ctf': ['image.screenshot', 'security.spreadsheet', 'security.text-redactor', 'media.visualiser', 'data.ctf-results'],
+	'security.privacy-ctf': ['security.practice-lab', 'security.cipher', 'image.screenshot', 'security.spreadsheet', 'security.text-redactor', 'media.visualiser', 'data.ctf-results'],
 	'security.clean-link': ['dev.url', 'security.har', 'security.text-redactor', 'security.mask'],
 	'security.har': ['security.headers', 'security.secrets', 'security.clean-link', 'security.text-redactor', 'dev.curl', 'security.mask'],
 	'security.pcap': ['security.nmap', 'security.evtx', 'security.har', 'security.certificate'],
@@ -265,7 +265,9 @@ const related: Record<string, string[]> = {
 	'security.secrets': ['dev.gitignore', 'security.har', 'security.headers', 'security.ssh-key', 'dev.jwt'],
 	'security.headers': ['security.make-certificate', 'security.certificate', 'security.har', 'dev.curl', 'dev.jwt'],
 	'security.make-certificate': ['security.certificate', 'security.ssh-key', 'security.headers', 'security.password', 'security.note'],
-	'security.ssh-key': ['security.make-certificate', 'security.secrets', 'security.password', 'security.note']
+	'security.ssh-key': ['security.make-certificate', 'security.secrets', 'security.password', 'security.note'],
+	'security.practice-lab': ['security.cipher', 'security.privacy-ctf', 'dev.jwt', 'data.sql', 'security.certificate', 'security.har'],
+	'security.cipher': ['security.practice-lab', 'dev.codec', 'security.note', 'security.privacy-ctf']
 };
 
 function guideLink(id: string, locale?: ToolLocale) {
@@ -297,6 +299,11 @@ function guideLink(id: string, locale?: ToolLocale) {
 			return {
 				href: toolHref('media.info'),
 				label: 'Check the recording’s video and audio tracks before editing'
+			};
+		case 'security.privacy-ctf':
+			return {
+				href: toolHref('security.practice-lab'),
+				label: 'Next, find and repair ten mistakes in a made-up online shop'
 			};
 		case 'media.visualiser':
 			return {

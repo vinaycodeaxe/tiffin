@@ -43,6 +43,8 @@ These interactive tools work offline after first use. They are not recipe steps.
 
 For a practice challenge, search **Audio visualiser** in Tools and choose **Try a puzzle**. Unicode inspector and GIF frame explorer also have puzzles. Privacy mini-CTF uses fictional screenshots and tables and exports only your score.
 
+The **Web security practice lab** is a short course for beginners: ten real mistakes in a made-up online shop, to find, understand and repair. Its pages are drawn from data and never become HTML, nothing that's typed runs, and only its database is real (SQLite on the device). Each level is in `packages/tools/src/security/lab/levels.ts`, with what solves it, and a test proves that the same trick fails after the repair. Progress stays in the tab unless you keep it, and then you can erase it in the Privacy center.
+
 Download or copy what you need before clearing the tool or leaving. Saving display or export preferences is optional. Remove them in the tool or clear them together in the Privacy center.
 
 ## Choosing a private workspace

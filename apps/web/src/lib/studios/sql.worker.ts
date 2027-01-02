@@ -8,7 +8,7 @@ import { work, type WorkMessage } from '#lib/engine/work.js';
 export type SqlRequest =
 	| { id: number; type: 'load'; name: string; headers: string[]; rows: Row[] }
 	| { id: number; type: 'drop'; name: string }
-	| { id: number; type: 'query'; sql: string; limit: number }
+	| { id: number; type: 'query'; sql: string; limit: number; values?: string[] }
 	| { id: number; type: 'schema' };
 
 export interface SchemaTable {
@@ -54,7 +54,7 @@ self.onmessage = async (e: MessageEvent<SqlRequest | WorkMessage>) => {
 		let result: unknown;
 		if (msg.type === 'load') db.load(msg.name, msg.rows, msg.headers);
 		else if (msg.type === 'drop') db.query(`DROP TABLE IF EXISTS ${ident(msg.name)}`);
-		else if (msg.type === 'query') result = db.query(msg.sql, msg.limit);
+		else if (msg.type === 'query') result = db.query(msg.sql, msg.limit, msg.values);
 		else {
 			const names = db
 				.query(
