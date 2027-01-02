@@ -125,7 +125,7 @@
 						value={String(values[s.id] ?? s.default)}
 						oninput={(e) => set(s.id, e.currentTarget.value)}
 					/>
-					<span class="mono">{values[s.id] ?? s.default}</span>
+					<span class="mono" dir="ltr">{values[s.id] ?? s.default}</span>
 				</div>
 			{:else if s.type === 'password'}
 				<div class="pw">

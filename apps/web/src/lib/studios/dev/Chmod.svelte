@@ -363,8 +363,11 @@
 		text-align: center;
 		font-weight: 600;
 	}
+	/* Each of these columns is as wide as its longest word. The first one gives way. */
 	thead th {
+		padding-inline: 2px;
 		padding-block-end: 4px;
+		overflow-wrap: break-word;
 	}
 	tbody tr {
 		border-block-start: 1px solid var(--line);
@@ -379,6 +382,9 @@
 	@media (width < 400px) {
 		th {
 			font-size: var(--fs-14);
+		}
+		thead th {
+			font-size: var(--fs-12);
 		}
 	}
 	td label {

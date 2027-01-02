@@ -402,7 +402,7 @@ pre,
 	line-height: 1;
 }
 
-/* Names in narrow tiles: a long word that has to break gets a hyphen, in the languages browsers know. */
+/* Names in narrow tiles and long headings: a long word that has to break gets a hyphen, in the languages browsers know. */
 @media (width < 480px) {
 	html:not([lang='en']) .narrow {
 		hyphens: auto;

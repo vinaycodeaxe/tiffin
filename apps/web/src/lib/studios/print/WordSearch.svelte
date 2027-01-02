@@ -351,7 +351,7 @@
 	}
 	fieldset {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
 		min-width: 0;
 		margin: 0;
 		padding: 0;

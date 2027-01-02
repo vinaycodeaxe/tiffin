@@ -87,7 +87,7 @@
 				<label>{tr('Border')}<input type="color" bind:value={paint.border} /></label>
 			</div>
 			<h2>{tr('All states · corners (px)')}</h2>
-			<div class="quad">
+			<div class="quad narrow">
 				{#each edges as edge, i (edge)}
 					<label>
 						{tr(edge)}<input
@@ -150,7 +150,7 @@
 			{#each paint.shadows as shadow, i (shadow)}
 				<fieldset class="tile fields">
 					<legend>{tr('Layer {index}', { index: i + 1 })}</legend>
-					<div class="quad">
+					<div class="quad narrow">
 						{#each lengths as key (key)}
 							<label>
 								{key === 'blur' ? tr('blur') : key === 'spread' ? tr('spread') : key}<input
@@ -227,7 +227,7 @@
 	}
 	.quad {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
 		gap: var(--s-2);
 		text-transform: capitalize;
 	}

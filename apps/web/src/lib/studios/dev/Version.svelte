@@ -136,7 +136,7 @@
 <style>
 	dl {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-columns: fit-content(55%) minmax(0, 1fr);
 		gap: var(--s-2);
 		margin: 0;
 	}
@@ -144,5 +144,14 @@
 		margin: 0;
 		font-family: var(--font-mono);
 		overflow-wrap: anywhere;
+	}
+	@media (width < 480px) {
+		dl {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0;
+		}
+		dd {
+			margin-block-end: var(--s-2);
+		}
 	}
 </style>

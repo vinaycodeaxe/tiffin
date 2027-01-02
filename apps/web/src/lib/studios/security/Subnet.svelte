@@ -275,7 +275,7 @@
 				<label class="field grow">
 					<span>
 						{tr('Size')}
-						{#if network}<span class="mono">/{network.prefix}</span>{/if}
+						{#if network}<span class="mono" dir="ltr">/{network.prefix}</span>{/if}
 					</span>
 					<input
 						type="range"

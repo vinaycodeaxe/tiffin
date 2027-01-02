@@ -29,6 +29,8 @@
 	const exact = $derived(data.exact);
 	const seo = $derived(exact ?? tool.seo);
 	const name = $derived(tr(exact?.name ?? tool.title));
+	/** A word that’s too long for a phone’s line gets a hyphen where it breaks. Shorter ones go to the next line whole. */
+	const long = $derived(/(?:[^\s\p{M}-]\p{M}*){16}/u.test(name));
 	const how = $derived(tr('How to use {title}', { title: tr(tool.title) }));
 	/** Dimensions such as 413 × 531 stay on one line. */
 	const whole = (text: string) =>
@@ -161,7 +163,7 @@
 
 	<header class="head" data-cat={tool.category}>
 		<span class="symbol"><Icon name={tool.icon} size={26} /></span>
-		<h1>{name}</h1>
+		<h1 class:narrow={long}>{name}</h1>
 		<p class="lead muted">{guide(seo.lead ?? tool.summary)}</p>
 		<div class="privacy"><PrivacyLine /></div>
 		{#if download}
@@ -328,6 +330,9 @@
 	}
 	h1 {
 		font-size: clamp(1.625rem, 4vw, var(--fs-40));
+	}
+	h1.narrow {
+		text-wrap: wrap;
 	}
 	.lead,
 	.privacy,

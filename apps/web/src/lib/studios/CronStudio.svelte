@@ -295,7 +295,7 @@
 		gap: var(--s-3);
 	}
 	.runs-head .h {
-		flex: 1;
+		flex: 1 1 auto;
 		font-size: var(--fs-16);
 		align-self: center;
 	}

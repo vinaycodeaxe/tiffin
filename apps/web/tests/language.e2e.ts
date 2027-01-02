@@ -285,6 +285,49 @@ test.describe('display preferences', () => {
 		}
 	});
 
+	test('no word breaks in the middle on a small phone, unless with a hyphen', async ({ page }) => {
+		await page.setViewportSize({ width: 360, height: 740 });
+		await page.goto('./');
+		for (const [locale, slugs] of Object.entries({
+			en: ['cron-expression-explainer'],
+			de: [
+				'cron-expression-explainer',
+				'chmod-calculator',
+				'version-compatibility-calculator',
+				'gradient-generator',
+				'change-description-helper'
+			],
+			ta: ['chmod-calculator', 'version-compatibility-calculator', 'gradient-generator'],
+			nl: ['word-search-maker', 'css-component-designer']
+		}))
+			for (const slug of slugs) {
+				await page.evaluate(
+					(language) => localStorage.setItem('tiffin:prefs', JSON.stringify({ language })),
+					locale
+				);
+				await page.goto(`tools/${slug}`);
+				await expect(page.locator('html')).toHaveAttribute('lang', locale);
+				const broken = await page.locator('main').evaluate((main) => {
+					const found: string[] = [];
+					const word = document.createRange();
+					const nodes = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+					while (nodes.nextNode()) {
+						const { parentElement, textContent } = nodes.currentNode;
+						if (!parentElement?.checkVisibility() || parentElement.closest('code, pre')) continue;
+						if (getComputedStyle(parentElement).hyphens === 'auto') continue;
+						for (const { 0: text, index } of textContent!.matchAll(/[\p{L}\p{M}\u200c\u200d]+/gu)) {
+							word.setStart(nodes.currentNode, index);
+							word.setEnd(nodes.currentNode, index + text.length);
+							const lines = [...word.getClientRects()].filter((box) => box.width > 1);
+							if (lines.some((box) => box.top > lines[0]!.top + box.height / 2)) found.push(text);
+						}
+					}
+					return found;
+				});
+				expect.soft(broken, `${slug} in ${locale}`).toEqual([]);
+			}
+	});
+
 	test('people’s own text keeps its direction in a right-to-left language', async ({ page }) => {
 		const example = page.getByRole('button', {
 			name: messages('ar')['Try a sample']!,

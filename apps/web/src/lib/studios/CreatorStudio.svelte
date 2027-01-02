@@ -591,7 +591,7 @@
 				></button>
 			{/each}
 		</div>
-		<div class="colours">
+		<div class="colours narrow">
 			{#each channels as { key, label } (key)}
 				{#if key !== 'middle' || middle || kind === 'mesh'}
 					<div>
@@ -849,7 +849,7 @@
 			gap: var(--s-2);
 		}
 		.colours label {
-			grid-template-columns: 56px 1fr;
+			grid-template-columns: 88px 1fr;
 		}
 		.colours .mono {
 			margin: 0;
