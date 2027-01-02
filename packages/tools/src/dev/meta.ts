@@ -68,8 +68,8 @@ export const jwt = defineTool({
 	...codecTab,
 	id: 'dev.jwt',
 	title: 'JWT decoder',
-	summary: 'Decode JSON Web Tokens, see when they expire and verify HS256 signatures.',
-	keywords: ['jwt', 'json web token', 'decode jwt', 'bearer token', 'jwt debugger', 'verify jwt', 'claims'],
+	summary: 'Read a JSON Web Token, check its signature with a secret or a public key, and see what’s weak about it.',
+	keywords: ['jwt', 'json web token', 'decode jwt', 'bearer token', 'jwt debugger', 'verify jwt', 'claims', 'jwt secret key generator', 'jwt generator', 'jwt encoder', 'rs256', 'es256', 'hs256', 'eddsa', 'jwks', 'jwk', 'verify jwt with public key', 'id token', 'access token'],
 	icon: 'ticket',
 	mode: 'jwt',
 	accepts: [],
@@ -77,9 +77,14 @@ export const jwt = defineTool({
 	params: [],
 	seo: {
 		title: 'JWT decoder — read and verify a token, no upload',
-		answer: 'Paste a JWT to read its header and payload, see issued and expiry times in your timezone, and verify HMAC signatures with your secret — the token never leaves this device.',
-		steps: ['Paste the token (a “Bearer …” header works too).', 'Read the decoded header, payload and expiry.', 'Optionally paste the shared secret to verify the signature.'],
-		faq: [{ q: 'Is it safe to paste production tokens here?', a: 'Decoding happens entirely in your browser and nothing is sent anywhere. Still, treat live tokens like passwords.' }]
+		answer: 'Paste a JWT to read its header and payload, see issued and expiry times in your timezone, and check its signature with a shared secret, a public key, a certificate or a JWKS. You can also make tokens and strong secrets for tests. The token never leaves this device.',
+		steps: ['Paste the token (a “Bearer …” header works too).', 'Read the decoded header, payload and expiry, and what could be better.', 'Enter the shared secret or the public key to check the signature.'],
+		limits: ['It checks the signature with the key that you enter. It can’t fetch keys from an address, or ask whether a token was withdrawn.', 'Encrypted tokens (JWE) and signatures of the kind ES256K can’t be opened or checked.'],
+		faq: [
+			{ q: 'Is it safe to paste production tokens here?', a: 'Decoding happens entirely in your browser and nothing is sent anywhere. Still, treat live tokens like passwords.' },
+			{ q: 'How long should a JWT secret be?', a: 'At least as long as the signature: 32 random bytes for HS256, 48 for HS384 and 64 for HS512. A word or a name can be guessed. “Make a strong secret” gives you one of the right length.' },
+			{ q: 'Can others read what’s in my JWT?', a: 'Yes, everybody who has it. The signature only shows that nobody has changed it. So leave passwords and personal details out.' }
+		]
 	}
 });
 

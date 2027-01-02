@@ -1,8 +1,7 @@
 /** Private keys for certificates: making them, writing them with or without a passphrase, and finding the public key that belongs to one. */
 import { ToolError, uiLabel } from '@tiffin/core';
 import { base64ToBytes, bytesToBase64 } from '../../lib/codec';
-import { hex } from '../certificate';
-import { bits, BITS, children, concat, expect, inside, INTEGER, OCTETS, oid, readNode, SEQUENCE, write, type Bytes, type Node } from '../der';
+import { bits, BITS, children, concat, expect, hex, inside, INTEGER, OCTETS, oid, readNode, SEQUENCE, write, type Bytes, type Node } from '../der';
 
 export type KeyKind = 'p256' | 'p384' | 'rsa2048' | 'rsa3072' | 'rsa4096' | 'ed25519';
 export interface KeyPair {

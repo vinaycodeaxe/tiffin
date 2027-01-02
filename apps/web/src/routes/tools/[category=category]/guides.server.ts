@@ -184,7 +184,7 @@ export const guides: Record<Category, Guide> = {
 		],
 		notes: [
 			uiLabel(
-				'Decoding a JWT doesn’t prove it is genuine. JWT decoder can also verify HS256 signatures if you have the secret.'
+				'Decoding a JWT doesn’t prove it is genuine. JWT decoder can also check the signature if you have the secret or the public key.'
 			),
 			uiLabel('MD5 and SHA-1 are fine for checksums but not for passwords or security.')
 		]

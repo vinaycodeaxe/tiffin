@@ -155,7 +155,9 @@ test.describe('studios', () => {
 
 	test('codec: decodes a JWT', async ({ page }) => {
 		await page.goto('tools/encode-decode-hash#jwt');
-		await expect(page.getByLabel('Payload')).toContainText('John Doe');
+		await expect(page.getByRole('region', { name: 'Payload', exact: true })).toContainText(
+			'John Doe'
+		);
 	});
 });
 

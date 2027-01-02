@@ -1,7 +1,7 @@
 /** Which keys, requests and certificates belong together: those with the same public key. */
 import { ToolError, type UiMessage } from '@tiffin/core';
-import { certificateError, hex, readCertificates, titleOf, type Certificate } from '../certificate';
-import { inside, readNode, SEQUENCE } from '../der';
+import { certificateError, readCertificates, titleOf, type Certificate } from '../certificate';
+import { hex, inside, readNode, SEQUENCE } from '../der';
 import { Locked, named, PRIVATE_BLOCK, readKey, type KeyPair } from './keys';
 
 export interface Piece {

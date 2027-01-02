@@ -1,8 +1,8 @@
 /** From what somebody typed to finished files: a key with its certificate or request, perhaps with an authority. */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { bytesToBase64 } from '../../lib/codec';
-import { hex, readCertificates, titleOf, type Certificate } from '../certificate';
-import { children, expect, inside, OCTETS, oid, readNode, SEQUENCE } from '../der';
+import { readCertificates, titleOf, type Certificate } from '../certificate';
+import { children, expect, hex, inside, OCTETS, oid, readNode, SEQUENCE } from '../der';
 import { commands, type Order } from './commands';
 import { keyFile, Locked, makeKey, pem, readKey, type KeyKind, type KeyPair } from './keys';
 import { authority, issued, readNames, selfSigned, signingRequest, type Name, type Owner } from './make';

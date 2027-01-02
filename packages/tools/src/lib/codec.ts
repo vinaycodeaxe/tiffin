@@ -55,34 +55,21 @@ export interface JwtParts {
 
 export function decodeJwt(token: string, now = Date.now()): JwtParts {
 	const parts = token.trim().replace(/^Bearer\s+/i, '').split('.');
-	if (parts.length < 2) throw new Error('A JWT has three parts separated by dots.');
+	if (parts.length < 2) throw new ToolError('A JWT has three parts separated by dots.');
 	const parse = (p: string, what: string) => {
 		try {
-			return JSON.parse(base64ToUtf8(p)) as Record<string, unknown>;
+			const value: unknown = JSON.parse(base64ToUtf8(p));
+			if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>;
 		} catch {
-			throw new ToolError(phrase("The {what} isn't valid Base64URL JSON.", { what: phrase(what) }));
+			// Said below.
 		}
+		throw new ToolError(phrase("The {what} isn't valid Base64URL JSON.", { what: phrase(what) }));
 	};
 	const header = parse(parts[0]!, uiLabel('header'));
 	const payload = parse(parts[1]!, uiLabel('payload'));
 	const iat = typeof payload.iat === 'number' ? new Date(payload.iat * 1000) : undefined;
 	const exp = typeof payload.exp === 'number' ? new Date(payload.exp * 1000) : undefined;
 	return { header, payload, signature: parts[2] ?? '', issuedAt: iat, expiresAt: exp, expired: exp ? exp.getTime() < now : undefined };
-}
-
-/** Verify an HS256/384/512 signature with a shared secret (Web Crypto). */
-export async function verifyJwtHmac(token: string, secret: string): Promise<boolean> {
-	const [h, p, s] = token.trim().replace(/^Bearer\s+/i, '').split('.');
-	if (!h || !p || !s) return false;
-	const { alg } = JSON.parse(base64ToUtf8(h)) as { alg?: string };
-	const hash = { HS256: 'SHA-256', HS384: 'SHA-384', HS512: 'SHA-512' }[alg ?? ''];
-	if (!hash) throw new ToolError(
-		phrase('Only HMAC (HS256/384/512) tokens can be verified with a secret; this one uses {value}.', {
-			value: alg ?? uiLabel('no algorithm')
-		})
-	);
-	const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash }, false, ['verify']);
-	return crypto.subtle.verify('HMAC', key, base64ToBytes(s) as BufferSource, new TextEncoder().encode(`${h}.${p}`));
 }
 
 /** RFC 9562 UUIDv7: 48-bit Unix ms timestamp + randomness (sortable by time). */

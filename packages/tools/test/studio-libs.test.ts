@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { base64ToUtf8, decodeJwt, hashText, htmlDecode, htmlEncode, parseTimestamp, utf8ToBase64, uuidv7, verifyJwtHmac } from '../src/lib/codec';
+import { base64ToUtf8, decodeJwt, hashText, htmlDecode, htmlEncode, parseTimestamp, utf8ToBase64, uuidv7 } from '../src/lib/codec';
 import { generatePassphrase, generatePassword, randomInt, WORDLIST_SIZE } from '../src/lib/passwords';
 import { tableName } from '../src/lib/sqlite';
 import { vcardPayload, wifiPayload } from '../src/lib/qr';
@@ -19,15 +19,13 @@ describe('codec', () => {
 		expect(htmlDecode('&lt;p&gt;&copy; &#x1F371; &#65; &unknown;')).toBe('<p>© 🍱 A &unknown;');
 	});
 
-	it('decodes and verifies HS256 JWTs', async () => {
+	it('decodes JWTs', () => {
 		// jwt.io sample token, secret "your-256-bit-secret".
 		const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
 		const d = decodeJwt(`Bearer ${token}`);
 		expect(d.header).toEqual({ alg: 'HS256', typ: 'JWT' });
 		expect(d.payload.name).toBe('John Doe');
 		expect(d.issuedAt?.toISOString()).toBe('2018-01-18T01:30:22.000Z');
-		expect(await verifyJwtHmac(token, 'your-256-bit-secret')).toBe(true);
-		expect(await verifyJwtHmac(token, 'wrong')).toBe(false);
 		expect(() => decodeJwt('nope')).toThrow(/three parts/);
 	});
 

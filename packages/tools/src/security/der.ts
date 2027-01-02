@@ -3,6 +3,7 @@ import { ToolError } from '@tiffin/core';
 
 export type Bytes = Uint8Array<ArrayBuffer>;
 export const [BOOLEAN, INTEGER, BITS, OCTETS, OID, SEQUENCE, SET] = [1, 2, 3, 4, 6, 0x30, 0x31] as const;
+export const hex = (bytes: Uint8Array, separator = ':') => [...bytes].map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(separator);
 
 // ── Reading ──────────────────────────────────────────────────────────
 

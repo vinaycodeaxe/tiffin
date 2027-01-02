@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack } from 'svelte';
-	import { extFromMime, sniffMime, uiLabel, messageDetail, type UiMessage } from '@tiffin/core';
+	import { extFromMime, sniffMime, uiLabel, type UiMessage } from '@tiffin/core';
 
 	import {
 		base64ToBytes,
 		bytesToBase64,
-		decodeJwt,
 		hashText,
 		htmlDecode,
 		htmlEncode,
@@ -14,8 +13,7 @@
 		sampleAlphabets,
 		sampleIds,
 		utf8ToBase64,
-		uuidv7,
-		verifyJwtHmac
+		uuidv7
 	} from '@tiffin/tools/lib/codec';
 	import { convertText, textCodes, type TextCode } from '@tiffin/tools/lib/text-codes';
 	import { download } from '#lib/files.js';
@@ -24,10 +22,10 @@
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { preview } from './dev/preview';
 	import Reference from './dev/Reference.svelte';
+	import Jwt from './website/Jwt.svelte';
 
 	type Tab = 'base64' | 'url' | 'html' | 'jwt' | 'hash' | 'time' | 'uuid' | 'text';
 	const TABS: { value: Tab; label: string }[] = [
@@ -135,35 +133,6 @@
 	let codeDir = $state<'encode' | 'decode'>('encode');
 	let codeIn = $state('');
 	const converted = $derived(preview(() => convertText(code, codeDir, codeIn)));
-
-	// JWT
-	let jwt = $state(
-		'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
-	);
-	let secret = $state('');
-	let verified = $state<boolean | null>(null);
-	let verifyError = $state<UiMessage | null>(null);
-	const jwtParts = $derived.by(() => {
-		try {
-			return { ok: true as const, ...decodeJwt(jwt) };
-		} catch (e) {
-			return { ok: false as const, error: messageDetail(e) };
-		}
-	});
-	$effect(() => {
-		void jwt;
-		void secret;
-		verified = null;
-		verifyError = null;
-	});
-	async function verify() {
-		try {
-			verified = await verifyJwtHmac(jwt, secret);
-		} catch (e) {
-			verifyError = messageDetail(e);
-		}
-	}
-	const claim = (v: unknown) => (typeof v === 'number' ? new Date(v * 1000) : null);
 
 	// Hash
 	type Algo = 'md5' | 'sha1' | 'sha256' | 'sha512';
@@ -428,81 +397,7 @@
 			</label>
 			{@render output('Output', htmlOut)}
 		{:else if tab === 'jwt'}
-			<label class="field">
-				<span class="label">{tr('JSON Web Token')}</span>
-				<textarea
-					dir="ltr"
-					class="input"
-					bind:value={jwt}
-					rows="4"
-					spellcheck="false"
-					placeholder="eyJhbGciOi…"></textarea>
-			</label>
-			{#if !jwtParts.ok}
-				<p class="err" role="alert">
-					<Icon name="triangle-exclamation-point" size={16} />
-					{tr(jwtParts.error)}
-				</p>
-			{:else}
-				<div class="chips">
-					<Chip tone="accent">{String(jwtParts.header.alg ?? tr('no alg'))}</Chip>
-					{#if jwtParts.expiresAt}
-						<Chip
-							tone={jwtParts.expired ? 'danger' : 'local'}
-							icon={jwtParts.expired ? 'triangle-exclamation-point' : 'circle-check'}
-						>
-							{jwtParts.expired ? tr('Expired') : tr('Expires')}
-							{relativeTime(jwtParts.expiresAt)}
-						</Chip>
-					{:else}
-						<Chip>{tr('No expiry')}</Chip>
-					{/if}
-				</div>
-				<div class="split">
-					{@render output(uiLabel('Header'), JSON.stringify(jwtParts.header, null, 2))}
-					{@render output(uiLabel('Payload'), JSON.stringify(jwtParts.payload, null, 2))}
-				</div>
-				<dl class="kv">
-					{#each ['iat', 'nbf', 'exp'] as k (k)}
-						{@const d = claim(jwtParts.payload[k])}
-						{#if d}
-							<dt>{k === 'iat' ? tr('Issued') : k === 'nbf' ? tr('Not before') : tr('Expires')}</dt>
-							<dd>
-								{d.toLocaleString(language.current)} <span class="muted">({relativeTime(d)})</span>
-							</dd>
-						{/if}
-					{/each}
-				</dl>
-				<div class="field">
-					<span class="label">{tr('Verify signature (HS256/384/512)')}</span>
-					<div class="row nowrap">
-						<input
-							class="input mono"
-							type="password"
-							bind:value={secret}
-							placeholder={tr('Shared secret')}
-							autocomplete="off"
-							aria-label={tr('Shared secret')}
-						/>
-						<Button icon="badge-check" onclick={verify} disabled={!secret}>{tr('Verify')}</Button>
-					</div>
-					<p aria-live="polite" class="verify">
-						{#if verifyError}<span class="err-text">{tr(verifyError)}</span>
-						{:else if verified === true}<Chip tone="local" icon="circle-check">
-								{tr('Signature valid')}
-							</Chip>
-						{:else if verified === false}<Chip tone="danger" icon="triangle-exclamation-point">
-								{tr('Signature does not match')}
-							</Chip>{/if}
-					</p>
-				</div>
-				<p class="muted small">
-					<Icon name="shield-check" size={14} />
-					{tr(
-						'Decoding and verifying happen on this device. Still, treat production secrets with care everywhere.'
-					)}
-				</p>
-			{/if}
+			<Jwt />
 		{:else if tab === 'hash'}
 			<label class="field">
 				<span class="label">{tr('Text')}</span>
@@ -663,9 +558,6 @@
 		justify-content: space-between;
 		gap: var(--s-2);
 	}
-	.row.nowrap {
-		flex-wrap: nowrap;
-	}
 	.grow {
 		flex: 1;
 	}
@@ -706,9 +598,6 @@
 	}
 	.err :global(svg) {
 		flex: none;
-	}
-	.err-text {
-		color: var(--danger);
 	}
 	.check {
 		display: inline-flex;
@@ -777,24 +666,6 @@
 		gap: 8px;
 		flex-wrap: wrap;
 		word-break: break-all;
-	}
-	.chips {
-		display: flex;
-		gap: 8px;
-		flex-wrap: wrap;
-	}
-	.split {
-		display: grid;
-		gap: var(--s-3);
-		grid-template-columns: minmax(0, 1fr);
-	}
-	@media (min-width: 760px) {
-		.split {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		}
-	}
-	.verify {
-		min-height: 28px;
 	}
 	.hashes {
 		display: flex;

@@ -1,5 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync, pbkdf2Sync, X509Certificate } from 'node:crypto';
+import {
+	createHmac,
+	generateKeyPairSync,
+	pbkdf2Sync,
+	sign,
+	verify,
+	X509Certificate
+} from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get } from 'node:https';
 import type { AddressInfo } from 'node:net';
@@ -569,5 +576,92 @@ test.describe('password hash generator', () => {
 		await button(page, 'Measure on this device').click();
 		await expect(page.getByText(/^\d+ ms$/)).toHaveCount(5);
 		await layout(page);
+	});
+});
+
+test.describe('JWT decoder', () => {
+	const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+	const token = (page: Page) => page.getByRole('textbox', { name: 'JSON Web Token' });
+	const check = (page: Page) => page.getByRole('form', { name: 'Check the signature' });
+
+	test('checks signatures, and says what could be better @smoke', async ({ page }) => {
+		await page.goto('tools/jwt-decoder');
+		await expect(page.getByText('It never ends.')).toBeVisible();
+		await layout(page);
+		await check(page).getByLabel('Shared secret').fill('your-256-bit-secret');
+		await button(page, 'Check the signature').click();
+		await expect(check(page).getByText('Signature valid')).toBeVisible();
+		await expect(check(page)).toContainText('This secret stands in many examples');
+
+		// A token from Node's OpenSSL, with a list of keys as sign-in services publish them.
+		const [own, other] = [1, 2].map(() => generateKeyPairSync('rsa', { modulusLength: 2048 }));
+		const keys = [other!, own!].map(({ publicKey }, i) => ({
+			...publicKey.export({ format: 'jwk' }),
+			kid: `key-${i}`,
+			use: 'sig'
+		}));
+		const data = `${part({ alg: 'RS256', kid: 'key-1' })}.${part({ email: 'anna@example.com', exp: 1 })}`;
+		const sum = sign('sha256', Buffer.from(data), own!.privateKey).toString('base64url');
+		await token(page).fill(`Authorization: Bearer ${data}.${sum}`);
+		await expect(page.getByText(/Expired\s+\d+ years ago/)).toBeVisible();
+		await expect(page.getByText('can read email')).toBeVisible();
+		const key = check(page).getByLabel('Public key, certificate, JWK or JWKS');
+		await key.fill(JSON.stringify({ keys }));
+		await button(page, 'Check the signature').click();
+		await expect(check(page).getByText('Signature valid')).toBeVisible();
+		await layout(page);
+		await key.fill(other!.publicKey.export({ type: 'spki', format: 'pem' }).toString());
+		await expect(check(page).getByText('Signature valid')).toHaveCount(0);
+		await button(page, 'Check the signature').click();
+		await expect(check(page).getByText('Signature does not match')).toBeVisible();
+
+		await token(page).fill(`${part({ alg: 'dir', enc: 'A256GCM' })}..aXY.ZGF0YQ.dGFn`);
+		await expect(page.getByText('This token is encrypted (JWE).')).toBeVisible();
+		await token(page).fill('hello');
+		await expect(page.getByRole('alert')).toHaveText('A JWT has three parts separated by dots.');
+		await nothingStored(page, /anna@example|eyJhbGciOi/);
+	});
+
+	test('makes test tokens and strong secrets that other programs accept', async ({ page }) => {
+		await page.goto('tools/jwt-decoder');
+		await page.getByText('Make a test token or a strong secret').click();
+		const payload = page.getByLabel('Payload of the new token');
+		await expect(payload).toHaveValue(/"name": "John Doe"[^]*"exp": \d{10}/);
+		await button(page, 'Make the token').click();
+		await expect(page.getByRole('alert')).toContainText('make a strong one');
+		await button(page, 'Make a strong secret').click();
+		const secret = await page.getByRole('region', { name: 'Shared secret' }).innerText();
+		expect(Buffer.from(secret.trim(), 'base64url')).toHaveLength(32);
+		// One that somebody types stays hidden.
+		const typed = page.getByLabel('Shared secret to sign with');
+		await typed.fill('Mango');
+		await expect(page.getByRole('region', { name: 'Shared secret' })).toHaveCount(0);
+		await typed.fill(secret.trim());
+		await page.getByRole('checkbox', { name: 'The secret is written in Base64' }).check();
+		await button(page, 'Make the token').click();
+		await expect(check(page).getByText('Signature valid')).toBeVisible();
+		await expect(check(page)).toContainText('It fits when the secret is read as Base64.');
+		await layout(page);
+		const [head, body, sum] = (await token(page).inputValue()).split('.');
+		const bytes = Buffer.from(secret.trim(), 'base64url');
+		expect(createHmac('sha256', bytes).update(`${head}.${body}`).digest('base64url')).toBe(sum);
+
+		await page.getByLabel('Signing method').selectOption('ES256');
+		await payload.fill('{"sub": "42"}');
+		await button(page, 'Make a new pair of keys').click();
+		const open = await page.getByRole('region', { name: 'Public key' }).innerText();
+		await button(page, 'Make the token').click();
+		await expect(check(page).getByText('Signature valid')).toBeVisible();
+		await expect(page.getByRole('group', { name: 'JSON Web Token' })).toBeFocused();
+		const made = (await token(page).inputValue()).split('.');
+		const fits = verify(
+			'sha256',
+			Buffer.from(`${made[0]}.${made[1]}`),
+			{ key: open, dsaEncoding: 'ieee-p1363' },
+			Buffer.from(made[2]!, 'base64url')
+		);
+		expect(fits).toBe(true);
+		await layout(page);
+		await nothingStored(page, /PRIVATE KEY|John Doe/);
 	});
 });

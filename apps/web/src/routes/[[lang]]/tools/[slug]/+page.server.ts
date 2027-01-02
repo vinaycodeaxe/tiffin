@@ -112,6 +112,14 @@ const related: Record<string, string[]> = {
 		'security.headers',
 		'security.secrets'
 	],
+	'dev.jwt': [
+		'dev.base64',
+		'security.headers',
+		'security.secrets',
+		'security.har',
+		'security.make-certificate',
+		'dev.timestamp'
+	],
 	'dev.hash': [
 		'security.password-hash',
 		'security.checksum',

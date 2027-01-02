@@ -4,7 +4,9 @@
  */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { base64ToBytes, bytesToBase64, htmlDecode } from '../lib/codec';
-import { bits, BITS, BOOLEAN, children, expect, inside, INTEGER, OCTETS, oid, OID, opening, readNode, SEQUENCE, SET, type Node } from './der';
+import { bits, BITS, BOOLEAN, children, expect, hex, inside, INTEGER, OCTETS, oid, OID, opening, readNode, SEQUENCE, SET, type Node } from './der';
+
+export { hex };
 
 export const CERTIFICATE_LIMIT = 2 * 1024 * 1024;
 export const MAX_CERTIFICATES = 200;
@@ -13,7 +15,6 @@ const MAX_DEPTH = 32;
 const damaged = () => new ToolError('This certificate is damaged or cut short. Copy the whole block again.');
 const context = (n: number, constructed = true) => (constructed ? 0xa0 : 0x80) + n;
 
-export const hex = (bytes: Uint8Array, separator = ':') => [...bytes].map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(separator);
 const bitLength = (bytes: Uint8Array) => {
 	const start = bytes.findIndex((b) => b !== 0);
 	return start < 0 ? 0 : (bytes.length - start) * 8 - Math.clz32(bytes[start]!) + 24;
