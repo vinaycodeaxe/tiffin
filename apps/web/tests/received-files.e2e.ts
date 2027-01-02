@@ -1,5 +1,11 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
+import {
+	pack,
+	signApk,
+	writeCode,
+	writeXml
+} from '../../../packages/tools/src/security/apk/sample';
 import { signedV2V3 } from '../../../packages/tools/test/apk-files';
 import { captureClipboard, downloaded, expect, test } from './fixtures';
 import { layout, nothingStored } from './layout';
@@ -30,6 +36,7 @@ test('APK checker shows the signs of a fake app before anybody installs it @smok
 	await expect(signs).toContainText('which it can install later: assets/update.apk');
 	await expect(page.getByRole('heading', { name: 'Wedding invitation' })).toBeVisible();
 	await expect(signs).toContainText('If that isn’t com.example.invitation, this is another app.');
+	await expect(signs).toContainText('In India, call 1930');
 	await expect(page.getByRole('region', { name: 'Who signed it' })).toContainText(
 		'It hasn’t been changed since it was signed.'
 	);
@@ -90,6 +97,27 @@ test('APK checker reads an app made with Android’s own tools, and notices a ch
 	await pick(page, 'changed.apk', changed);
 	await expect(signed).toContainText('It was changed after it was signed.');
 	await expect(page.locator('.signs li').first()).toContainText('changed after it was signed');
+
+	// Nobody who checks an ordinary app is told to call their bank.
+	const launcher = { tag: 'action', attributes: { name: 'android.intent.action.MAIN' } };
+	const shown = { tag: 'category', attributes: { name: 'android.intent.category.LAUNCHER' } };
+	const main = {
+		tag: 'activity',
+		attributes: { name: '.Main' },
+		children: [{ tag: 'intent-filter', children: [launcher, shown] }]
+	};
+	const manifest = writeXml({
+		tag: 'manifest',
+		attributes: { package: 'com.example.notes' },
+		children: [{ tag: 'application', attributes: { label: 'Notes' }, children: [main] }]
+	});
+	const code = writeCode(['com.example.notes.Main'], []);
+	const parts = pack({ 'AndroidManifest.xml': manifest, 'classes.dex': code });
+	await pick(page, 'notes.apk', await signApk(parts, 'v3', 'Example'));
+	const signs = page.getByRole('region', { name: /^Signs of a fake app/ });
+	await expect(signs).toContainText('No warning signs found. That doesn’t prove it’s safe.');
+	await expect(signs).toContainText('Don’t install it if somebody sent it to you');
+	await expect(signs).not.toContainText(/bank|1930/);
 
 	await pick(page, 'photo.apk', readFileSync('static/favicon.ico'));
 	await expect(page.getByRole('alert')).toContainText('“photo.apk” isn’t an Android app');

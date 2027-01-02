@@ -333,12 +333,14 @@
 							'Don’t install it if somebody sent it to you, even if you know them. Get apps from the Play Store or the maker’s own website.'
 						)}
 					</li>
-					<li>
-						{tr(
-							'Is it installed already? Turn off mobile data and Wi-Fi, and uninstall it. Then call your bank, and change your passwords on another device.'
-						)}
-					</li>
-					<li>{tr('In India, call 1930 or report it at cybercrime.gov.in.')}</li>
+					{#if signs.length}
+						<li>
+							{tr(
+								'If you’ve already installed a fake app: turn off mobile data and Wi-Fi, and uninstall it. Then call your bank, and change your passwords on another device.'
+							)}
+						</li>
+						<li>{tr('In India, call 1930 or report it at cybercrime.gov.in.')}</li>
+					{/if}
 					<li>
 						{tr(
 							'To see what virus scanners say, search for its SHA-256 on virustotal.com. That sends the number, and not the file.'

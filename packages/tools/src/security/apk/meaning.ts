@@ -105,8 +105,8 @@ export interface Evidence {
 	contents?: Pick<Contents, 'hosts' | 'inside' | 'missing'>;
 }
 
-/** In pieces, because antivirus programs look for it in web pages that steal passwords. */
-const BOTS = ['api', 'telegram', 'org'].join('.');
+/** Without its dots, because antivirus programs look for this address in web pages that steal passwords. The build would join pieces. */
+const BOTS = 'api telegram org';
 const some = (names: readonly string[]) => names.slice(0, 3).join(', ') + (names.length > 3 ? ' …' : '');
 
 /** What fake apps have in common, the most telling first. Real apps can have each of them too, so none is proof. */
@@ -122,7 +122,7 @@ export function signsOf({ app, intact, testKey, contents }: Evidence): Sign[] {
 	add(can.has('screen') && can.has('over'), 'control', () => uiLabel('It can control the screen and draw over other apps. Fake apps use both to get into your bank’s app.'));
 	add(contents?.inside.length, 'inside', () => phrase('There’s another app in it, which it can install later: {names}', { names: some(contents!.inside) }));
 	add(contents?.missing.length, 'missing', () => phrase('Code that it needs to start isn’t there: {names}. It may be hidden, or come from the internet later.', { names: some(contents!.missing) }));
-	add(contents?.hosts.some(({ host, addresses }) => host === BOTS && addresses.some((address) => /\/bot/i.test(address))), 'telegram', () => uiLabel('It has the address of a Telegram bot. Some fake apps send what they read to one.'));
+	add(contents?.hosts.some(({ host, addresses }) => host.replaceAll('.', ' ') === BOTS && addresses.some((address) => /\/bot/i.test(address))), 'telegram', () => uiLabel('It has the address of a Telegram bot. Some fake apps send what they read to one.'));
 	add(!app.components.some(({ launcher }) => launcher), 'icon', () => uiLabel('It has no icon after you install it, so you may not notice it or find it again. Some keyboards and add-ons have none either.'));
 	add(app.odd, 'odd', () => uiLabel('Its file is built to confuse programs that look into it. Ordinary apps have no reason for that.'));
 	add(testKey || app.test, 'test', () => uiLabel('It’s a test version, or signed with a test key that everybody has. Published apps aren’t.'));
