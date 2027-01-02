@@ -59,6 +59,12 @@ const related: Record<string, string[]> = {
 		'media.visualiser',
 		'data.ctf-results'
 	],
+	'security.fingerprint': [
+		'dev.browser',
+		'security.clean-link',
+		'utility.screen-test',
+		'security.har'
+	],
 	'security.cvss': [
 		'security.certificate',
 		'security.har',

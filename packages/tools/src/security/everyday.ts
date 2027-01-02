@@ -127,3 +127,33 @@ export const cvss = defineTool({
 		]
 	}
 });
+
+export const fingerprint = defineTool({
+	id: 'security.fingerprint',
+	version: 1,
+	title: 'Browser fingerprint test',
+	summary: 'See what every website can read about your browser and device without asking.',
+	category: 'security',
+	keywords: ['browser fingerprint', 'what does my browser know about me', 'device fingerprint', 'fingerprinting', 'am i unique', 'canvas fingerprint', 'browser privacy', 'tracking without cookies', 'what is my browser', 'user agent', 'screen resolution'],
+	icon: 'scan-eye',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'fingerprint',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Browser fingerprint test — what websites see about you',
+		answer: 'Every website can read your screen, languages, fonts, graphics chip and much more without asking. Together they make a fingerprint that recognises you without cookies. See yours, what each part gives away, and what helps. Nothing is sent or saved.',
+		steps: ['Open the page. It asks your browser the same questions that trackers ask.', 'Look at what it answers, and what that gives away.', 'Compare the code in a private window or in another browser.'],
+		limits: ['It can’t say how rare your fingerprint is. That would take the data of many other people.', 'Trackers ask further questions, so a browser can be recognised even if the code here changes.'],
+		faq: [
+			{ q: 'What is a browser fingerprint?', a: 'The sum of many small answers that your browser gives to every website, such as the size of your screen, your fonts and your languages. Few people have the same mix, so it can recognise you without cookies.' },
+			{ q: 'Does a private window protect me?', a: 'In Chrome and Edge it hardly changes the answers. In Safari and Firefox, a private window turns on more protection.' },
+			{ q: 'Why do websites use it?', a: 'Banks and shops use it to notice strangers in your account. Advertisers use it to follow you from one website to the next. From the outside, you can’t tell which of the two it is.' }
+		]
+	}
+});

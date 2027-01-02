@@ -250,3 +250,44 @@ test('CVSS calculator scores an answer at a time, and reads vectors back @smoke'
 		page.getByText('This is Heartbleed (CVE-2014-0160), as FIRST scores it.')
 	).toBeVisible();
 });
+
+test('Browser fingerprint test reads everything on the device @smoke', async ({
+	page,
+	context,
+	baseURL
+}) => {
+	const elsewhere: string[] = [];
+	context.on('request', (request) => {
+		const url = new URL(request.url());
+		if (/^https?:$/.test(url.protocol) && url.origin !== new URL(baseURL!).origin)
+			elsewhere.push(url.href);
+	});
+	await page.goto('tools/browser-fingerprint-test');
+	const code = page.locator('.code');
+	await expect(code).toHaveText(/^([0-9A-F]{4} ){3}[0-9A-F]{4}$/);
+	const first = await code.innerText();
+	const row = (name: string) =>
+		page.locator('dl > div').filter({ has: page.getByText(name, { exact: true }) });
+	const size = await page.evaluate(() => `${screen.width} × ${screen.height}`);
+	await expect(row('Screen')).toContainText(size);
+	await expect(row('How it introduces itself')).toContainText('Mozilla/5.0');
+	await expect(row('Time zone')).toContainText('UTC');
+	await expect(row('Found on this device')).toContainText(', ');
+	await expect(row('Code of a picture').locator('canvas')).toBeVisible();
+	await expect(page.getByText('…', { exact: true })).toHaveCount(0);
+	await layout(page);
+
+	const clipboard = await captureClipboard(page);
+	await button(page, 'Copy result').click();
+	const copied = await clipboard();
+	expect(copied).toContain(`Your browser’s code: ${first}`);
+	expect(copied).toContain(`- Screen: ${size}`);
+
+	// The same again, in another window, and after a repeat.
+	await button(page, 'Check again').click();
+	await expect(code).toHaveText(first);
+	const other = await context.newPage();
+	await other.goto('tools/browser-fingerprint-test');
+	await expect(other.locator('.code')).toHaveText(first);
+	expect(elsewhere).toEqual([]);
+});
