@@ -91,12 +91,47 @@ export const toTaps = (text: string): string =>
 		.map((word) => Array.from(word, (letter) => `${'.'.repeat(Math.floor(TAPS.indexOf(letter) / 5) + 1)} ${'.'.repeat((TAPS.indexOf(letter) % 5) + 1)}`).join('  '))
 		.join(' / ');
 
-export function fromA1Z26(text: string): string {
-	if (!/^[\d\s,.;:/|_-]+$/.test(text) || !/\d/.test(text)) throw new Unreadable();
-	// With a hyphen or a comma between letters, a space is a gap between words.
-	const inWords = /\d[-,.;:_]\d/.test(text);
-	return text
+const RADIO = 'Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey X-ray Yankee Zulu'.split(' ');
+const DIGIT_WORDS = 'Zero One Two Three Four Five Six Seven Eight Nine'.split(' ');
+const fromSpoken = new Map([
+	...RADIO.map((word) => [word.toLowerCase().replace('-', ''), word[0]!] as const),
+	...DIGIT_WORDS.map((word, digit) => [word.toLowerCase(), String(digit)] as const),
+	...([['alpha', 'A'], ['juliet', 'J'], ['whisky', 'W'], ['niner', '9']] as const)
+]);
+const toSpoken = new Map([...RADIO.map((word) => [word[0]!, word] as const), ...DIGIT_WORDS.map((word, digit) => [String(digit), word] as const)]);
+/** One of these words can stand in any text, but not three in a row. */
+export const RADIO_WORDS = new RegExp(`^(?:\\s*(?:x[- ]?ray|${[...fromSpoken.keys()].join('|')})(?![a-z])[\\s,;./|-]*){3,}$`, 'i');
+export function fromRadio(text: string): string {
+	const read = text
+		.replace(/\bx[- ]ray\b/gi, 'xray')
 		.trim()
+		.split(/\s*[/|\n]\s*|\s{3,}/)
+		.map((word) =>
+			(word.match(/[^\s,;.-]+/g) ?? [])
+				.map((spoken) => {
+					const sign = fromSpoken.get(spoken.toLowerCase());
+					if (!sign) throw new Unreadable();
+					return sign;
+				})
+				.join('')
+		)
+		.filter(Boolean)
+		.join(' ');
+	if (!read) throw new Unreadable();
+	return read;
+}
+export const toRadio = (text: string): string =>
+	words(fold(text).toUpperCase())
+		.map((word) => Array.from(word, (sign) => toSpoken.get(sign)).filter(Boolean).join(' '))
+		.filter(Boolean)
+		.join(' / ');
+
+export function fromA1Z26(text: string): string {
+	const list = text.trim().replace(/^[[({]|[\])}]$/g, '');
+	if (!/^[\d\s,.;:/|_-]+$/.test(list) || !/\d/.test(list)) throw new Unreadable();
+	// With a hyphen or a comma between letters, a space is a gap between words.
+	const inWords = /\d[-,.;:_]\d/.test(list);
+	return list
 		.split(inWords ? /[\s/|]+/ : /\s*[/|\n]\s*|\s{2,}/)
 		.map((word) =>
 			(word.match(/\d+/g) ?? [])

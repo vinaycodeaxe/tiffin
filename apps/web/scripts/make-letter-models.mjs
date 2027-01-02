@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Counts how often four letters follow each other in English, German, French and Spanish, and lists the most common words,
-// for the cipher decoder (packages/tools/src/security/cipher/language.ts). The books are in the public domain, from Project
-// Gutenberg. Only the rounded counts and the words go into the repository.
+// Counts how often four letters follow each other in ten languages, and lists the most common words, for the cipher decoder
+// (packages/tools/src/security/cipher/language.ts). For English, German, French and Spanish, it reads books in the public
+// domain from Project Gutenberg. For the others, it reads Tiffin's own translations. Only the rounded counts and the words
+// go into the repository.
 // Usage: node scripts/make-letter-models.mjs [folder that keeps the books]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,6 +19,7 @@ const books = {
 	// Don Quijote, Marianela, Fortunata y Jacinta
 	es: [2000, 17340, 17013]
 };
+const translated = { id: 'id', nl: 'nl', pl: 'pl', pt: 'pt-BR', tr: 'tr', vi: 'vi' };
 /** What's rarer than this in a few million letters is mostly a name. */
 const RARE = 4;
 const LEVELS = 10;
@@ -26,7 +28,13 @@ const puzzles = {
 	en: 'hello hi world secret message key code cipher flag password puzzle treasure attack dawn midnight meet test clue answer welcome congratulations',
 	de: 'hallo welt geheim nachricht schluessel code loesung raetsel hinweis treffen mitternacht schatz willkommen antwort',
 	fr: 'bonjour salut monde secret message cle code tresor rendez minuit bienvenue reponse indice',
-	es: 'hola mundo secreto mensaje clave codigo tesoro medianoche bienvenido respuesta pista'
+	es: 'hola mundo secreto mensaje clave codigo tesoro medianoche bienvenido respuesta pista',
+	id: 'halo dunia rahasia pesan kunci kode harta karun tengah malam selamat datang jawaban petunjuk temui saya',
+	nl: 'hallo wereld geheim bericht sleutel code schat middernacht welkom antwoord aanwijzing ontmoet',
+	pl: 'czesc swiat tajemnica tajna wiadomosc klucz kod skarb polnoc witaj odpowiedz wskazowka spotkajmy',
+	pt: 'ola mundo segredo mensagem chave codigo tesouro meia noite bem vindo resposta pista encontre',
+	tr: 'merhaba dunya gizli mesaj anahtar sifre kod hazine gece yarisi hosgeldiniz cevap ipucu bulusalim',
+	vi: 'xin chao the gioi bi mat tin nhan khoa ma kho bau nua dem chao mung tra loi goi y gap toi'
 };
 const WORDS = 500;
 const folder = process.argv[2] ?? '/tmp/letter-models';
@@ -64,16 +72,36 @@ function pack(levels) {
 	return text;
 }
 
+const read = (file) =>
+	JSON.parse(
+		readFileSync(new URL(`../src/lib/i18n/locales/${file}.json`, import.meta.url), 'utf8')
+	);
+/** Names of formats and products are the same in every translation, so they say nothing about a language. */
+const shared = new Map();
+const wordsOf = (text) => fold(text).match(/[a-z]+/g) ?? [];
+for (const file of Object.values(translated))
+	for (const word of new Set(Object.values(read(file)).flatMap(wordsOf)))
+		shared.set(word, (shared.get(word) ?? 0) + 1);
+const own = (text) =>
+	wordsOf(text.replace(/\{[^}]*\}/g, ' '))
+		.filter((word) => shared.get(word) < 4)
+		.join(' ');
+
 mkdirSync(folder, { recursive: true });
 const models = {};
-for (const [language, ids] of Object.entries(books)) {
+const sources = [
+	...Object.entries(books).map(([language, ids]) => [language, () => Promise.all(ids.map(book))]),
+	...Object.entries(translated).map(([language, file]) => [
+		language,
+		() => [Object.values(read(file)).map(own).join(' ')]
+	])
+];
+for (const [language, texts] of sources) {
 	const counts = new Uint32Array(26 ** 4);
 	const words = new Map();
 	let letters = 0;
-	for (const id of ids) {
-		const text = await book(id);
-		for (const [word] of fold(text).matchAll(/[a-z]+/g))
-			words.set(word, (words.get(word) ?? 0) + 1);
+	for (const text of await texts()) {
+		for (const word of wordsOf(text)) words.set(word, (words.get(word) ?? 0) + 1);
 		let group = 0;
 		for (const letter of foldLetters(text)) {
 			group = (group * 26 + letter) % counts.length;

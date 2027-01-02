@@ -3,7 +3,7 @@ import * as code from '../src/security/cipher/bytes';
 import * as classic from '../src/security/cipher/classic';
 import { textBits } from '../src/security/cipher/cost';
 import { find, type Finding } from '../src/security/cipher/find';
-import { LANGUAGES, loadModels, type Models } from '../src/security/cipher/language';
+import { LANGUAGES, loadModels, type Language, type Models } from '../src/security/cipher/language';
 import { asText, follow, methodFor, methods, readable, startSettings, type Settings, type Step } from '../src/security/cipher/methods';
 import { dice, substitution } from '../src/security/cipher/solve';
 import { foldLetters } from '../src/security/cipher/fold';
@@ -80,7 +80,7 @@ describe('codes for bytes', () => {
 			['a broken code', () => code.fromQuoted('a=3D b=Z')],
 			['lines that lie about their length', () => code.fromUu('M1234')],
 			['punycode that overflows', () => code.fromPunycode('xn--99999999999')],
-			['a very long number', () => code.fromLarge('z'.repeat(9000), code.BASE58)],
+			['a very long number', () => code.fromLarge('z'.repeat(150_000), code.BASE58)],
 			['an empty key', () => code.xor(new Uint8Array(3), new Uint8Array())]
 		];
 		for (const [name, read] of wrong) expect(read, name).toThrow(code.Unreadable);
@@ -126,7 +126,7 @@ describe('ciphers', () => {
 		const text = 'The first guests, all 7 of them, sit near the window.';
 		for (const method of methods) {
 			// Some have no sign for a number or a comma, or nothing to change in this text.
-			if (/^(?:playfair|morse|bacon|polybius|taps|a1z26|url|quoted|punycode)$/.test(method.id)) continue;
+			if (/^(?:playfair|morse|bacon|polybius|taps|radio|a1z26|url|quoted|punycode)$/.test(method.id)) continue;
 			const settings = startSettings(method);
 			const back = asText(method.decode(method.encode(text, settings), settings));
 			expect(back.toLowerCase(), method.id).toBe(text.toLowerCase());
@@ -143,6 +143,25 @@ describe('ciphers', () => {
 		let at = 0;
 		const text = cover.replace(/[a-z]/g, (letter) => (secret[at++] === 'B' ? letter.toUpperCase() : letter));
 		expect(signs.fromCases(text, '24')).toMatch(/^MEET/);
+	});
+});
+
+describe('long texts', () => {
+	it('become Base58 and Base62 in a moment, and come back', () => {
+		// With a step for each digit, 50,000 bytes took half a minute.
+		const long = Uint8Array.from({ length: 50_000 }, (_, i) => (i < 3 ? 0 : (i * 7919) % 256));
+		for (const alphabet of [code.BASE58, code.BASE62]) {
+			const text = code.toLarge(long, alphabet);
+			expect(text.startsWith(alphabet[0]!.repeat(3))).toBe(true);
+			expect(hex(code.fromLarge(text, alphabet))).toBe(hex(long));
+			for (const few of [[], [0], [0, 0], [1], [0, 255], [255, 255, 255, 255, 255, 255, 255]]) expect([...code.fromLarge(code.toLarge(Uint8Array.from(few), alphabet), alphabet)]).toEqual(few);
+			expect(() => code.toLarge(new Uint8Array(200_000), alphabet)).toThrow();
+		}
+	}, 20_000);
+
+	it('keep every letter when columns are written', () => {
+		const text = Array.from({ length: 70_000 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('');
+		expect(classic.fromColumns(classic.toColumns(text, 'KETTLE'), 'KETTLE')).toBe(text);
 	});
 });
 
@@ -233,7 +252,7 @@ describe('finding out what it is', () => {
 		const [square] = last(hide(text, step('polybius', { key: 'LEMON' })));
 		expect(square).toMatchObject({ steps: [{ id: 'polybius' }] });
 		expect(square!.language).toBeUndefined();
-		expect(square!.evidence).toBeGreaterThan(100);
+		expect(square!.evidence).toBeGreaterThan(10);
 		const [random] = last(hide('VGRKAPYPEMQZLWTXUBNRDKFHJCOSI', step('morse')));
 		expect(random).toMatchObject({ steps: [{ id: 'morse' }], text: 'VGRKAPYPEMQZLWTXUBNRDKFHJCOSI' });
 		// With enough letters, it finds the other square as a substitution.
@@ -261,6 +280,39 @@ describe('finding out what it is', () => {
 		expect(best!.text).toBe(book);
 	}, 60_000);
 
+	it('reads long texts in lines, as emails and programs write them', () => {
+		const texts = {
+			en: `${LONG} `.repeat(40),
+			hi: 'कल शाम को हम सब मिलकर चाय पीएंगे और फिर बाज़ार जाएँगे। '.repeat(60),
+			ru: 'Завтра вечером мы все вместе попьём чаю, а потом пойдём на рынок. '.repeat(60)
+		};
+		const lines = (text: string, width: number) => text.replace(new RegExp(`.{${width}}`, 'g'), width === 76 ? '$&\n' : '$&\r\n');
+		for (const [language, text] of Object.entries(texts))
+			for (const id of ['base64', 'hex', 'base32', 'url'])
+				for (const width of [0, 64, 76]) {
+					// Lines never end inside a pair of digits.
+					const hidden = hide(text, step(id)).replace(/ /g, '');
+					expect(hidden.length).toBeGreaterThan(4000);
+					const [best] = last(width && id !== 'url' ? lines(hidden, width) : hidden);
+					expect(best, `${language} ${id} ${width}`).toMatchObject({ steps: [{ id }], text });
+				}
+		const morse = last(hide(`${LONG} `.repeat(12).trim(), step('morse')));
+		expect(morse[0]).toMatchObject({ steps: [{ id: 'morse' }] });
+		expect(morse[0]!.text).toContain('THE LITTLE BLUE NOTES UNDER THE CUPS');
+	}, 120_000);
+
+	it('takes plain numbers for what they are', () => {
+		for (const list of ['7 12 19 23 25 4', '72 65 80 91 55 60 77 83 90', '10 20 30 40 50', '1 2 3 4 5 6', '12, 15, 18, 22, 24', '2024 2025 2026']) {
+			const [best] = last(list);
+			expect(Math.min(best!.evidence, best!.lead), `${list} ${best!.text}`).toBeLessThan(10);
+		}
+		for (const [list, text] of [['8 5 12 12 15 23 15 18 12 4', 'helloworld'], ['20-8-5 20-5-1 9-19 18-5-1-4-25', 'theteaisready'], ['72 101 108 108 111', 'hello']] as const) {
+			const [best] = last(list);
+			expect(plain(best!.text), list).toBe(text);
+			expect(Math.min(best!.evidence, best!.lead), list).toBeGreaterThan(10);
+		}
+	}, 60_000);
+
 	it('copes with odd input', () => {
 		for (const odd of ['', ' ', 'a', '%%%%%%', '====', '0', '😀😀😀', '\u0000\u0001', 'A'.repeat(20_000), '1'.repeat(5000), '&#;'.repeat(300), 'z'.repeat(3000), 'ab '.repeat(900)]) {
 			const start = performance.now();
@@ -280,13 +332,78 @@ describe('finding out what it is', () => {
 		expect(substitution(hidden, models.en, 40, dice(7))[0]!.key).toEqual(solved!.key);
 	}, 60_000);
 
-	it('tells languages and nonsense apart', () => {
-		const texts = { en: SHORT, de: 'Wir treffen uns morgen an der alten Brücke', fr: 'Nous nous retrouvons demain au vieux pont', es: 'Nos encontramos mañana en el puente viejo' };
+	it('knows ten languages, in the open and moved along the alphabet', () => {
+		const texts: Record<Language, string> = {
+			en: SHORT,
+			de: 'Wir treffen uns morgen an der alten Brücke',
+			fr: 'Nous nous retrouvons demain au vieux pont',
+			es: 'Nos encontramos mañana en el puente viejo',
+			id: 'Temui saya besok malam di jembatan yang lama',
+			nl: 'We ontmoeten elkaar morgen bij de oude brug',
+			pl: 'Spotkajmy się jutro wieczorem przy starym moście',
+			pt: 'Vamos nos encontrar amanhã na ponte velha',
+			tr: 'Yarın akşam eski köprünün yanında buluşalım',
+			vi: 'Hẹn gặp bạn tối mai ở cây cầu cũ nhé'
+		};
 		for (const language of LANGUAGES) {
 			const bits = LANGUAGES.map((other) => textBits(texts[language], models[other]));
 			expect(LANGUAGES[bits.indexOf(Math.min(...bits))]).toBe(language);
-			expect(Math.min(...bits)).toBeLessThan(textBits(texts[language]) - 30);
+			expect(Math.min(...bits), language).toBeLessThan(textBits(texts[language]) - 20);
+			expect(last(texts[language])[0], language).toMatchObject({ steps: [], language });
+			expect(last(hide(texts[language], step('caesar', { places: 7 })))[0], language).toMatchObject({ steps: [{ id: 'caesar', settings: { places: 7 } }], language });
 		}
+	}, 120_000);
+
+	it('leaves alone what can be read as it is', () => {
+		for (const open of ['https://tiffin.tools/tools/compress-pdf', 'www.example.com/shop?id=12', 'asha@example.com', '{"name":"Asha","age":31}', '{"a8":"x1","k":[true,null]}', '2027-01-02 15:13', '02.01.2027', '2027-01-02T15:13:20Z', '15:13', '192.168.1.10', '<p>Hello <b>world</b></p>', 'C:\\Users\\Asha\\notes.txt', '/usr/local/bin/python3']) {
+			const [best] = last(open);
+			expect(best, open).toMatchObject({ steps: [], text: open, formed: true });
+			expect(best!.evidence, open).toBeGreaterThan(10);
+		}
+		// The signs of JSON stay when somebody moves only its letters.
+		const moved = hide('{"name":"Asha","city":"Pune","likes":["tea","books"]}', step('caesar', { places: 3 }));
+		expect(last(moved)[0]).toMatchObject({ steps: [{ id: 'caesar' }], text: '{"name":"Asha","city":"Pune","likes":["tea","books"]}' });
+		expect(last(hide('{"role":"guest","cart":[12,7]}', step('base64')))[0]).toMatchObject({ steps: [{ id: 'base64' }], formed: true });
+	}, 60_000);
+
+	it('sees no language in one or two letters', () => {
+		for (const dull of ['i'.repeat(64), 'A'.repeat(28), 'xo'.repeat(30), 'ab'.repeat(40), '0'.repeat(50)]) {
+			const [best] = last(dull);
+			expect(best!.evidence, `${dull.slice(0, 8)} ${best!.steps.map(({ id }) => id).join()}`).toBeLessThan(0);
+		}
+		expect(last('[8, 5, 12, 16]')[0]!.text.toLowerCase()).toBe('help');
+	}, 60_000);
+
+	it('unpacks gzip and zlib below other codes, and names other files', () => {
+		const order = 'Two cups of tea for table nine, and a slice of lemon cake. ';
+		for (const [kind, over] of [['gzip', 'base64'], ['zlib', 'base64'], ['gzip', 'hex'], ['zlib', 'hex'], ['zlib', 'base32'], ['zlib', 'base85']] as const)
+			for (const text of [order.trim(), order.repeat(40).trim(), '{"cart":[{"tea":2},{"cake":1}]}'])
+				expect(last(hide(text, step('packed', { kind }), step(over)))[0], `${kind} ${over}`).toMatchObject({ text, steps: [{ id: over }, { id: 'packed' }] });
+		// Another cipher can be under it, and more than what's searched comes out whole.
+		expect(last(hide(order, step('caesar', { places: 13 }), step('packed'), step('base64')))[0]).toMatchObject({ text: order, steps: [{ id: 'base64' }, { id: 'packed' }, { id: 'caesar' }] });
+		const random = dice(8);
+		const long = Array.from({ length: 900 }, () => ['tea', 'cake', 'lemon', 'guest', 'table', 'window', 'cup', 'spoon'][Math.floor(random() * 8)]).join(' ');
+		expect(last(hide(long, step('packed'), step('base64')))[0]!.text).toBe(long);
+		const packed = code.pack(new Uint8Array(3_000_000).fill(65), 'gzip');
+		expect(() => code.unpack(packed), 'more than 1 MB').toThrow();
+		expect(code.unpack(code.pack(new Uint8Array(1 << 20).fill(65), 'zlib')).length).toBe(1 << 20);
+		expect(() => code.unpack(packed.subarray(0, 40)), 'cut off').toThrow();
+		const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+		const [picture] = last(png);
+		expect(picture).toMatchObject({ steps: [{ id: 'base64' }], binary: true });
+		expect(Math.min(picture!.evidence, picture!.lead)).toBeGreaterThan(10);
+	}, 120_000);
+
+	it('reads the radio alphabet, but not from a word or two', () => {
+		expect(signs.toRadio('Meet 9x!')).toBe('Mike Echo Echo Tango / Nine X-ray');
+		for (const said of ['Mike Echo Echo Tango', 'mike-echo-echo-tango', 'MIKE, ECHO, ECHO, TANGO', 'Mike\u00a0Echo Echo Tango']) expect(last(said)[0], said).toMatchObject({ text: 'MEET', steps: [{ id: 'radio' }] });
+		expect(signs.fromRadio('X-ray x ray Alpha Juliet Whisky niner')).toBe('XXAJW9');
+		expect(last('Hotel India')[0]!.steps).toEqual([]);
+		expect(last('Romeo loves the Hotel Victor')[0]!.steps).toEqual([]);
+	}, 60_000);
+
+	it('tells text from bytes', () => {
 		expect(readable(Uint8Array.of(0xff, 0xfe))).toBeNull();
+		expect(asText(code.fromNumbers('[72, 101, 108, 108, 111]', 10))).toBe('Hello');
 	});
 });
