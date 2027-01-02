@@ -36,6 +36,7 @@
 		"age-encryption": "^0.3.1",
 		"archive-wasm": "2.1.0",
 		"barcode-detector": "^3.2.6",
+		"csp_evaluator": "1.1.8",
 		"csso": "^5.0.5",
 		"diff": "^9.0.0",
 		"docx": "^9.16.2",

@@ -60,9 +60,22 @@ const related: Record<string, string[]> = {
 		'data.ctf-results'
 	],
 	'security.clean-link': ['dev.url', 'security.har', 'security.text-redactor', 'security.mask'],
-	'security.har': ['security.clean-link', 'security.text-redactor', 'dev.curl', 'security.mask'],
-	'security.certificate': ['security.checksum', 'security.file-type', 'dev.jwt', 'dev.base64'],
-	'dev.curl': ['security.har', 'dev.query', 'dev.format', 'dev.jwt', 'dev.url'],
+	'security.har': [
+		'security.headers',
+		'security.clean-link',
+		'security.text-redactor',
+		'dev.curl',
+		'security.mask'
+	],
+	'security.certificate': [
+		'security.headers',
+		'security.checksum',
+		'security.file-type',
+		'dev.jwt',
+		'dev.base64'
+	],
+	'security.headers': ['security.certificate', 'security.har', 'dev.curl', 'dev.jwt'],
+	'dev.curl': ['security.headers', 'security.har', 'dev.query', 'dev.format', 'dev.jwt', 'dev.url'],
 	'text.notepad': ['security.note', 'text.grammar', 'text.markdown', 'text.count'],
 	'text.grammar': ['text.count', 'text.repetition', 'text.clean', 'text.notepad'],
 	'utility.meeting': ['dev.timestamp', 'calc.duration', 'utility.timer'],
