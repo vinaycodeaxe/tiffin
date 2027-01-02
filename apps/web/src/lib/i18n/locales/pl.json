@@ -10805,7 +10805,6 @@
 	"Use an even output width in pixels.": "Użyj parzystej szerokości wyjściowej w pikselach.",
 	"Use an exact version, comparison,": "Użyj dokładnej wersji, porównania,",
 	"Use an overlap from 0 to 50 mm.": "Ustaw zakładkę do klejenia od 0 do 50 mm.",
-	"Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.": "Użyj niepodpisanego, odblokowanego oryginału. Uprawnienia to prośby do zgodnych czytników PDF, a nie gwarancja ochrony przed kopiowaniem. Ponowny zapis może unieważnić podpisy. Hasła nie można odzyskać.",
 	"Use another sheet of {name}": "Użyj innego arkusza z pliku {name}",
 	"Use as input": "Użyj jako wejścia",
 	"Use at least eight characters. Check that the recipient can open AES-encrypted ZIP files.": "Użyj co najmniej ośmiu znaków. Upewnij się, że odbiorca może otworzyć archiwum ZIP zaszyfrowane metodą AES.",

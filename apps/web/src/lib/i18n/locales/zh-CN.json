@@ -10805,7 +10805,6 @@
 	"Use an even output width in pixels.": "使用偶数输出宽度， 以像素计。",
 	"Use an exact version, comparison,": "可使用确切版本、比较条件、",
 	"Use an overlap from 0 to 50 mm.": "重叠宽度请设为 0 到 50 mm。",
-	"Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.": "请使用未签名、未加锁的原始文件。权限只是对兼容阅读器的请求，并不能保证防止复制。重写文件可能使签名失效。密码丢失后无法找回。",
 	"Use another sheet of {name}": "使用 {name} 的其他工作表",
 	"Use as input": "用作输入",
 	"Use at least eight characters. Check that the recipient can open AES-encrypted ZIP files.": "密码至少需要 8 个字符。请确认收件人能打开使用 AES 加密的 ZIP 文件。",

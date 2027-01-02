@@ -234,7 +234,7 @@
 				{tr('Add a strip only if your form asks for one. Many forms want a photo without text.')}
 			</p>
 			<label>
-				{tr('Name')}
+				{tr('Full name')}
 				<input
 					class="input"
 					dir="auto"

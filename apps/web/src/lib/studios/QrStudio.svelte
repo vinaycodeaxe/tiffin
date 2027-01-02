@@ -334,7 +334,7 @@
 					</p>
 				{:else if kind === 'contact'}
 					<label class="field">
-						<span class="label">{tr('Name')}</span><input
+						<span class="label">{tr('Full name')}</span><input
 							class="input"
 							bind:value={contact.name}
 							autocomplete="off"
@@ -602,7 +602,7 @@
 											<dd><bdi>{pay.asks}</bdi></dd>
 										{/if}
 										{#if pay.note}
-											<dt>{tr('Note')}</dt>
+											<dt>{tr('Payment note')}</dt>
 											<dd>{pay.note}</dd>
 										{/if}
 									</dl>

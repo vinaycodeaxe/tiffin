@@ -117,7 +117,7 @@ it('the other tools change signed PDFs too, and what the signature shows stays',
 		['password and back', await unlock(await protect([signed], { password: 'mango' }, context), { password: 'mango' }, ctx())],
 		['metadata', await scrub([signed], {}, context)]
 	];
-	expect(important).toEqual(results.map(() => SIGNED_COPY));
+	expect(important).toEqual(results.map(([name]) => (name === 'merge' ? expect.stringMatching(/^At least one of these PDFs is digitally signed\. In the merged PDF/) : SIGNED_COPY)));
 	const { report, bytes: repaired } = await repairPdf(original, 'notice.pdf');
 	expect([report.outcome, ...report.notes]).toEqual(['healthy', SIGNED_COPY]);
 	results.push(

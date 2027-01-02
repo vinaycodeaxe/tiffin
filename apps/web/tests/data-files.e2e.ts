@@ -96,7 +96,7 @@ test('merges Excel and CSV files by column name and keeps every digit @smoke', a
 	const [name, xlsx] = await save(page, 'Save merged table');
 	expect(name).toBe('merged.xlsx');
 	expect(cells(xlsx)).toMatchObject({
-		A1: 'Source',
+		A1: 'Source file',
 		B1: 'Order ID',
 		A2: 'march.xlsx',
 		B2: '00042',
@@ -108,7 +108,7 @@ test('merges Excel and CSV files by column name and keeps every digit @smoke', a
 	await tab(page, 'CSV').click();
 	const [, text] = await save(page, 'Save merged table');
 	expect(text.toString()).toBe(
-		'Source,Order ID,City,Paid on,Amount\r\nmarch.xlsx,00042,Pune,2026-03-04,1250.5\r\napril.csv,1234567890123456789,नागपुर,,99.90\r\n'
+		'Source file,Order ID,City,Paid on,Amount\r\nmarch.xlsx,00042,Pune,2026-03-04,1250.5\r\napril.csv,1234567890123456789,नागपुर,,99.90\r\n'
 	);
 	await tab(page, 'A sheet for each').click();
 	const [, together] = await save(page, 'Save workbook');
@@ -457,7 +457,7 @@ test('reads Parquet rows from later row groups and saves only the chosen columns
 	await picker(page).setInputFiles(upload('duckdb.parquet', fixture('duckdb.parquet')));
 	await expect(page.getByText('Rows 1 to 100 of 2,100')).toBeVisible();
 	await page.getByRole('spinbutton', { name: 'Go to row' }).fill('2090');
-	await button(page, 'Go').click();
+	await button(page, 'Jump').click();
 	await expect(page.getByText('Rows 2,090 to 2,100 of 2,100')).toBeVisible();
 	const rows = page.getByRole('region', { name: 'Rows of duckdb.parquet' });
 	await expect(rows.getByRole('row').nth(1)).toContainText('row 2089');
@@ -486,7 +486,7 @@ test('reads Parquet rows from later row groups and saves only the chosen columns
 	);
 	await expect(page.getByRole('alert')).toContainText('Couldn’t read rows 1 to 100');
 	await page.getByRole('spinbutton', { name: 'Go to row' }).fill('2090');
-	await button(page, 'Go').click();
+	await button(page, 'Jump').click();
 	await expect(page.getByRole('region', { name: 'Rows of broken.parquet' })).toContainText(
 		'row 2089'
 	);

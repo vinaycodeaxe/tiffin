@@ -468,12 +468,12 @@ describe('pdf metadata', () => {
 
 describe('scrub tool', () => {
 	it('cleans photos and reports what it removed', async () => {
-		expect(photoFindings(readMetadata(jpegWithGps())).map((f) => f.label)).toEqual(['GPS location', 'Camera']);
+		expect(photoFindings(readMetadata(jpegWithGps())).map((f) => f.label)).toEqual(['GPS location', 'Camera model']);
 		const logs: string[] = [];
 		const [out] = await scrub([file('trip.jpg', 'image/jpeg', jpegWithGps() as BlobPart)], { keepColor: true }, ctx(logs));
 		expect(out!.name).toBe('trip.jpg');
 		expect(await inspectBytes(new Uint8Array(await out!.blob.arrayBuffer()), 'image/jpeg', 'trip.jpg')).toEqual([]);
-		expect(logs[0]).toBe('trip.jpg: removed GPS location, Camera');
+		expect(logs[0]).toBe('trip.jpg: removed GPS location, Camera model');
 		const [doc] = await scrub([file('plan.docx', DOCX, makeDocx() as BlobPart)], {}, ctx());
 		expect(said(await inspectBytes(new Uint8Array(await doc!.blob.arrayBuffer()), DOCX, 'plan.docx'))).toEqual(['– Tracked changes: 1', '– Comments in the document: 1']);
 		await expect(scrub([file('x.txt', 'text/plain', 'hi')], {}, ctx())).rejects.toThrow(/isn’t a PDF/);

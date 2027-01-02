@@ -1,7 +1,6 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { phrase, ToolError, type RunFn } from '@tiffin/core';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
-import { SIGNED_COPY } from '../lib/pdf-review';
 import { flattenSignatures } from '../lib/pdf-signatures';
 import { bytesOf, makeFile, str, throwIfAborted, u8Part } from '../lib/util';
 
@@ -29,7 +28,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	if (total === 0) throw new ToolError('Those PDFs have no pages to merge.');
 	ctx.progress(0.95, 'Writing merged PDF');
 	const bytes = await savePdf(out);
-	if (signed) ctx.log(SIGNED_COPY, true);
+	if (signed) ctx.log('At least one of these PDFs is digitally signed. In the merged PDF, its signature can’t be verified any more. Keep the originals, too.', true);
 	let name = str(params.name, 'merged.pdf').trim() || 'merged.pdf';
 	if (!/\.pdf$/i.test(name)) name += '.pdf';
 	return [makeFile(name, PDF_MIME, u8Part(bytes))];

@@ -86,7 +86,7 @@
 	onreset={() => (details = blankSignature())}
 >
 	<label>
-		{tr('Name')}
+		{tr('Full name')}
 		<input class="input" autocomplete="name" maxlength="120" bind:value={details.name} />
 	</label>
 	<div class="fields">

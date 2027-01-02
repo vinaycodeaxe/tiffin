@@ -10805,7 +10805,6 @@
 	"Use an even output width in pixels.": "అవుట్‌పుట్ వెడల్పు పిక్సెళ్లలో సరి సంఖ్యగా ఉండాలి.",
 	"Use an exact version, comparison,": "వీటిలో ఒకటి వాడండి: ఖచ్చితమైన వెర్షన్, పోలిక,",
 	"Use an overlap from 0 to 50 mm.": "ఓవర్‌ల్యాప్ 0 నుంచి 50 mm వరకు ఇవ్వండి.",
-	"Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.": "సంతకం లేని, లాక్ లేని అసలు ఫైల్‌ను వాడండి. అనుమతులు వాటికి అనుకూలమైన రీడర్‌లకు చేసే అభ్యర్థనలు మాత్రమే, కాపీ చేయకుండా ఆపే హామీ కాదు. తిరిగి రాస్తే సంతకాలు చెల్లకపోవచ్చు. పాస్‌వర్డ్‌ను తిరిగి పొందలేరు.",
 	"Use another sheet of {name}": "{name}లోని మరో షీట్‌ను వాడండి",
 	"Use as input": "ఇన్పుట్గా ఉపయోగించండి",
 	"Use at least eight characters. Check that the recipient can open AES-encrypted ZIP files.": "కనీసం ఎనిమిది అక్షరాలు వాడండి. అందుకునే వారు AESతో ఎన్‌క్రిప్ట్ చేసిన ZIPలను తెరవగలరో చూడండి.",

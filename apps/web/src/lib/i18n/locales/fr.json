@@ -10805,7 +10805,6 @@
 	"Use an even output width in pixels.": "Utilisez une largeur de sortie paire, en pixels.",
 	"Use an exact version, comparison,": "Utiliser une version exacte, une comparaison,",
 	"Use an overlap from 0 to 50 mm.": "Utilisez un chevauchement de 0 à 50 mm.",
-	"Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.": "Utilisez un original non signé et déverrouillé. Les autorisations sont des demandes adressées aux lecteurs compatibles, pas une garantie contre la copie. La réécriture peut invalider les signatures. Il est impossible de récupérer le mot de passe.",
 	"Use another sheet of {name}": "Utiliser une autre feuille de {name}",
 	"Use as input": "Utiliser comme entrée",
 	"Use at least eight characters. Check that the recipient can open AES-encrypted ZIP files.": "Utilisez au moins huit caractères. Vérifiez que le destinataire peut ouvrir les ZIP chiffrés en AES.",

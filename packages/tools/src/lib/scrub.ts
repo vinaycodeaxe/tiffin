@@ -43,7 +43,7 @@ export function photoFindings(m: ExifSummary): Finding[] {
 	const out: Finding[] = [];
 	const add = (label: string, value: UiMessage | undefined) => value && out.push({ label, value });
 	if (m.gps) add(uiLabel('GPS location'), `${m.gps.lat.toFixed(5)}, ${m.gps.lon.toFixed(5)}`);
-	add('Camera', m.camera);
+	add(uiLabel('Camera model'), m.camera);
 	add(uiLabel('Lens'), m.lens);
 	add(uiLabel('Camera serial number'), m.serial);
 	add(uiLabel('Date taken'), m.date);

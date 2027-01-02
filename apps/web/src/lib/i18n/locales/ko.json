@@ -10805,7 +10805,6 @@
 	"Use an even output width in pixels.": "출력 너비는 짝수 픽셀로 입력하세요.",
 	"Use an exact version, comparison,": "사용할 수 있는 형식: 정확한 버전, 비교식,",
 	"Use an overlap from 0 to 50 mm.": "겹치는 폭은 0~50 mm로 입력하세요.",
-	"Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.": "서명되지 않고 잠겨 있지 않은 원본을 사용하세요. 권한은 호환되는 리더에 요청하는 것이며 복사를 막는다고 보장하지 않습니다. 다시 쓰면 서명이 무효화될 수 있습니다. 비밀번호는 복구할 수 없습니다.",
 	"Use another sheet of {name}": "{name}의 다른 시트 사용",
 	"Use as input": "입력으로 사용",
 	"Use at least eight characters. Check that the recipient can open AES-encrypted ZIP files.": "암호는 8자 이상으로 설정하세요. 받는 사람이 AES로 암호화한 ZIP을 열 수 있는지 확인하세요.",

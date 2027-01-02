@@ -11,7 +11,7 @@ export const SECRET_LABELS: Record<SecretKind, string> = {
 	cookie: uiLabel('Cookie'),
 	password: uiLabel('Password'),
 	key: uiLabel('API key'),
-	signature: uiLabel('Signature'),
+	signature: uiLabel('Digital signature'),
 	session: uiLabel('Session ID'),
 	code: uiLabel('One-time code')
 };

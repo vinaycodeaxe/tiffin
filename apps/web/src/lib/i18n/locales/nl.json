@@ -10805,7 +10805,6 @@
 	"Use an even output width in pixels.": "Gebruik een even getal voor de uitvoerbreedte in pixels.",
 	"Use an exact version, comparison,": "Gebruik een exacte versie, vergelijking,",
 	"Use an overlap from 0 to 50 mm.": "Gebruik een overlap van 0 tot 50 mm.",
-	"Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.": "Gebruik een niet-ondertekend, ontgrendeld origineel. Machtigingen zijn verzoeken aan compatibele lezers, geen garantie tegen kopiëren. Herschrijven kan handtekeningen ongeldig maken. Een wachtwoord kan niet worden hersteld.",
 	"Use another sheet of {name}": "Ander werkblad van {name} gebruiken",
 	"Use as input": "Gebruik als invoer",
 	"Use at least eight characters. Check that the recipient can open AES-encrypted ZIP files.": "Gebruik minstens acht tekens. Controleer of de ontvanger met AES versleutelde ZIP-bestanden kan openen.",

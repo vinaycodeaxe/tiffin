@@ -63,7 +63,7 @@
 	/** The column that each one goes into, by key, or null for one that's left out. */
 	const choices = new SvelteMap<string, string | null>();
 	let withSource = $state(true);
-	let sourceName = $state(tr('Source'));
+	let sourceName = $state(tr('Source file'));
 	let format = $state<TableFormat>('xlsx');
 	let safe = $state(true);
 	/** Columns that aren't in every table, and the tables they were looked for in. */

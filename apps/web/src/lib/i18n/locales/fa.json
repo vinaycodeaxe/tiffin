@@ -10805,7 +10805,6 @@
 	"Use an even output width in pixels.": "عرض خروجی را عددی زوج بر حسب پیکسل وارد کنید.",
 	"Use an exact version, comparison,": "استفاده کنید از نسخهٔ دقیق، مقایسه،",
 	"Use an overlap from 0 to 50 mm.": "هم‌پوشانی را از 0 تا 50 mm وارد کنید.",
-	"Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.": "از نسخهٔ اصلی بدون امضای دیجیتال و بدون قفل استفاده کنید. مجوزها درخواست‌هایی از برنامه‌های سازگار هستند، نه تضمینی در برابر کپی کردن. بازنویسی می‌تواند امضاها را نامعتبر کند. امکان بازیابی گذرواژه وجود ندارد.",
 	"Use another sheet of {name}": "استفاده از برگهٔ دیگری از {name}",
 	"Use as input": "استفاده به عنوان ورودی",
 	"Use at least eight characters. Check that the recipient can open AES-encrypted ZIP files.": "از دست‌کم هشت نویسه استفاده کنید. مطمئن شوید گیرنده می‌تواند ZIP رمزگذاری‌شده با AES را باز کند.",

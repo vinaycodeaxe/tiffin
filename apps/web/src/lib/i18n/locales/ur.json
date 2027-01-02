@@ -10805,7 +10805,6 @@
 	"Use an even output width in pixels.": "آؤٹ پٹ کی چوڑائی پکسلز میں جفت عدد رکھیں۔",
 	"Use an exact version, comparison,": "ایک درست ورژن، موازنہ استعمال کریں،",
 	"Use an overlap from 0 to 50 mm.": "اوورلیپ 0 سے 50 mm تک رکھیں۔",
-	"Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.": "غیر دستخط شدہ اور بغیر لاک والی اصل فائل استعمال کریں۔ اجازتیں مطابقت رکھنے والے PDF ریڈرز کے لیے صرف درخواستیں ہیں، نقل سے بچاؤ کی ضمانت نہیں۔ دوبارہ لکھنے سے دستخط کالعدم ہو سکتے ہیں۔ پاس ورڈ بحال نہیں کیا جا سکتا۔",
 	"Use another sheet of {name}": "{name} کی کوئی دوسری شیٹ استعمال کریں",
 	"Use as input": "بطور ان پٹ استعمال کریں",
 	"Use at least eight characters. Check that the recipient can open AES-encrypted ZIP files.": "کم از کم آٹھ حروف استعمال کریں۔ یقینی بنائیں کہ وصول کنندہ AES سے انکرپٹ کی گئی ZIP کھول سکتا ہے۔",

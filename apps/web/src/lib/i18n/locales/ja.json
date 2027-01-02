@@ -10805,7 +10805,6 @@
 	"Use an even output width in pixels.": "出力の幅は、偶数のピクセル数にしてください。",
 	"Use an exact version, comparison,": "使える形式: 厳密なバージョン、比較、",
 	"Use an overlap from 0 to 50 mm.": "のりしろは 0～50 mm にしてください。",
-	"Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.": "署名されておらず、ロックされていない元のファイルを使用してください。権限は、対応している PDF リーダーへの要請であり、コピーの防止を保証するものではありません。書き換えると署名が無効になることがあります。パスワードの復元はできません。",
 	"Use another sheet of {name}": "{name} の別のシートを使う",
 	"Use as input": "入力として使う",
 	"Use at least eight characters. Check that the recipient can open AES-encrypted ZIP files.": "パスワードは8文字以上にしてください。受信者がAES暗号化ZIPを開けるか確認してください。",

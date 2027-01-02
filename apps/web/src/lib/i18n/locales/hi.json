@@ -10805,7 +10805,6 @@
 	"Use an even output width in pixels.": "आउटपुट की चौड़ाई पिक्सेल में सम संख्या रखें।",
 	"Use an exact version, comparison,": "एक सटीक संस्करण, तुलना का उपयोग करें,",
 	"Use an overlap from 0 to 50 mm.": "ओवरलैप 0 से 50 mm तक रखें।",
-	"Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.": "बिना हस्ताक्षर वाली और बिना लॉक की मूल फ़ाइल इस्तेमाल करें। अनुमतियाँ सिर्फ़ उन्हें मानने वाले PDF रीडर के लिए अनुरोध हैं, कॉपी होने से रोकने की गारंटी नहीं। फ़ाइल दोबारा लिखने से हस्ताक्षर अमान्य हो सकते हैं। पासवर्ड वापस नहीं पाया जा सकता।",
 	"Use another sheet of {name}": "{name} की दूसरी शीट इस्तेमाल करें",
 	"Use as input": "इनपुट के रूप में उपयोग करें",
 	"Use at least eight characters. Check that the recipient can open AES-encrypted ZIP files.": "कम से कम आठ अक्षर रखें। जाँच लें कि प्राप्तकर्ता AES से एन्क्रिप्ट की गई ZIP खोल सकता है।",

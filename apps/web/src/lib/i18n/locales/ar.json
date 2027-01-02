@@ -10805,7 +10805,6 @@
 	"Use an even output width in pixels.": "استخدم عددًا زوجيًا من البكسلات لعرض الناتج.",
 	"Use an exact version, comparison,": "استخدم نسخة دقيقة، مقارنة،",
 	"Use an overlap from 0 to 50 mm.": "استخدم تداخلًا من 0 إلى 50 mm.",
-	"Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.": "استخدم ملفًا أصليًا غير موقّع وغير مقفل. الأذونات مجرد طلبات لبرامج القراءة المتوافقة، وليست ضمانًا ضد النسخ. قد تُبطل إعادة الكتابة التوقيعات. لا يمكن استرداد كلمة المرور.",
 	"Use another sheet of {name}": "استخدام ورقة عمل أخرى من {name}",
 	"Use as input": "استخدم كمدخلات",
 	"Use at least eight characters. Check that the recipient can open AES-encrypted ZIP files.": "استخدم ثمانية أحرف على الأقل. تأكد من أن المستلم يستطيع فتح ملفات ZIP المشفّرة باستخدام AES.",

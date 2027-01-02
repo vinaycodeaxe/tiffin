@@ -277,7 +277,7 @@
 								inputmode="numeric"
 								bind:value={wanted}
 							/>
-							<Button type="submit">{tr('Go')}</Button>
+							<Button type="submit">{tr('Jump')}</Button>
 						</form>
 					{/if}
 					{#if page}<p class="hint muted">{tr('∅ is NULL. "" is empty text.')}</p>{/if}
