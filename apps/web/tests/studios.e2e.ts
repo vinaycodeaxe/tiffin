@@ -102,7 +102,7 @@ test.describe('studios', () => {
 		await page.getByRole('radio', { name: 'Create' }).click();
 		await page.getByLabel('Amount in ₹ (optional)').fill('1,250.5');
 		await page.getByLabel('Note (optional)').fill('Table 4');
-		await expect(await scan()).toContainText(/₹1,250\.50\s*Note\s*Table 4/);
+		await expect(await scan()).toContainText(/₹1,250\.50\s*Payment note\s*Table 4/);
 	});
 
 	test('QR and 2FA: a camera allowed only after moving on is turned off again', async ({
