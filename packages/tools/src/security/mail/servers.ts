@@ -21,6 +21,8 @@ export interface Hop {
 	took: number | null;
 	/** Written by the mail provider of whoever received it, so the sender can't have made it up. */
 	trusted: boolean;
+	/** Without encryption, and over the internet rather than inside one company. */
+	open: boolean;
 }
 
 const IPV4 = /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.]*[a-z])/i;
@@ -35,7 +37,7 @@ const isHost = (text: string) => new RegExp(`^${HOST.source}$`, 'i').test(text) 
 /** A name that means something outside of one company. */
 const isPublic = (text: string) => isHost(text) && !/\.(?:local|localdomain|internal|lan|corp|home|intranet|private|arpa|domain)\.?$/i.test(text);
 
-function hopIn(line: string): Omit<Hop, 'took' | 'trusted'> {
+function hopIn(line: string): Omit<Hop, 'took' | 'trusted' | 'open'> {
 	const value = line.length > LONGEST ? `${line.slice(0, LONGEST)};${line.slice(-100)}` : line;
 	const semicolon = value.lastIndexOf(';');
 	const time = timeIn(semicolon < 0 ? value : value.slice(semicolon + 1)) ?? timeIn(value);
@@ -77,7 +79,7 @@ export function routeOf(headers: readonly Header[]): Hop[] {
 	let provider = '';
 	let trusted = true;
 	const marked = hops.map((hop): Hop => {
-		const own = { ...hop, took: null, trusted };
+		const own = { ...hop, took: null, trusted, open: hop.encrypted === false && hop.ip !== '' && !isPrivate(hop.ip) };
 		if (!trusted) return own;
 		if (isPublic(hop.by)) {
 			provider ||= companyOf(hop.by);

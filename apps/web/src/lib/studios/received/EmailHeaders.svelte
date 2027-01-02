@@ -3,13 +3,7 @@
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
-	import {
-		isOpen,
-		type Analysis,
-		type Party,
-		type Row,
-		type State
-	} from '@tiffin/tools/security/mail/analyse';
+	import type { Analysis, Party, Row, State } from '@tiffin/tools/security/mail/analyse';
 	import type { Signature, Verdict } from '@tiffin/tools/security/mail/dkim';
 	import type { Hop } from '@tiffin/tools/security/mail/servers';
 	import { makeFile } from '@tiffin/tools/lib/util';
@@ -277,7 +271,7 @@
 					{/if}
 					{#if hop.encrypted}
 						· {tr('Encrypted')}{hop.tls ? ` (${hop.tls})` : ''}
-					{:else if isOpen(hop)}
+					{:else if hop.open}
 						· {tr('Not encrypted')}
 					{/if}
 				</small>

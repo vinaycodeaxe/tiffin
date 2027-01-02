@@ -4,7 +4,7 @@ import { loadPostalMime, type Person } from '../../lib/email';
 import { isSameText, signaturesIn, type Signature } from './dkim';
 import { UNSEEN } from '../unseen';
 import { all, domainOf, first, organisation, sameOwner, timeIn, type Mail } from './headers';
-import { handover, isPrivate, MOST_HOPS, providerIn, resultsOf, routeOf, type Hop, type Result } from './servers';
+import { handover, MOST_HOPS, providerIn, resultsOf, routeOf, type Hop, type Result } from './servers';
 import { scoresIn, type Score } from './spam';
 
 export interface Party {
@@ -212,6 +212,3 @@ export async function analyse(mail: Mail, isPasted = false): Promise<Analysis> {
 		rows: unique(trusted, domain), claims, signatures, same, whole: mail.body !== null, pasted: isPasted, scores, signs, headers: headers.map(({ name, value }) => ({ name, value: words(value) }))
 	};
 }
-
-/** What's worth saying about a server on the way: unencrypted over the internet, not inside one company. */
-export const isOpen = ({ encrypted, ip }: Hop): boolean => encrypted === false && ip !== '' && !isPrivate(ip);
