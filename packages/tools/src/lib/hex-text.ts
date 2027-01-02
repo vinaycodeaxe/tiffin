@@ -58,11 +58,24 @@ export function writeBytes(bytes: Uint8Array, format: ByteFormat, start = 0): st
 
 const pairs = (digits: string) => Uint8Array.from({ length: digits.length / 2 }, (_, i) => parseInt(digits.slice(i * 2, i * 2 + 2), 16));
 
+/** The same bytes over and over, `length` of them in all. */
+export function repeated(bytes: Uint8Array, length: number): Uint8Array<ArrayBuffer> {
+	const out = new Uint8Array(length);
+	out.set(bytes.subarray(0, length));
+	// What's there already, so twice as many each time.
+	for (let done = bytes.length; done && done < length; done *= 2) out.copyWithin(done, 0, done);
+	return out;
+}
+
+/** A star in a dump stands for any number of lines. A phone can take as many bytes as this. */
+const DUMP_MOST = 64 * 1024 * 1024;
+
 /** The bytes in what `xxd` or `hexdump -C` wrote: each line says where it starts, so it's easy to tell. */
 function readDump(text: string): Uint8Array | null {
-	const out: number[] = [];
+	const parts: Uint8Array[] = [];
 	let first: number | undefined;
-	let last: number[] = [];
+	let size = 0;
+	let last = new Uint8Array(0);
 	let again = false;
 	for (const line of text.split('\n')) {
 		if (!line.trim()) continue;
@@ -75,15 +88,27 @@ function readDump(text: string): Uint8Array | null {
 		const at = parseInt(place, 16);
 		first ??= at;
 		// Lines like the one before are left out, with a star in their place.
-		while (again && last.length && first + out.length < at) out.push(...last);
+		const missing = at - first - size;
+		if (again && missing > 0 && missing % last.length === 0) {
+			if (at - first > DUMP_MOST) return null;
+			parts.push(repeated(last, missing));
+			size += missing;
+		}
 		again = false;
-		if (at !== first + out.length) return null;
+		if (at !== first + size) return null;
 		const digits = (colon ? rest.trimStart().split(/\s\s/)[0]! : rest.split('|')[0]!).replace(/\s/g, '');
 		if (!/^([\da-f]{2})*$/i.test(digits)) return null;
-		last = [...pairs(digits)];
-		out.push(...last);
+		last = pairs(digits);
+		parts.push(last);
+		size += last.length;
 	}
-	return out.length ? Uint8Array.from(out) : null;
+	const out = new Uint8Array(size);
+	let to = 0;
+	for (const part of parts) {
+		out.set(part, to);
+		to += part.length;
+	}
+	return size ? out : null;
 }
 
 /** Typed or pasted hex, however it's written: 4D5A, 4d 5a, 0x4D, 0x5A, \x4d\x5a, 4D:5A or a dump. Nothing when it isn't hex. */

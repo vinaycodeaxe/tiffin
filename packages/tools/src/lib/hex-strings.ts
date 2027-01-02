@@ -53,9 +53,9 @@ const starts = Uint8Array.from({ length: 256 }, (_, byte) => ((byte >= 32 && byt
 let pairs: Uint16Array | undefined;
 const NEITHER = NONE * 257;
 
-function pairKinds(): Uint16Array {
+function pairKinds(most = 0x3100): Uint16Array {
 	const table = new Uint16Array(0x10000).fill(NEITHER);
-	for (let code = 0; code < 0x3100; code++) {
+	for (let code = 0; code < most; code++) {
 		// Chinese, Japanese and Korean fill most of the numbers there are, so that any bytes look like them.
 		if (code >= 0x2100 && code < 0x3000) continue;
 		const swapped = ((code & 255) << 8) | (code >> 8);
@@ -71,17 +71,20 @@ class Run {
 	count = 0;
 	last = COMMON;
 	more = false;
-	/** Where it starts in the file, and what earlier windows have of it. */
+	/** Where it starts in the file, what earlier windows have of it, and whether that's only its beginning. */
 	start = 0;
 	text = '';
+	cut = false;
+	/** Up to where the file has been read. */
+	private read = 0;
 	private room = true;
 	private readonly decoder: TextDecoder;
 
 	constructor(
 		readonly encoding: 'utf-8' | 'utf-16le' | 'utf-16be',
 		private readonly least: number,
-		/** Takes a text that's long enough. Returns whether there's room for more of them. */
-		private readonly found: (run: Run, end: number) => boolean
+		/** Takes a text that's long enough, and its bytes if the window has all of them. Returns whether there's room for more of them. */
+		private readonly found: (run: Run, end: number, bytes?: Uint8Array) => boolean
 	) {
 		this.decoder = new TextDecoder(encoding, { ignoreBOM: true });
 	}
@@ -92,10 +95,13 @@ class Run {
 		if (count) this.take(bytes, from, to);
 		this.count = count;
 		this.last = last;
+		this.read = zero + to;
 	}
 
 	private take(bytes: Uint8Array, from: number, to: number): void {
-		if (this.room && this.text.length < STRING_LENGTH) this.text += this.decoder.decode(bytes.subarray(from, Math.min(to, from + STRING_LENGTH * 4)));
+		const end = this.room && this.text.length < STRING_LENGTH ? Math.min(to, from + STRING_LENGTH * 4) : from;
+		this.text += this.decoder.decode(bytes.subarray(from, end));
+		this.cut ||= end < to;
 	}
 
 	/** It ends at `to`, and its part in this window starts at `from`. */
@@ -103,15 +109,16 @@ class Run {
 		if (count >= this.least) {
 			if (!this.count) this.start = zero + from;
 			this.take(bytes, from, to);
-			this.room = this.found(this, zero + to);
+			this.room = this.found(this, zero + to, this.count ? undefined : bytes.subarray(from, to));
 		}
 		this.count = 0;
 		this.text = '';
+		this.cut = false;
 	}
 
-	/** The file ends. */
-	finish(size: number): void {
-		if (this.count >= this.least) this.found(this, size);
+	/** The file ends, perhaps with a byte that's too few for a letter. */
+	finish(): void {
+		if (this.count >= this.least) this.found(this, this.read);
 	}
 }
 
@@ -144,17 +151,19 @@ function likely(text: string): boolean {
 	});
 }
 
-/** Finds text of at least `least` letters. */
-export async function strings(blob: Blob, least: number, progress?: (done: number) => void): Promise<Strings> {
+/** Finds text of at least `least` letters. With `ascii`, any other letter ends it. */
+export async function strings(blob: Blob, least: number, progress?: (done: number) => void, ascii = false): Promise<Strings> {
 	const places = new Places();
 	const texts: string[] = [];
 	let rest = 0;
+	/** Long texts that are only good in parts, and go over the edge of a window or up to the end of the file. */
+	const again: [start: number, end: number, wide: boolean][] = [];
 	const add = (at: number, length: number, kind: number, text: string) => {
 		if (!text.trim()) return;
 		places.add(at, length, kind);
 		texts.push(text);
 	};
-	const found = ({ encoding, more, start, text }: Run, end: number): boolean => {
+	const found = ({ encoding, more, start, text, cut }: Run, end: number, bytes?: Uint8Array): boolean => {
 		// Some of them go again below.
 		if (texts.length >= STRINGS_MOST * 1.5) {
 			rest++;
@@ -165,12 +174,17 @@ export async function strings(blob: Blob, least: number, progress?: (done: numbe
 		if (wide ? !/[^\x00-\x7f]/.test(text) : !more) add(start, end - start, plain, text);
 		else if (likely(text)) add(start, end - start, wide ? plain : 1, text);
 		// Something beside it only looked like a letter. What's ASCII can still be good.
-		else
-			for (const part of text.split(/([^\x00-\x7f]+)/)) {
+		else if (cut && !bytes) again.push([start, end, wide]);
+		else {
+			const decoder = new TextDecoder(encoding);
+			let at = 0;
+			for (const part of (cut ? decoder.decode(bytes) : text).split(/([^\x00-\x7f]+)/)) {
 				const size = wide ? part.length * 2 : new TextEncoder().encode(part).length;
-				if (part.length >= least && part.charCodeAt(0) < 128) add(start, size, plain, part);
-				start += size;
+				// A piece of a long string would keep all of it in memory.
+				if (part.length >= least && part.charCodeAt(0) < 128) add(start + at, size, plain, cut ? decoder.decode(bytes!.subarray(at, at + Math.min(size, STRING_LENGTH * 4))) : part);
+				at += size;
 			}
+		}
 		return true;
 	};
 	const utf8 = new Run('utf-8', least, found);
@@ -178,18 +192,31 @@ export async function strings(blob: Blob, least: number, progress?: (done: numbe
 	const wide = [0, 1].map((odd) => ({ odd, little: new Run('utf-16le', least, found), big: new Run('utf-16be', least, found) }));
 	/** How far the last letter of a window reaches into the next one. */
 	let over = 0;
-	pairs ??= pairKinds();
+	const table = ascii ? pairKinds(128) : (pairs ??= pairKinds());
 
 	for await (const { at: zero, bytes, to } of windows(blob, { after: 4, progress })) {
-		over = readUtf8(utf8, zero, bytes, over, to) - to;
-		for (const { odd, little, big } of wide) readUtf16(little, big, pairs, zero, bytes, odd, to);
+		over = readUtf8(utf8, zero, bytes, over, to, ascii) - to;
+		for (const { odd, little, big } of wide) readUtf16(little, big, table, zero, bytes, odd, to);
 	}
-	for (const run of [utf8, ...wide.flatMap(({ little, big }) => [little, big])]) run.finish(blob.size);
+	for (const run of [utf8, ...wide.flatMap(({ little, big }) => [little, big])]) run.finish();
+	for (const [start, end, isWide] of again) {
+		const parts = await strings(blob.slice(start, end), least, undefined, true);
+		// What else the same bytes can be is known already.
+		for (const [i, text] of parts.text.entries()) if (parts.kind[i]! > 1 === isWide) add(start + parts.at[i]!, parts.length[i]!, parts.kind[i]!, text);
+		rest += parts.total - parts.text.length;
+	}
 	return ordered(places, texts, rest);
 }
 
+/** Everything that one of them says, also what its `text` leaves out, for a file in UTF-8. */
+export async function wholeText(blob: Blob, { at, length, kind, text }: Strings, i: number): Promise<BlobPart> {
+	if (text[i]!.length < STRING_LENGTH) return text[i]!;
+	const part = blob.slice(at[i], at[i]! + length[i]!);
+	return kind[i]! < 2 ? part : new TextDecoder(kind[i] === 2 ? 'utf-16le' : 'utf-16be').decode(await part.arrayBuffer());
+}
+
 /** Reads a window, and says where its last letter ends. */
-function readUtf8(run: Run, zero: number, bytes: Uint8Array, at: number, to: number): number {
+function readUtf8(run: Run, zero: number, bytes: Uint8Array, at: number, to: number, ascii: boolean): number {
 	let { count, last } = run;
 	let from = at;
 	while (at < to) {
@@ -211,7 +238,7 @@ function readUtf8(run: Run, zero: number, bytes: Uint8Array, at: number, to: num
 		}
 		let kind = NONE;
 		let length = 1;
-		if (sort === 2) {
+		if (sort === 2 && !ascii) {
 			const byte = bytes[at]!;
 			length = byte < 0xe0 ? 2 : byte < 0xf0 ? 3 : 4;
 			let code = byte & (0xff >> (length + 1));
@@ -285,7 +312,7 @@ function ordered(places: Places, texts: string[], rest: number): Strings {
 	const { at, length, kind } = places.listed();
 	const order = [...texts.keys()].sort((a, b) => at[a]! - at[b]!);
 	// Read wrongly, text has a letter fewer, or one that's hardly ever beside the others.
-	const fit = (i: number) => texts[i]!.length - (texts[i]!.match(/[\x80-\u024f]/g)?.length ?? 0);
+	const fit = (i: number) => length[i]! / 2 - (texts[i]!.match(/[\x80-\u024f]/g)?.length ?? 0);
 	const overlap = (i: number, other: number | undefined) => other !== undefined && at[i]! < at[other]! + length[other]!;
 	const wide = order.filter((i) => kind[i]! > 1);
 	/** The winners where several overlap. Between zeros both ends fit, and then `big` decides. */
@@ -304,7 +331,7 @@ function ordered(places: Places, texts: string[], rest: number): Strings {
 	const kept = order.filter((i) => kind[i]! < 2 || winners.has(i));
 	const listed = kept.slice(0, STRINGS_MOST);
 	return {
-		at: Float64Array.from(listed, (i) => at[i]!), length: Uint32Array.from(listed, (i) => length[i]!), kind: Uint8Array.from(listed, (i) => kind[i]!),
+		at: Float64Array.from(listed, (i) => at[i]!), length: Float64Array.from(listed, (i) => length[i]!), kind: Uint8Array.from(listed, (i) => kind[i]!),
 		text: Array.from(listed, (i) => texts[i]!.slice(0, STRING_LENGTH)), total: kept.length + rest
 	};
 }

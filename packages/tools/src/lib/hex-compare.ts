@@ -4,11 +4,13 @@ import { Places } from './byte-windows';
 export interface Differences {
 	/** Where they start, in the first file, and how many bytes they have. Differences with fewer than 8 equal bytes between them are one. */
 	at: Float64Array;
-	length: Uint32Array;
+	length: Float64Array;
 	/** All there are. The list ends after the first `DIFFERENCES_MOST`. */
 	total: number;
 	/** How many bytes differ where both files have some. */
 	bytes: number;
+	/** How many bytes only one of them has, in front of or behind what both have. */
+	alone: number;
 }
 export const DIFFERENCES_MOST = 100_000;
 
@@ -55,7 +57,7 @@ export async function compare(first: Blob, second: Blob, shift = 0, progress?: (
 	}
 	end();
 	const { at, length } = places.listed();
-	return { at, length, total, bytes };
+	return { at, length, total, bytes, alone: first.size + second.size - 2 * Math.max(0, to - from) };
 }
 
 const SAMPLE = 32;

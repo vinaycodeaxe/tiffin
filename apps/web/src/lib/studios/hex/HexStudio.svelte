@@ -48,7 +48,7 @@
 	const downloads = studioDownloads();
 	const scans = {
 		find: new Scan<Found>(),
-		strings: new Scan<Texts>(),
+		strings: new Scan<Texts & { blob: Blob }>(),
 		parts: new Scan<FileParts>(),
 		randomness: new Scan<Measured>(),
 		compare: new Scan<Differences>()
@@ -72,6 +72,8 @@
 	let goField = $state<HTMLInputElement>();
 	let findField = $state<HTMLInputElement>();
 	let finder = $state<{ step: (by: -1 | 1) => void }>();
+	/** What was copied last. Its text can't tell a zero from a full stop, so pasting the same text takes the bytes. */
+	let copied: { text: string; bytes: Uint8Array } | undefined;
 
 	const columns = $derived(wanted === 'auto' ? (width < 540 ? 8 : 16) : Number(wanted));
 	const marked = $derived(
@@ -116,9 +118,9 @@
 	});
 
 	const nameWith = (addition: string, ext?: string) => {
-		const name = editor!.name;
-		const own = /\.[^.]{1,8}$/.exec(name)?.[0] ?? '';
-		return `${baseName(name)}${addition}${ext === undefined ? own : `.${ext}`}`;
+		const { name } = editor!;
+		const base = baseName(name);
+		return `${base}${addition}${ext === undefined ? name.slice(base.length) : `.${ext}`}`;
 	};
 	const type = 'application/octet-stream';
 	function saveCopy() {
@@ -136,40 +138,51 @@
 			type,
 			blob: editor!.doc.blob().slice(at, at + length)
 		});
-	const saveText = (text: string) =>
+	const saveText = (text: BlobPart[]) =>
 		downloads.save({
 			name: nameWith('-strings', 'txt'),
 			type: 'text/plain',
-			blob: new Blob([text], { type: 'text/plain' })
+			blob: new Blob(text, { type: 'text/plain' })
 		});
 
-	async function copy(as: ByteFormat) {
-		if (!editor?.count) return;
+	/** True once the bytes are on the clipboard. */
+	async function copy(as: ByteFormat): Promise<boolean> {
+		if (!editor?.count) return false;
 		const { start, count, doc } = editor;
-		if (count > COPY_MOST)
-			return toasts.show({
+		if (count > COPY_MOST) {
+			toasts.show({
 				kind: 'error',
 				title: tr('This is too much to copy.'),
 				body: tr('Save this part as a file instead.')
 			});
+			return false;
+		}
+		const write = (bytes: Uint8Array) => {
+			copied = { text: writeBytes(bytes, as, start), bytes };
+			return copied.text;
+		};
 		try {
 			const bytes = doc.peek(start, count);
-			if (bytes) await navigator.clipboard.writeText(writeBytes(bytes, as, start));
+			if (bytes) await navigator.clipboard.writeText(write(bytes));
 			else {
 				const text = doc
 					.read(start, count)
-					.then((read) => new Blob([writeBytes(read, as, start)], { type: 'text/plain' }));
+					.then((read) => new Blob([write(read)], { type: 'text/plain' }));
 				await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
 			}
 			toasts.show({ kind: 'success', title: 'Copied to clipboard' });
+			return true;
 		} catch {
 			toasts.show({
 				kind: 'error',
 				title: "Couldn't copy",
 				body: 'Your browser blocked clipboard access — select the text and copy it manually.'
 			});
+			return false;
 		}
 	}
+	/** Windows gives line breaks back as two signs. */
+	const lines = (text?: string) => text?.replaceAll('\r\n', '\n');
 
 	function go() {
 		if (!editor || !to.trim()) return;
@@ -360,7 +373,9 @@
 						other={tab === 'compare' ? second : undefined}
 						bind:extending
 						oncopy={() =>
-							void copy(editor!.side === 'text' ? 'text' : format === 'text' ? 'hex' : format)}
+							copy(editor!.side === 'text' ? 'text' : format === 'text' ? 'hex' : format)}
+						copied={(text: string) =>
+							lines(text) === lines(copied?.text) ? copied?.bytes : undefined}
 						onfind={(step: -1 | 0 | 1) => void find(step)}
 						ongoto={() => goField?.select()}
 					/>

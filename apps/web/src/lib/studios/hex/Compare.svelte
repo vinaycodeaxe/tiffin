@@ -118,7 +118,7 @@
 	<TaskStatus task={scan.task} oncancel={scan.cancel} />
 	{#if found && !scan.task.busy}
 		<p role="status">
-			{#if !found.total}
+			{#if !found.total && !found.alone}
 				{tr('No differences were found')}
 			{:else}
 				{tr('Differences: {count}. Bytes that differ: {bytes}', {
@@ -127,6 +127,11 @@
 				})}
 			{/if}
 		</p>
+		{#if found.alone}
+			<p role="status">
+				{tr('Bytes that only one file has: {count}', { count: found.alone.toLocaleString() })}
+			</p>
+		{/if}
 		{#if found.total > DIFFERENCES_MOST}
 			<p class="hint">
 				{tr('The first {count} are listed.', { count: DIFFERENCES_MOST.toLocaleString() })}

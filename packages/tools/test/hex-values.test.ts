@@ -101,6 +101,10 @@ describe('bytes as text', () => {
 		// From hexdump -C: with two gaps in each line, and a star for lines like the one before.
 		expect(hex(readHex('00000000  89 50 4e 47 0d 0a 1a 0a  00 00 00 0d 49 48 44 52  |.PNG........IHDR|\n00000010  61 62 63 64 7c 22 71                              |abcd|"q|\n00000017'))).toBe(PNG);
 		expect(hex(readHex('00000000  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  |................|\n*\n00000040  65 6e 64                                          |end|\n00000043'))).toBe(`${'00'.repeat(64)}656e64`);
+		const wide = readHex('00001000  01 02 03 04 05 06 07 08  09 0a 0b 0c 0d 0e 0f 10  |................|\n*\n00801000  ff  |.|\n00801001')!;
+		expect([wide.length, hex(wide.subarray(0, 18)), hex(wide.subarray(-5))]).toEqual([8 * 1024 * 1024 + 1, '0102030405060708090a0b0c0d0e0f100102', '0d0e0f10ff']);
+		// A gigabyte of zeros is too much for the page.
+		expect(readHex('00000000  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  |................|\n*\n40000000')).toBeNull();
 		// A dump of a part, whose text also looks like hex.
 		expect(hex(readHex('00000010: 6162 6364                                abcd'))).toBe('61626364');
 		expect(readHex('00000000: 4142\n00000008: 4344')).toBeNull();

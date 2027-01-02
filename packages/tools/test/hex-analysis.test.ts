@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Places } from '../src/lib/byte-windows';
 import { compare, realign } from '../src/lib/hex-compare';
 import { randomness } from '../src/lib/hex-randomness';
 
@@ -65,11 +66,21 @@ describe('two files', () => {
 	it('compares only what both have, from where the second one should start', async () => {
 		const data = noise(5000);
 		const blob = new Blob([data]);
-		expect(await compare(blob, new Blob([data.subarray(0, 3001)]))).toMatchObject({ total: 0, bytes: 0 });
-		expect(await compare(blob, new Blob([data.subarray(13)]), -13)).toMatchObject({ total: 0, bytes: 0 });
-		expect(await compare(new Blob([data.subarray(13)]), blob, 13)).toMatchObject({ total: 0, bytes: 0 });
+		// What only one of them has doesn't count as a difference, but it's known.
+		expect(await compare(blob, blob)).toMatchObject({ total: 0, bytes: 0, alone: 0 });
+		expect(await compare(blob, new Blob([data.subarray(0, 3001)]))).toMatchObject({ total: 0, bytes: 0, alone: 1999 });
+		expect(await compare(blob, new Blob([data.subarray(13)]), -13)).toMatchObject({ total: 0, bytes: 0, alone: 13 });
+		expect(await compare(new Blob([data.subarray(13)]), blob, 13)).toMatchObject({ total: 0, bytes: 0, alone: 13 });
+		expect(await compare(new Blob([data.subarray(13)]), new Blob([data.subarray(0, 4000)]), 13)).toMatchObject({ total: 0, bytes: 0, alone: 1013 });
 		expect((await compare(blob, new Blob([data.subarray(13)]))).bytes).toBeGreaterThan(4900);
-		expect(await compare(blob, new Blob([]))).toMatchObject({ total: 0, bytes: 0 });
+		expect(await compare(blob, new Blob([]))).toMatchObject({ total: 0, bytes: 0, alone: 5000 });
+		expect(await compare(blob, blob, 6000)).toMatchObject({ total: 0, bytes: 0, alone: 10_000 });
+	});
+
+	it('keeps lengths of more than 4 GB', () => {
+		const places = new Places();
+		places.add(7, 5_000_000_000);
+		expect([places.listed().length[0], places.sorted().length[0]]).toEqual([5_000_000_000, 5_000_000_000]);
 	});
 
 	it('finds where the second one goes on after bytes were added or taken out', async () => {

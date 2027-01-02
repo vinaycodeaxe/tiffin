@@ -43,10 +43,13 @@
 	}
 	function show(index: number) {
 		if (!found || index < 0) return;
+		// After a change, the places in the list aren't right anymore.
+		if (scan.version !== editor.version) return void find(1, index);
 		current = index;
 		editor.choose(found.at[index]!, found.length[index]);
 	}
-	async function find(by: -1 | 1 = 1) {
+	/** Goes to the nearest place on one side, or to the one with this number. */
+	async function find(by: -1 | 1 = 1, index?: number) {
 		if (!search.text) return;
 		const [blob, wanted, version] = [editor.doc.blob(), query, editor.version];
 		const { kind, text, matchCase } = search;
@@ -62,7 +65,9 @@
 			)
 		) {
 			asked = wanted;
-			if (by > 0 && editor.count === 1 && found?.at.length && editor.start <= found.at[0]!) show(0);
+			if (index !== undefined) show(Math.min(index, found!.at.length - 1));
+			else if (by > 0 && editor.count === 1 && found?.at.length && editor.start <= found.at[0]!)
+				show(0);
 			else step(by);
 		}
 	}
