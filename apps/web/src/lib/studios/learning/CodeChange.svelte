@@ -6,8 +6,8 @@
 	const lines = (text: string, other: string, sign: string) =>
 		text.split('\n').map((line) => ({ line, sign: other.split('\n').includes(line) ? ' ' : sign }));
 	const sides = $derived([
-		{ name: tr('Before'), kind: 'gone', lines: lines(before, after, '−') },
-		{ name: tr('After'), kind: 'new', lines: lines(after, before, '+') }
+		{ name: tr('Before the repair'), kind: 'gone', lines: lines(before, after, '−') },
+		{ name: tr('After the repair'), kind: 'new', lines: lines(after, before, '+') }
 	]);
 </script>
 

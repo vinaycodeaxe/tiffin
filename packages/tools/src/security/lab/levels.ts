@@ -161,7 +161,7 @@ export const levels: Level[] = [
 		task: 'Find the staff code that somebody forgot in the page.',
 		hints: [
 			{ hint: 'You don’t see everything that the shop sent you.' },
-			{ hint: 'Open “Source” above the page.' },
+			{ hint: 'Open “Source code” above the page.' },
 			{ hint: 'Look for a line that begins with {code}. It’s a note for the people who build the page.' }
 		],
 		code: { code: '<!--' },

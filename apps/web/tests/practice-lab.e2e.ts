@@ -116,8 +116,8 @@ test('cookies and a token can be changed by hand', async ({ page }) => {
 		await box.pressSequentially(text);
 	};
 	const openStaff = async () => {
-		await type(shop.getByLabel('Address'), '/staff');
-		await shop.getByLabel('Address').press('Enter');
+		await type(shop.getByLabel('Web address'), '/staff');
+		await shop.getByLabel('Web address').press('Enter');
 	};
 	await page.getByRole('button', { name: /^4: / }).click();
 	await shop.getByText('Cookies').click();
@@ -148,7 +148,7 @@ test('progress is kept only for those who ask, and can be erased', async ({ page
 	const remember = page.getByLabel('Remember my progress on this device');
 	const first = page.getByRole('button', { name: /^1: Left in the source/ });
 	await page.getByRole('button', { name: 'Start', exact: true }).click();
-	await page.getByRole('group', { name: 'Made-up browser' }).getByText('Source').click();
+	await page.getByRole('group', { name: 'Made-up browser' }).getByText('Source code').click();
 	await page.getByRole('button', { name: /^flag\{the-source/ }).click();
 	await expect(first).toHaveAccessibleName(/Found, not repaired yet$/);
 	await expectAccessible(page);

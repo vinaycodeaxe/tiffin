@@ -60,7 +60,7 @@
 	const session = 'visit=';
 	const names: Record<Panel, string> = {
 		page: uiLabel('Page'),
-		source: uiLabel('Source'),
+		source: uiLabel('Source code'),
 		cookies: uiLabel('Cookies')
 	};
 	const panels = $derived(level.panels.map((value) => ({ value, label: names[value] })));
@@ -169,8 +169,8 @@
 			type="button"
 			class="icon back"
 			disabled={!view?.back}
-			aria-label={tr('Back')}
-			title={tr('Back')}
+			aria-label={tr('Go back')}
+			title={tr('Go back')}
 			onclick={() => show(browser.back())}
 		>
 			<Icon name="arrow-right" size={18} />
@@ -188,7 +188,7 @@
 		<input
 			class="input"
 			dir="ltr"
-			aria-label={tr('Address')}
+			aria-label={tr('Web address')}
 			autocomplete="off"
 			autocapitalize="off"
 			autocorrect="off"

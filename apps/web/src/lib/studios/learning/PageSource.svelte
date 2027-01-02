@@ -13,7 +13,7 @@
 	const lines = $derived(source(page));
 </script>
 
-<div class="source" role="group" aria-label={tr('Source')}>
+<div class="source" role="group" aria-label={tr('Source code')}>
 	{#each lines as line, i (i)}
 		<div>
 			{#each line as { text, kind, box }, j (j)}{#if box}<input

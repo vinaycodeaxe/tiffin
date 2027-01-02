@@ -49,7 +49,7 @@
 				<div>
 					<dt>3</dt>
 					<dd>
-						<span class="hint">{tr('Signature')}</span>
+						<span class="hint">{tr('Digital signature')}</span>
 						<code>{token.signature}</code>
 					</dd>
 				</div>
