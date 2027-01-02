@@ -386,7 +386,7 @@
 					</div>
 				{/each}
 
-				<h3>{tr('What to do')}</h3>
+				<h3>{tr('What to do now')}</h3>
 				<ul class="todo">
 					{#if has}
 						<li>

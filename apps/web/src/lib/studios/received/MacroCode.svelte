@@ -132,7 +132,7 @@
 			<Pager {first} count={shown.length} size={PAGE} total={lines.length} onturn={turn} />
 		{/if}
 		<div class="actions">
-			{#if onback}<Button size="sm" icon="undo-2" onclick={onback}>{tr('Back')}</Button>{/if}
+			{#if onback}<Button size="sm" icon="undo-2" onclick={onback}>{tr('Go back')}</Button>{/if}
 			<CopyButton
 				text={module.code}
 				ariaLabel={tr('Copy {label}', { label: names[chosen] ?? '' })}

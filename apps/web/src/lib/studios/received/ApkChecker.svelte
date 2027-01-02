@@ -63,7 +63,7 @@
 		app
 			? ([
 					[
-						uiLabel('Version'),
+						uiLabel('App version'),
 						[app.version, app.code && `(${app.code})`].filter(Boolean).join(' ')
 					],
 					[uiLabel('Size'), source ? formatBytes(source.blob.size) : ''],
@@ -326,7 +326,7 @@
 					</p>
 				</div>
 
-				<h3>{tr('What to do')}</h3>
+				<h3>{tr('What to do now')}</h3>
 				<ul class="todo">
 					<li>
 						{tr(

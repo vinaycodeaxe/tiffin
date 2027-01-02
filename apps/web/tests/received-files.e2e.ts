@@ -151,7 +151,7 @@ test('Macro viewer shows what a document would do, and saves it without its macr
 	const code = page.getByRole('region', { name: 'Code of Prices' });
 	await expect(code.locator('li.marked')).toHaveText('Shell program, vbHide');
 	await expect(code.locator('li.marked')).toBeFocused();
-	await button(page, 'Back').click();
+	await button(page, 'Go back').click();
 	await expect(place).toBeFocused();
 	await page.getByRole('searchbox', { name: 'Search the code' }).fill('tax');
 	await expect(page.getByText('Lines found: 2')).toBeVisible();

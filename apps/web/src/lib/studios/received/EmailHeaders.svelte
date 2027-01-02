@@ -75,7 +75,7 @@
 	const LONGEST = 2_000_000;
 	const MANY = 300;
 
-	const worker = new StudioWorker('headers');
+	const worker = new StudioWorker('mail-headers');
 	const downloads = studioDownloads();
 	const reading = new Task();
 	let text = $state('');
@@ -372,7 +372,7 @@
 					</p>
 				{/if}
 				{#if result.signs.length || result.state !== 'confirmed'}
-					<h3>{tr('What to do')}</h3>
+					<h3>{tr('What to do now')}</h3>
 					<ul class="todo">
 						<li>
 							{tr(

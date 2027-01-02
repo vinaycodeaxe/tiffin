@@ -9,9 +9,9 @@ interface Groups {
 	contacts: typeof import('./jobs/contacts.js');
 	database: typeof import('./jobs/database.js');
 	email: typeof import('./jobs/email.js');
-	headers: typeof import('./jobs/headers.js');
 	krutidev: typeof import('./jobs/krutidev.js');
 	macros: typeof import('./jobs/macros.js');
+	'mail-headers': typeof import('./jobs/mail-headers.js');
 	parquet: typeof import('./jobs/parquet.js');
 	sheets: typeof import('./jobs/sheets.js');
 }
