@@ -86,6 +86,20 @@ it('keeps Latin words together with the number after them', () => {
 	expect(shown('قيمة \u200e-F {name}: {n}', { name: 'a.txt', n: 2 })).toBe(
 		'قيمة \u200e[-F a.txt|: [2|'
 	);
+	expect(shown('ISO 8601 ({zone})', { zone: 'Asia/Tehran' })).toBe('[ISO 8601 (Asia/Tehran)|');
+	expect(shown('{title} (px)', { title: 'العرض 2' })).toBe('<العرض 2 (px)|');
+	expect(shown('{name} · {size}', { name: 'a.txt', size: '9 KB' })).toBe('[a.txt| · [9 KB|');
+	expect(shown('Base64')).toBe('Base64');
+});
+
+it('turns an arrow to where the text goes on', () => {
+	expect(shown('{n} ملف → {name}', { n: 3, name: 'a.zip' })).toBe('[3| ملف ← [a.zip|');
+	expect(shown('{a} MB → {b} MB', { a: 12, b: 5 })).toBe('[12 MB| ← [5 MB|');
+	expect(shown('صور iPhone → جاهزة للويب')).toBe('صور iPhone ← جاهزة للويب');
+	expect(shown('اختر Copy → Copy as cURL')).toBe('اختر Copy → Copy as cURL');
+	expect(shown('{name} → {w}×{h} PNG', { name: 'a.jpg', w: 80, h: 60 })).toBe(
+		'[a.jpg → 80×60 PNG|'
+	);
 });
 
 it('keeps a formula of numbers together, but not one with words in it', () => {

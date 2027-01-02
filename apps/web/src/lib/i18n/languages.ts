@@ -78,8 +78,15 @@ export function isolate(text: string): string {
  * For languages that are read from right to left. Without this, browsers show 1080 × 1920 as 1920 × 1080, report-2.pdf as
  * pdf.2-report and 100 KB as KB 100 there, and a name pulls the number after it to its own side.
  */
-export const shield: Fill = (text, put = (part) => part) =>
-	text.replace(chains, (found, at: number) => {
+export const shield: Fill = (text, put = (part) => part) => {
+	// An arrow points to where the text goes on, unless it's between Latin words: Copy → Copy as cURL.
+	const flow = text.replace(/→/g, (arrow, at: number) =>
+		/[A-Za-z]\s?$/.test(text.slice(Math.max(0, at - 2), at)) &&
+		/^\s?[A-Za-z]/.test(text.slice(at + 1, at + 3))
+			? arrow
+			: '←'
+	);
+	const shielded = flow.replace(chains, (found, at: number) => {
 		if (/^[\p{Nd}.,٫:/]+$/u.test(found)) return found;
 		const before = text.slice(Math.max(0, at - 3), at);
 		// Marked already, or the end of a name such as smime.p7m.
@@ -90,6 +97,10 @@ export const shield: Fill = (text, put = (part) => part) =>
 		// A formula with words in it reads like the rest of the text.
 		return start + own.replace(kept, (one) => isolate(put(one)));
 	});
+	// Only Latin words around it, such as “ISO 8601 ({zone})”, are one text with it.
+	const isLatin = !LETTERS.test(text) && /[A-Za-z]{2}/.test(text.replace(kept, ''));
+	return isLatin && shielded !== text ? isolate(put(text)) : shielded;
+};
 
 /** A hyphen, slash or point that joins a number to the word before it. After the Arabic “and”, it's a sign. */
 function joint(before: string, found: string): string {

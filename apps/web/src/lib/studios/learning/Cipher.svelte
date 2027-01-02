@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { extFromMime, sniffMime, uiLabel } from '@tiffin/core';
 	import { fold } from '@tiffin/tools/security/cipher/fold';
@@ -372,7 +372,7 @@
 				<div role="status">
 					{#if steps.length || own}
 						<h2>
-							<bdi>{title || tr('Decoded text')}</bdi>
+							{title ? ltr(title) : tr('Decoded text')}
 							{#if keys && !(own && !shown)}<code class="keys" dir="ltr">{keys}</code>{/if}
 						</h2>
 					{:else if best}
@@ -472,7 +472,7 @@
 							{#each others as finding (finding)}
 								<li>
 									<button type="button" onclick={() => (own = finding.steps)}>
-										<span class="hint">{finding.steps.map(nameOf).join(' → ')}</span>
+										<span class="hint">{ltr(finding.steps.map(nameOf).join(' → '))}</span>
 										<bdi>
 											{finding.binary
 												? hex(follow(input, finding.steps, 'decode').values.at(-1) ?? '').slice(
