@@ -225,3 +225,82 @@ test.describe('Server log analyser', () => {
 		await expect(page.getByText('“letter.txt” isn’t a log that this page knows.')).toBeVisible();
 	});
 });
+
+test.describe('Nmap XML viewer', () => {
+	test('the sample: what’s worth a look, a host, what changed and a report', async ({ page }) => {
+		await page.goto('tools/nmap-xml-viewer');
+		await layout(page);
+		await button(page, 'Try a sample').click();
+		const look = page.getByRole('region', { name: 'Worth a look' });
+		await expect(look).toContainText('Open without a password: 1');
+		await expect(look).toContainText('192.168.10.10:443/tcp · files.example · 2025-03-01');
+		await expect(page.getByRole('region', { name: 'Changes' })).toContainText('New host: 1');
+		await layout(page);
+
+		await button(page, 'Host: Open without a password: 1').click();
+		const host = page.getByRole('region', { name: '192.168.10.10' });
+		await expect(host).toContainText('OpenSSH 9.9p1');
+		await host.getByText('ftp-anon').click();
+		await expect(host.getByText(/Anonymous FTP login allowed/)).toBeVisible();
+		await layout(page);
+
+		await view(page, 'Network services').click();
+		await page.getByRole('button', { name: /^ssh · OpenSSH 9\.9p1/ }).click();
+		await expect(page.getByRole('searchbox', { name: 'Search' })).toHaveValue(
+			/^ssh OpenSSH 9\.9p1/
+		);
+		await expect(page.getByRole('region', { name: /^Hosts 1$/ })).toBeVisible();
+
+		await view(page, 'Compare').click();
+		const changes = page.getByRole('region', { name: /^Changes/ });
+		await expect(changes).toContainText('mysql · MySQL 8.0.40');
+		await expect(changes).toContainText('telnet · BusyBox telnetd → closed');
+		await layout(page);
+
+		await view(page, 'Scan report').click();
+		await page.getByLabel('Title').fill('Office <b>network</b>');
+		await layout(page);
+		const report = await save(page, 'Save as a page to print');
+		expect(report.name).toBe('office-november-report.html');
+		expect(report.bytes.toString()).toContain('<h1>Office &lt;b&gt;network&lt;/b&gt;</h1>');
+		const notes = await save(page, 'Save as Markdown');
+		expect(notes.bytes.toString()).toContain('| 3306/tcp | open | mysql | MySQL 8.0.40 |');
+		const table = await save(page, 'Save as CSV');
+		expect(table.name).toBe('office-november.csv');
+		expect(table.bytes.toString().split('\r\n')[0]).toMatch(/^Address,Names,MAC/);
+		await nothingStored(page, /192\.168\.10|files\.example/);
+		// The report is a page of its own that needs nothing else.
+		const paper = await page.context().newPage();
+		await paper.setContent(report.bytes.toString());
+		await expect(paper.getByRole('heading', { name: '192.168.10.66' })).toBeVisible();
+		await expect(paper.locator('script')).toHaveCount(0);
+	});
+
+	test('two real scans at once, and help for a scan that isn’t XML', async ({ page }) => {
+		await page.goto('tools/nmap-xml-viewer');
+		const scan = fixture('scans/dionaea_scan.xml');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([
+				{ name: 'now.xml', mimeType: 'text/xml', buffer: scan },
+				{
+					name: 'before.xml.gz',
+					mimeType: 'application/gzip',
+					buffer: gzipSync(
+						scan.toString().replace(/<port protocol="tcp" portid="23">.*?<\/port>/s, '')
+					)
+				}
+			]);
+		await expect(page.getByRole('region', { name: /^Changes 1$/ })).toContainText(
+			'172.28.1.3:23/tcp'
+		);
+		await button(page, 'Close').click();
+		await choose(
+			page,
+			'scan.nmap',
+			Buffer.from('# Nmap 7.98 scan initiated as: nmap -oN scan.nmap x')
+		);
+		await expect(page.getByRole('alert')).toContainText('-oX scan.xml');
+	});
+});

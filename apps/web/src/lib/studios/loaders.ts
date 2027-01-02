@@ -24,6 +24,7 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	certificate: () => import('./inspect/Certificate.svelte'),
 	pcap: () => import('./network/PcapViewer.svelte'),
 	evtx: () => import('./network/EvtxViewer.svelte'),
+	nmap: () => import('./network/NmapViewer.svelte'),
 	'server-log': () => import('./network/ServerLogAnalyser.svelte'),
 	'spreadsheet-privacy': () => import('./SpreadsheetPrivacyStudio.svelte'),
 	'mask-data': () => import('./DataMaskerStudio.svelte'),

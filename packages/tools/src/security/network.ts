@@ -106,3 +106,38 @@ export const serverLog = defineTool({
 		]
 	}
 });
+
+export const nmap = defineTool({
+	id: 'security.nmap',
+	version: 1,
+	title: 'Nmap XML viewer',
+	summary: 'Open a scan by Nmap: hosts, ports and services, what has changed since the last one, and a report.',
+	category: 'security',
+	keywords: ['nmap', 'nmap xml', 'nmap xml to csv', 'nmap xml to html', 'nmap xml to excel', 'nmap report', 'nmap viewer', 'nmap results', 'ndiff', 'compare nmap scans', 'masscan', 'port scan report', 'open ports', 'zenmap'],
+	icon: 'radar',
+	kind: 'studio',
+	accepts: ['application/xml', 'text/xml', 'application/gzip'],
+	produces: ['text/csv', 'text/markdown', 'text/html', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+	batch: 'none',
+	env: 'main',
+	ui: 'nmap',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Nmap XML viewer — scans to CSV, Excel, HTML or Markdown',
+		answer: 'Open the XML file of an Nmap scan in your browser. See hosts, ports and services, filter them, compare two scans, and save a report to print or a table for Excel. It only reads scans and never makes one, and nothing is uploaded.',
+		steps: ['Scan your own network with nmap -oX scan.xml, and choose that file. Or try the sample.', 'Look at what’s worth a look, by host or by service. Add an older scan to see what has changed.', 'Save the report as a page or Markdown, or all ports as a table.'],
+		limits: [
+			'It doesn’t scan. Scan only networks that are yours, or where somebody in charge has allowed it in writing.',
+			'It knows only what Nmap asked. Without -sV and -sC, a scan has no versions and no scripts.',
+			'It doesn’t look up weaknesses for a version. It only shows what the scripts of Nmap found.',
+			'A scan shows what answered at that time. A firewall in between can hide the rest.'
+		],
+		faq: [
+			{ q: 'How do I get the XML file?', a: 'Add -oX scan.xml to your command, such as nmap -sV -sC -oX scan.xml 192.168.1.0/24. With -oA scan you get all forms at once. Files of masscan (-oX) work too, and so do scans that were stopped early.' },
+			{ q: 'How are two scans compared?', a: 'Hosts are recognised by their address, or by MAC address or name if you choose that. You see new and missing hosts, opened and closed ports, and services with another version. Ports that only one scan looked at are left out.' },
+			{ q: 'Can I give the report to somebody else?', a: 'Yes. It’s one file without scripts that opens in any browser and can be printed or saved as a PDF. It has addresses and versions of your network in it, so choose carefully who gets it.' }
+		]
+	}
+});

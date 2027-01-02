@@ -288,6 +288,10 @@ it('finds the tools for network recordings and logs by what people type', () => 
 		[
 			'security.server-log',
 			['server log analyser', 'log analyzer', 'access log', 'nginx log', 'apache log', 'auth.log']
+		],
+		[
+			'security.nmap',
+			['nmap xml viewer', 'nmap xml to csv', 'nmap xml to html', 'nmap report', 'nmap']
 		]
 	] as const)
 		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);

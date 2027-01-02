@@ -13,6 +13,7 @@ interface Groups {
 	krutidev: typeof import('./jobs/krutidev.js');
 	logs: typeof import('./jobs/logs.js');
 	parquet: typeof import('./jobs/parquet.js');
+	scans: typeof import('./jobs/scans.js');
 	sheets: typeof import('./jobs/sheets.js');
 }
 type Job = (input: never, ctx: never) => unknown;

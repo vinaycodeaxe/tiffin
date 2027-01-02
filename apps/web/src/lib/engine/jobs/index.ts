@@ -10,5 +10,6 @@ export const jobs: Record<string, () => Promise<WorkGroup>> = {
 	krutidev: () => import('./krutidev.js'),
 	logs: () => import('./logs.js'),
 	parquet: () => import('./parquet.js'),
+	scans: () => import('./scans.js'),
 	sheets: () => import('./sheets.js')
 };
