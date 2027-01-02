@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 
 	let {
@@ -73,7 +73,7 @@
 </div>
 {#if shown < bytes.length}
 	<Button size="sm" variant="ghost" icon="chevron-down" onclick={() => (all = true)}>
-		{tr('Show all {count}', { count: bytes.length.toLocaleString() })}
+		{tr('Show all {count}', { count: bytes.length.toLocaleString(language.intl) })}
 	</Button>
 {/if}
 

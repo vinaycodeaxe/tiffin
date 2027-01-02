@@ -407,7 +407,7 @@ const PDF_FIELDS: Record<(typeof PROPERTIES)[number], string> = {
 	Subject: 'Subject',
 	Keywords: 'Keywords',
 	Creator: uiLabel('Made with'),
-	Producer: 'PDF producer',
+	Producer: uiLabel('PDF producer'),
 	CreationDate: uiLabel('Created'),
 	ModDate: uiLabel('Modified')
 };

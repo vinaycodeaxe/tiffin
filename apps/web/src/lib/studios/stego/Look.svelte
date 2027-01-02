@@ -11,7 +11,7 @@
 	} from '@tiffin/core';
 	import { wayName, type BitFind } from '@tiffin/tools/lib/stego-bits';
 	import type { Seen, Shown } from '#lib/engine/jobs/stego.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { catalogue } from '#lib/catalogue.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -69,7 +69,8 @@
 	async function open(next: TFile) {
 		onuse();
 		for (const task of [trying, unlocking, drawing]) task.clear();
-		worker.forget('picture');
+		// Ends what still runs for the last picture. The next job starts a new worker.
+		worker.close();
 		refused = passphrase = plane = '';
 		bits = ours = seen = undefined;
 		real = false;
@@ -136,8 +137,10 @@
 		downloads.save({ name, type: blob.type || 'application/octet-stream', blob });
 	const named = (addition: string, ext: string) => `${baseName(file!.name)}-${addition}.${ext}`;
 	async function saveBits({ way, at, format }: BitFind) {
-		const blob = await worker.run('extract', { way: { ...way }, at, file: !!format });
-		save(blob, named('hidden', format?.ext ?? 'bin'));
+		await trying.run(uiLabel('Opening it…'), async () => {
+			const blob = await worker.run('extract', { way: { ...way }, at, file: !!format });
+			save(blob, named('hidden', format?.ext ?? 'bin'));
+		});
 	}
 
 	interface Find {
@@ -216,8 +219,16 @@
 		if (!seen) return [];
 		const title = tr('Hidden with Tiffin');
 		const own: Find[] = [];
-		if (ours && 'text' in ours) own.push({ title, text: ours.text });
-		else if (ours) {
+		if (seen.damaged) own.push({ title, about: tr(seen.damaged) });
+		if (ours && 'text' in ours) {
+			const { text, blob } = ours;
+			const about =
+				blob &&
+				tr('Showing the first {SHOW} characters — the saved file has everything.', {
+					SHOW: text.length.toLocaleString(language.intl)
+				});
+			own.push({ title, about, text, save: blob && (() => save(blob, named('hidden', 'txt'))) });
+		} else if (ours) {
 			const { name, blob } = ours;
 			own.push({ title, what: join(name, formatBytes(blob.size)), save: () => save(blob, name) });
 		}
@@ -239,7 +250,7 @@
 	takeFiles={() => []}
 	variant={seen ? 'compact' : 'hero'}
 	title={seen ? tr('Choose another picture') : tr('Add a picture')}
-	hint={file?.name}
+	hint={file && ltr(file.name)}
 	accept={['image/*', '.avif', '.bmp']}
 	onfile={open}
 	onreject={(message: string) => (refused = message)}
@@ -337,6 +348,7 @@
 					</li>
 				{/each}
 			</ul>
+			{#if seen.more}<p class="hint">{tr('There are more than this list can show.')}</p>{/if}
 			{#if !seen.exact}
 				<p class="hint muted">
 					{tr(
@@ -349,7 +361,7 @@
 				<details>
 					<summary>
 						{tr('Readable text in the file')}
-						<span class="muted">{words.length.toLocaleString()}</span>
+						<span class="muted">{words.length.toLocaleString(language.intl)}</span>
 					</summary>
 					<PlaceList
 						label={tr('Readable text in the file')}

@@ -1,4 +1,4 @@
-import { isSkippedFolder } from '@tiffin/tools/security/leaks/files';
+import { isSkippedFolder, keptIn } from '@tiffin/tools/security/leaks/files';
 
 export interface PlacedFile {
 	path: string;
@@ -25,12 +25,13 @@ export function dropped(data: DataTransfer): {
 	return { handles, entries };
 }
 
-/** All files in what was dropped, with their places. Installed packages are left closed. */
+/** All files in what was dropped, with their places, and how many folders or files didn't open. Installed packages are left closed. */
 export async function filesOf(
 	entries: (FileSystemEntry | File)[],
 	stopped: () => boolean = () => false
-): Promise<PlacedFile[]> {
+): Promise<{ files: PlacedFile[]; unread: number }> {
 	const files: PlacedFile[] = [];
+	let unread = 0;
 	async function visit(entry: FileSystemEntry, path: string): Promise<void> {
 		if (stopped()) return;
 		if (entry.isFile) {
@@ -38,21 +39,28 @@ export async function filesOf(
 				(entry as FileSystemFileEntry).file(done, () => done(null))
 			);
 			if (file) files.push({ path, blob: file });
+			else unread++;
 			return;
 		}
-		if (path.includes('/') && isSkippedFolder(entry.name, path)) return;
+		const only = path.includes('/') && isSkippedFolder(entry.name, path) && keptIn(entry.name);
+		if (only && !only.length) return;
 		const reader = (entry as FileSystemDirectoryEntry).createReader();
 		for (;;) {
 			// It gives up to 100 at a time, and none at the end.
 			const some = await new Promise<FileSystemEntry[]>((done) =>
-				reader.readEntries(done, () => done([]))
+				reader.readEntries(done, () => {
+					unread++;
+					done([]);
+				})
 			);
 			if (!some.length) return;
-			for (const child of some) await visit(child, `${path}/${child.name}`);
+			for (const child of some)
+				if (!only || (child.isFile && only.includes(child.name)))
+					await visit(child, `${path}/${child.name}`);
 		}
 	}
 	for (const entry of entries)
 		if (entry instanceof Blob) files.push({ path: entry.name, blob: entry });
 		else await visit(entry, entry.name);
-	return files;
+	return { files, unread };
 }

@@ -2,7 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import { firstButton, keepFocus } from '#lib/focus.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -23,6 +23,8 @@
 	let kind = $state<'text' | 'file'>('text');
 	let text = $state('');
 	let file = $state.raw<TFile>();
+	/** Counts the files that were chosen. A corrected one can have the same name and size. */
+	let picks = $state(0);
 	let encrypted = $state(false);
 	let passphrase = $state('');
 	let visible = $state(false);
@@ -30,9 +32,7 @@
 	let made = $state.raw<{ file: TFile; of: string }>();
 	let done = $state<HTMLDivElement>();
 
-	const now = $derived(
-		JSON.stringify([picture?.url, kind, text, file?.name, file?.blob.size, encrypted && passphrase])
-	);
+	const now = $derived(JSON.stringify([picture?.url, kind, text, picks, encrypted && passphrase]));
 	const used = $derived(
 		kind === 'text' ? new TextEncoder().encode(text).length : (file?.blob.size ?? 0)
 	);
@@ -87,7 +87,7 @@
 	takeFiles={() => []}
 	variant={picture ? 'compact' : 'hero'}
 	title={picture ? tr('Choose another picture') : tr('Add a picture')}
-	hint={picture?.file.name}
+	hint={picture && ltr(picture.file.name)}
 	accept={['image/*', '.heic', '.avif']}
 	onfile={open}
 	onreject={(message: string) => (refused = message)}
@@ -125,8 +125,12 @@
 				<DropZone
 					multiple={false}
 					title={file ? file.name : tr('File to hide')}
-					hint={file ? formatBytes(file.blob.size) : undefined}
-					onfiles={([blob]: File[]) => blob && (file = { name: blob.name, type: blob.type, blob })}
+					hint={file && ltr(formatBytes(file.blob.size))}
+					onfiles={([blob]: File[]) => {
+						if (!blob) return;
+						file = { name: blob.name, type: blob.type, blob };
+						picks++;
+					}}
 					onreject={(message: string) => (refused = message)}
 				/>
 			{/if}

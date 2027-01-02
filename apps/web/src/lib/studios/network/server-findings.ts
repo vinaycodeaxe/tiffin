@@ -1,7 +1,7 @@
 import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
 import { AIMS } from '@tiffin/tools/security/serverlog/attempts';
 import type { Finding, Wanted } from '@tiffin/tools/security/serverlog/open';
-import { tr } from '#lib/i18n/messages.svelte.js';
+import { language, tr } from '#lib/i18n/messages.svelte.js';
 import { guessedStory } from './log-findings.js';
 import type { Told } from './told.js';
 
@@ -31,7 +31,7 @@ const ABOUT: Record<'answered' | 'same', [title: string, hint: UiMessage]> = {
 };
 
 export function tellServer(finding: Finding): Told {
-	const count = finding.count.toLocaleString();
+	const count = finding.count.toLocaleString(language.intl);
 	switch (finding.kind) {
 		case 'answered':
 		case 'same': {
@@ -41,7 +41,7 @@ export function tellServer(finding: Finding): Told {
 				hint,
 				evidence: finding.list.map(
 					({ from, method, path, status, size, time }) =>
-						`${method} ${short(path)} → ${status} · ${size.toLocaleString()} B · ${from} · ${stamp(time)}`
+						`${method} ${short(path)} → ${status} · ${size.toLocaleString(language.intl)} B · ${from} · ${stamp(time)}`
 				)
 			};
 		}
@@ -81,7 +81,9 @@ export function tellServer(finding: Finding): Told {
 				hint: uiLabel(
 					'That’s everyday life on the internet: programs try every server. What counts is whether one of them was answered with success.'
 				),
-				evidence: finding.aims.map(([aim, n]) => `${tr(AIMS[aim])} · ${n.toLocaleString()}`)
+				evidence: finding.aims.map(
+					([aim, n]) => `${tr(AIMS[aim])} · ${n.toLocaleString(language.intl)}`
+				)
 			};
 		case 'failures':
 			return {

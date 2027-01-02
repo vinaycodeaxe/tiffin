@@ -5,9 +5,9 @@
 const DOT = /\.|[。．｡]/g;
 const URL_START = /\b(h)tt(ps?)(:\/\/)([^\s/?#<>"']*)/gi;
 /** With an ending of letters, and not in the middle of something else. */
-const NAME = /(?<![\w.@[\]/-])(?:[\p{L}\p{N}_](?:[\p{L}\p{M}\p{N}_-]*[\p{L}\p{M}\p{N}])?\.)+(?:xn--[a-z\d-]+|\p{L}[\p{L}\p{M}]+)(?![\w[])/giu;
+const NAME = /(?<![\p{L}\p{M}\p{N}_.@[\]/-])(?:[\p{L}\p{M}\p{N}_](?:[\p{L}\p{M}\p{N}_-]*[\p{L}\p{M}\p{N}_])?\.)+(?:xn--[a-z\d-]+|\p{L}[\p{L}\p{M}]+)(?![\w[])/giu;
 const IPV4 = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.]*\d)/g;
-const EMAIL = /[\w.+%-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}[\p{L}\p{M}]+/giu;
+const EMAIL = /(?<![\w.+%-])[\w.+%-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}[\p{L}\p{M}]+/giu;
 
 /** One address: a link, a domain, an IP address or an email address. */
 export function defang(text: string): string {

@@ -1,4 +1,4 @@
-import { phrase, renameFile, ToolError, uiLabel, type DeviceInfo, type RunFn } from '@tiffin/core';
+import { formatCount, phrase, renameFile, ToolError, uiLabel, type DeviceInfo, type RunFn } from '@tiffin/core';
 import { createCanvas, ctx2d, decodeImage, encodeImage, FORMAT_EXT, FORMAT_MIME, hasAlpha, keepFormat, toCanvas, type ImageFormat } from '../lib/image';
 import { loadModel } from '../lib/ort';
 import { bleedTransparent, planarRegion, planTiles, writeTile } from '../lib/tiles';
@@ -30,8 +30,8 @@ export const run: RunFn = async (files, params, ctx) => {
 			phrase('At {scale}× “{name}” would be {outW}×{outH} pixels — more than this device can build safely.', {
 				scale,
 				name: f.name,
-				outW: outW.toLocaleString(),
-				outH: outH.toLocaleString()
+				outW: formatCount(outW),
+				outH: formatCount(outH)
 			}),
 			scale === 4 ? 'Try 2×, or make the image smaller first.' : 'Make the image smaller first, or use a computer.'
 		);

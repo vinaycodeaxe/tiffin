@@ -38,6 +38,20 @@ describe('a document over a file', () => {
 		expect([await text(doc), doc.canUndo]).toEqual(['abc', false]);
 	});
 
+	it('fills any number of bytes, which take no room of their own', async () => {
+		const doc = open('0123456789');
+		doc.replace(2, 7, chars('ab'), 7);
+		expect([await text(doc), doc.size]).toEqual(['01abababa9', 10]);
+		const size = 3 * 2 ** 30;
+		const file = { size, slice: () => new Blob() } as unknown as Blob;
+		const large = new HexDocument(file);
+		large.replace(1, size - 2, bytes(1, 2, 3), size - 2);
+		for (const at of [1, 4 * 2 ** 20 - 2, 2 ** 31, size - 9]) expect([...large.peek(at, 8)!], `${at}`).toEqual(Array.from({ length: 8 }, (_, i) => ((at - 1 + i) % 3) + 1));
+		expect([large.size, large.changes(0, size), large.cuts(size - 2, size)]).toEqual([size, [{ start: 1, end: size - 1 }], []]);
+		expect(large.undo()).toEqual({ at: 1, length: size - 2 });
+		expect(large.changes(0, size)).toEqual([]);
+	});
+
 	it('knows what is saved, also after steps back', () => {
 		const doc = open('abc');
 		expect(doc.unsaved).toBe(false);

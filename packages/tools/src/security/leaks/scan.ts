@@ -83,6 +83,12 @@ const BRIDGE = /["'`\])]{0,3}[ \t]{0,20}(?::[ \t]{0,9}[\w.<>|[\]?]{1,40}[ \t]{0,
 const LISTED = /["']{0,2}[ \t]{0,9},?[ \t]{0,9}(?:\r?\n[ \t]{0,80})?["']?value["']?[ \t]{0,9}[:=][ \t]{0,9}/iy;
 const QUOTED = /(?:[bru@]{1,2})?(["'`])((?:\\.|(?!\1)[^\\\r\n]){0,2000})\1/iy;
 const BARE = /[^\s"'`;,<>(){}[\]|]{1,2000}/y;
+/** The rest of a line that has nothing else, as in settings: any sign can be in a password. */
+const REST = /[^\s"'`]\S{0,2000}(?=[ \t]*(?:[\r\n]|$)|[ \t]+[#;])/y;
+const LINE_START = /^[ \t]*(?:(?:export|set|env|arg)[ \t]+|-[ \t]+)?$/i;
+/** In an address, and in a text such as "Server=…;Password=…;". */
+const QUERY = /[^\s"'`&#<>]{1,2000}/y;
+const PART = /[^\s"'`;]{1,2000}/y;
 /** What's between two tags of XML or of a page. */
 const TAGGED = /([^<>\r\n]{1,2000})<\//y;
 const SCHEME = /(?:Basic|Bearer|Token|Api-?(?:Key|Token))[ \t]+/iy;
@@ -108,18 +114,35 @@ const SIGN_IN = uiLabel('Sign-in token');
 const FOR_TESTS = uiLabel('By its name, this key is for tests. It can’t reach real data or money.');
 const LOCKED = uiLabel('It has a passphrase of its own. Without that, nobody can use it.');
 
-/** All secrets in the bytes of one file, in order. `path` says what kind of file it is. */
-export function findLeaks(bytes: Uint8Array, path = ''): Leak[] {
+/** Each try is short, so this only matters in a file that's made to keep us busy. Then the rest is left after some seconds. */
+const OFTEN = 20_000;
+const LONGEST = 5000;
+const inQuotes = (line: string) => ['"', "'", '`'].some((q) => line.split(q).length % 2 === 0);
+
+/** All secrets in the bytes of one file, in order. `path` says what kind of file it is. `unfinished` is called if a part wasn't looked at. */
+export function findLeaks(bytes: Uint8Array, path = '', unfinished?: () => void): Leak[] {
 	const { search, rules, forms } = (engine ??= start());
 	let text = '';
 	const leaks: Leak[] = [];
 	const whole = new Set<number>();
-	/** How often each rule was tried. Nobody writes a service's name 20,000 times, except to keep this busy. */
-	const tries = new Uint16Array(rules.length);
-	const places = new Uint16Array(PLACES.length);
+	/** How often each rule was tried. */
+	const tries = new Uint32Array(rules.length);
+	const places = new Uint32Array(PLACES.length);
+	let begun = 0;
+	let extra = 0;
+	let late = false;
+	function enough(count: number): boolean {
+		if (count <= OFTEN || late) return late && count > OFTEN;
+		begun ||= Date.now();
+		if (++extra % 256 === 0 && Date.now() - begun > LONGEST) {
+			late = true;
+			unfinished?.();
+		}
+		return late;
+	}
 	let named = 0;
 	/** Where the part of Kubernetes that was read last ends, and where the next private key does. */
-	let read = 0;
+	let done = 0;
 	let keyEnd = -1;
 	/** A service's name in the lines before a value says whose it is. */
 	const nearby: [at: number, rule: number][] = [];
@@ -174,6 +197,7 @@ export function findLeaks(bytes: Uint8Array, path = ''): Leak[] {
 		// A comma is between a name and its value in a call, setItem('token', '…'), and between equals in a list.
 		if (!gap || (/^[^:=>]*,/.test(gap[0]) && !gap[0].includes('value') && (gap[0].includes('\n') || !/\(\s{0,9}["'`]$/.test(text.slice(Math.max(0, from - 11), from))))) return;
 		let begin = to + gap[0].length;
+		const read = (signs: RegExp) => ((signs.lastIndex = begin), signs.exec(text)?.[0] ?? '');
 		QUOTED.lastIndex = TAGGED.lastIndex = begin;
 		const quoted = QUOTED.exec(text);
 		let value: string;
@@ -185,20 +209,18 @@ export function findLeaks(bytes: Uint8Array, path = ''): Leak[] {
 			value = quoted[2]!;
 			begin += quoted[0].length - value.length - 1;
 		} else {
-			// In a program, this is the name of something else. So is what follows a name and a comma.
-			if (inCode || /^["'`\])]{0,3}[ \t]*,/.test(gap[0])) return;
-			BARE.lastIndex = begin;
-			value = BARE.exec(text)?.[0] ?? '';
+			if (/^["'`\])]{0,3}[ \t]*,/.test(gap[0])) return;
+			const before = text.slice(text.lastIndexOf('\n', from - 1) + 1, from);
+			const isPart = gap[0] === '=' && inQuotes(before);
+			// In a program, this is the name of something else, unless it's in the middle of a text.
+			if (inCode && !isPart) return;
+			value = gap[0] === '=' && /[?&]$/.test(before) ? read(QUERY) : isPart ? read(PART) : (LINE_START.test(before) && read(REST).replace(/[;,]$/, '')) || read(BARE);
 		}
 		SCHEME.lastIndex = begin;
 		const scheme = SCHEME.exec(text);
 		if (scheme) {
 			begin += scheme[0].length;
-			if (quoted) value = value.slice(scheme[0].length);
-			else {
-				BARE.lastIndex = begin;
-				value = BARE.exec(text)?.[0] ?? '';
-			}
+			value = quoted ? value.slice(scheme[0].length) : read(BARE);
 		}
 		if (!value || examples.has(hash(value))) return;
 		// Letters outside English take more than one byte.
@@ -221,8 +243,8 @@ export function findLeaks(bytes: Uint8Array, path = ''): Leak[] {
 	search.search(bytes, (word, at) => {
 		text ||= LATIN.decode(bytes);
 		if (word < PLACES.length) {
-			if (++places[word]! > 20_000) places[word] = 20_000;
-			else if (word === 0) {
+			if (enough(++places[word]!)) return;
+			if (word === 0) {
 				if (keyEnd < at) keyEnd = text.indexOf('-----END', at);
 				if (keyEnd < 0) keyEnd = Infinity;
 				else if (keyEnd < Infinity) privateKey(text, at, keyEnd, add);
@@ -231,13 +253,13 @@ export function findLeaks(bytes: Uint8Array, path = ''): Leak[] {
 			else if (word === 2) address(text, at, madeUp, add);
 			else if (word === 3) token(text, at, madeUp, add);
 			else if (word === 4) curl(text, at, madeUp, add);
-			else if (at >= read) read = kubernetes(text, read, at, madeUp, add);
+			else if (at >= done) done = kubernetes(text, done, at, madeUp, add);
 		} else if (word < PLACES.length + NAMES.length) general(at, NAMES[word - PLACES.length]!);
 		for (const [i] of forms[word]!) {
 			const rule = rules[i]!;
 			if (rule.named) nearby.push([at, i]);
 			if (rule.at) {
-				if (tries[i]! < 20_000 && ++tries[i]!) form(rule, at);
+				if (!enough(++tries[i]!)) form(rule, at);
 			}
 			else if (!whole.has(i)) {
 				whole.add(i);
@@ -274,6 +296,8 @@ function decoded(value: string): string {
 	}
 }
 
+/** The start of OpenSSH's form for a key without a passphrase, in Base64. */
+const OPEN_SSH = 'b3BlbnNzaC1rZXktdjEAAAAABG5vbm';
 const PEM = /-----BEGIN ((?:[A-Z\d]{1,20} ){0,4})PRIVATE KEY(?: BLOCK)?-----/y;
 function privateKey(text: string, at: number, end: number, add: Add) {
 	PEM.lastIndex = at;
@@ -283,8 +307,11 @@ function privateKey(text: string, at: number, end: number, add: Add) {
 	const inside = text.slice(from, end);
 	// In JSON and programs, lines end in \n as text. Quotes and plus signs join them.
 	const body = inside.replace(/\\[nrt]|["'+,\s\\]/g, '');
-	if (!/^(?:[\w-]+:[^=]*?)*[A-Za-z\d+/=]{60,}/.test(body) || /\.{3}|…|x{8}|\*{3}/i.test(body)) return;
-	const locked = /ENCRYPTED/.test(kind) || /Proc-Type:4,ENCRYPTED/.test(body) || (kind.startsWith('OPENSSH') && !/^openssh-key-v1\0\0\0\0\x04none/.test(decoded(body.slice(0, 64))));
+	// Lines about the key can come first, and each line can start with a sign that makes it a comment.
+	const first = body.search(/[A-Za-z\d+/=]{60}/);
+	const line = body.slice(first, first + 60);
+	if (first < 0 || first > 1000 || ![/[a-z]/, /[A-Z]/, /\d/].every((kind) => kind.test(line)) || /\.{3}|…|x{8}|\*{3}/i.test(body)) return;
+	const locked = /ENCRYPTED/.test(kind) || /Proc-Type:4,?ENCRYPTED/.test(body) || (kind.startsWith('OPENSSH') && !body.includes(OPEN_SSH));
 	const google = /"auth_provider_x509_cert_url"|"client_x509_cert_url"/.test(text.slice(at, end + 2000));
 	add({ rule: 'private-key', title: google ? 'Google Cloud' : PRIVATE, weight: locked ? 1 : 3, name: `${kind}PRIVATE KEY`, ...(locked && { note: LOCKED }) }, at, (/^-----END [A-Z\d ]{1,90}-----/.exec(text.slice(end, end + 110))?.[0].length ?? 8) + end - at);
 }
@@ -296,7 +323,7 @@ function putty(text: string, at: number, add: Add) {
 	if (match) add({ rule: 'putty-private-key', title: PRIVATE, weight: match[1] === 'none' ? 3 : 1, name: 'PuTTY', ...(match[1] !== 'none' && { note: LOCKED }) }, at + match[0].length - match[2]!.length, match[2]!.trimEnd().length);
 }
 
-const LOGIN = /:\/\/([^\s:/@"'`<>[\]{}$%]{0,100}):([^\s/@"'`<>]{3,200})@(\[[\da-f:]+\]|[\w.-]{1,250})/y;
+const LOGIN = /:\/\/((?:[^\s:/@"'`<>[\]{}$%]|%[\da-f]{2}){0,100}):([^\s/@"'`<>]{3,200})@(\[[\da-f:]+\]|[\w.-]{1,250})/y;
 /** Computers that only the same program or network reaches. */
 const LOCAL = /^(?:localhost|127\.|0\.0\.0\.0|\[|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|host\.docker)|^[^.]+$|\.(?:local|internal|test|localhost|lan|example|invalid)$/i;
 function address(text: string, at: number, madeUp: boolean, add: Add) {
@@ -305,7 +332,7 @@ function address(text: string, at: number, madeUp: boolean, add: Add) {
 	if (!match) return;
 	const [, user = '', password = '', host = ''] = match;
 	const scheme = /[a-z][a-z\d+.-]{0,30}$/i.exec(text.slice(Math.max(0, at - 31), at))?.[0] ?? '';
-	if (!scheme || isPlaceholder(password) || /(?:^|\.)example(?:\.(?:com|org|net))?\.?$|^(?:host|hostname|server|domain)(?:\.|$)/i.test(host) || password.toLowerCase() === user.toLowerCase() || /^(?:passw(?:or)?d?|pass|pwd|pw|secret|postgres|mysql|root|admin|user|rabbitmq|redis|mongo)$/i.test(password)) return;
+	if (!scheme || isPlaceholder(password) || /(?:^|\.)example(?:\.(?:com|org|net))?\.?$|^(?:host|hostname|server|domain)(?:\.(?:com|tld))?$/i.test(host) || password.toLowerCase() === user.toLowerCase() || /^(?:passw(?:or)?d?|pass|pwd|pw|secret|postgres|mysql|root|admin|user|rabbitmq|redis|mongo)$/i.test(password)) return;
 	const random = looksRandom(password);
 	add({ rule: 'generic-credential-uri', title: ADDRESS, weight: madeUp || (LOCAL.test(host) && !random) ? 1 : LOCAL.test(host) ? 2 : 3, name: `${scheme}://${host}` }, at + 4 + user.length, password.length);
 }
@@ -319,7 +346,7 @@ function token(text: string, at: number, madeUp: boolean, add: Add) {
 	const claims = json(match[2]!);
 	// Its parts are JSON. Supabase's keys for everybody ("anon") and for one's own computer, and the example on jwt.io, aren't secrets.
 	if (!head || typeof head.alg !== 'string' || claims?.role === 'anon' || claims?.iss === 'supabase-demo' || (claims?.sub === '1234567890' && typeof claims.name === 'string')) return;
-	const old = typeof claims?.exp === 'number' && claims.exp * 1000 < Date.now();
+	const old = typeof claims?.exp === 'number' && claims.exp > 0 && claims.exp * 1000 < Date.now();
 	const strong = claims?.role === 'service_role';
 	add({
 		rule: 'jwt', title: strong ? 'Supabase' : SIGN_IN, name: 'JWT', weight: old || madeUp ? 1 : strong ? 3 : 2,

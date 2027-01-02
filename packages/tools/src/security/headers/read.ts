@@ -54,8 +54,11 @@ const blank = (): Answer => ({ url: null, status: null, headers: [], origin: nul
 
 const DIRECTIVE = /^(?:(?:default|script|style|img|connect|font|object|media|frame|child|worker|manifest|prefetch|fenced-frame)-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|sandbox|report-uri|report-to|require-trusted-types-for|trusted-types|upgrade-insecure-requests|block-all-mixed-content)(?=$|[\s;])/i;
 
-/** The policies in a page's <meta> tags. */
-export function metaPolicies(html: string): string[] {
+/** What isn't read as tags, up to its end or that of the page. */
+const ASIDE = /<!--[\s\S]*?(?:-->|$)|<(script|style|template|noscript|title)\b[\s\S]*?(?:<\/\1\s*>|$)/gi;
+/** The policies in a page's <meta> tags. Browsers only look for them in its head. */
+export function metaPolicies(page: string): string[] {
+	const html = page.replace(ASIDE, '').split(/<body[\s>]|<\/head\s*>/i, 1)[0]!;
 	const found: string[] = [];
 	const start = /<meta\s/gi;
 	for (let match; (match = start.exec(html)); ) {
@@ -313,6 +316,8 @@ function loadedBy(entries: Entry[], page: Entry | undefined, goal: (e: Entry) =>
 		if (!directive || !/^(?:https?|wss?):/i.test(url) || (directive !== 'frame-src' && framed.has(origin(asked(entry, 'referer'))))) continue;
 		const from = origin(url);
 		const source = from === own ? "'self'" : /^ws/i.test(url) ? from.replace(/^http/, 'ws') : from;
+		// A browser takes almost any sign in a name, and a semicolon would start a line of its own in a policy.
+		if (source !== "'self'" && !/^(?:https?|wss?):\/\/[\w.:[\]-]+$/.test(source)) continue;
 		found.set(`${directive} ${source}`, { directive, source });
 	}
 	return [...found.values()];
@@ -337,14 +342,15 @@ export function readHeaders(text: string, start: string | null = null): Reading 
 		if (!meta.length) throw new ToolError(uiLabel('There are no headers in this text.'), uiLabel('Paste the whole answer, with lines such as “content-type: text/html”.'));
 		return { answers: [{ ...blank(), meta }], kind: 'policy', loaded: [] };
 	}
-	follow(answers, start);
+	// The command starts at http://, and its first answer says so. HTTP/2 and 3 only come with encryption, and what a browser shows mostly does.
+	follow(answers, /^\s*HTTP\/1/i.test(source.replace(COLOURS, '')) ? start : (start?.replace(/^http:/, 'https:') ?? null));
 	const policy = /^content-security-policy(?:-report-only)?$/i;
 	return { answers, kind: answers.every((a) => a.headers.every(([name]) => policy.test(name))) ? 'policy' : 'answers', loaded: [] };
 }
 
 /** The answer that matters most: the page that people end up on. */
 export function mainAnswer(answers: Answer[]): number {
-	const last = answers.findLastIndex((a) => !isRedirect(a));
+	const last = answers.map(isRedirect).lastIndexOf(false);
 	return last < 0 ? answers.length - 1 : last;
 }
 

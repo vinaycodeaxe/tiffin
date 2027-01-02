@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { messageDescription, type TFile, type UiMessage } from '@tiffin/core';
 	import { readKeys, TEXT_LIMIT, weightOf, type Entry } from '@tiffin/tools/security/ssh/list';
+	import { WRONG } from '@tiffin/tools/security/ssh/keys';
 	import { keyTable } from '@tiffin/tools/security/ssh/report';
 	import { sampleKeys } from '@tiffin/tools/security/ssh/use';
 	import { makeFile } from '@tiffin/tools/lib/util';
@@ -35,7 +37,7 @@
 
 	/** What has to be done comes first, and the rest stays as it is in the file. */
 	const entries = $derived(
-		(found?.entries ?? []).toSorted((a, b) => Math.max(1, weightOf(b)) - Math.max(1, weightOf(a)))
+		[...(found?.entries ?? [])].sort((a, b) => Math.max(1, weightOf(b)) - Math.max(1, weightOf(a)))
 	);
 	const count = (weight: number) => entries.filter((e) => weightOf(e) === weight).length;
 	const locked = $derived(entries.some((e) => e.locked));
@@ -70,6 +72,8 @@
 			const result = await readKeys(all, passphrase);
 			if (mine !== turn) return;
 			found = result;
+			// Said here as well, where a screen reader notices it.
+			if (passphrase && result.entries.some((e) => e.locked)) error = WRONG;
 		} catch (e) {
 			if (mine !== turn) return;
 			found = null;
@@ -168,7 +172,7 @@
 	</div>
 	{#if entries.length}
 		<ul bind:this={list}>
-			{#each entries.slice(0, pages * PAGE) as e, i (i)}
+			{#each entries.slice(0, pages * PAGE) as e (e)}
 				<li tabindex="-1">
 					<div class="head">
 						<Icon
@@ -217,7 +221,13 @@
 				variant="ghost"
 				icon="download"
 				onclick={() =>
-					downloads.save(makeFile('ssh-keys.csv', 'text/csv', keyTable(found!.entries, tr)))}
+					downloads.save(
+						makeFile(
+							'ssh-keys.csv',
+							'text/csv',
+							keyTable(found!.entries, (text) => plain(tr(text)))
+						)
+					)}
 			>
 				{tr('Download CSV')}
 			</Button>

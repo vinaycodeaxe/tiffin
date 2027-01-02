@@ -105,7 +105,7 @@
 		<header class="head">
 			<span class="symbol"><Icon name={source.icon} size={26} /></span>
 			<div class="titles">
-				<h1>{recipe.name}</h1>
+				<h1><bdi>{recipe.name}</bdi></h1>
 				{#if recipe.description}<p class="muted">{recipe.description}</p>{/if}
 				<PrivacyLine />
 				{#if !savedId}<p>

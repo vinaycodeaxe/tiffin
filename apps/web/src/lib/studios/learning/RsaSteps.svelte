@@ -75,7 +75,7 @@
 	{:else}
 		<p class="hint">
 			{tr('The exponent has {count} binary digits, so a table of each step would be too long.', {
-				count: binary.length.toLocaleString(language.current)
+				count: binary.length.toLocaleString(language.intl)
 			})}
 		</p>
 	{/if}
@@ -94,7 +94,7 @@
 				<p class="formula" dir="ltr">{`n = ${n} = ${p} × ${q}`}</p>
 				<p>
 					{tr('That took {count} steps here. For a real key, nobody can do it.', {
-						count: tries.toLocaleString(language.current)
+						count: tries.toLocaleString(language.intl)
 					})}
 				</p>
 			{/if}
@@ -112,7 +112,7 @@
 		</li>
 		<li>
 			<h3>{tr('Check e')}</h3>
-			<p class="formula" dir="ltr">{`gcd(e, φ(n)) = gcd(${e}, ${phi}) = 1`}</p>
+			<p class="formula" dir="ltr">{`${tr('gcd')}(e, φ(n)) = ${tr('gcd')}(${e}, ${phi}) = 1`}</p>
 			<p>{tr('The greatest common divisor is 1, so there’s a d.')}</p>
 			{#if e > phi}
 				<p>

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CancelledError, ToolError } from '@tiffin/core';
+import { goneMessage } from '@tiffin/tools/lib/gone';
 import { StudioWorker } from './studio-worker';
 import { stop, work, type StopMessage, type WorkMessage, type WorkReply } from './work';
 
@@ -141,6 +142,7 @@ describe('jobs in the worker', () => {
 				throw new ToolError('No.', 'Try this.');
 			},
 			missing: () => Promise.reject(new TypeError('Importing a module script failed.')),
+			gone: () => Promise.reject(new DOMException('Could not be read.', 'NotReadableError')),
 			long: (_: unknown, { signal }: { signal: AbortSignal }) =>
 				new Promise((_done, fail) =>
 					signal.addEventListener('abort', () => fail(signal.reason as Error))
@@ -163,7 +165,8 @@ describe('jobs in the worker', () => {
 		await vi.waitFor(() => expect(posted).toHaveLength(5));
 		stop({ type: 'stop', id: 8 });
 		stop({ type: 'stop', id: 6 });
-		await vi.waitFor(() => expect(posted).toHaveLength(8));
+		send(9, 'gone');
+		await vi.waitFor(() => expect(posted).toHaveLength(9));
 		// What the other jobs need is loaded once, after the first one that worked.
 		expect(jobs.rest).toHaveBeenCalledOnce();
 		expect(order).toEqual(['slow', 'quick', 'quick']);
@@ -175,7 +178,8 @@ describe('jobs in the worker', () => {
 			{ id: 5, unloaded: true },
 			{ id: 6, stopped: true },
 			{ id: 7, result: 2 },
-			{ id: 8, stopped: true }
+			{ id: 8, stopped: true },
+			{ id: 9, error: { detail: goneMessage } }
 		]);
 	});
 });

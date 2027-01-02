@@ -208,7 +208,7 @@ export function toRfc2822(ms: number, zone = 'UTC'): string {
 }
 
 /** Long human form in a zone: "Wednesday, 15 November 2023 at 03:43:20 GMT+5:30". */
-export function toHuman(ms: number, zone: string, locale?: string): string {
+export function toHuman(ms: number, zone: string, locale: string): string {
 	return new Intl.DateTimeFormat(locale, { timeZone: zone, dateStyle: 'full', timeStyle: 'long' }).format(new Date(ms));
 }
 
@@ -292,7 +292,7 @@ const REL: [number, Intl.RelativeTimeFormatUnit][] = [
 ];
 const SIZE: Record<string, number> = { second: 1, minute: 60, hour: 3600, day: 86_400, week: 604_800, month: 2_629_800, year: 31_557_600 };
 
-export function relative(ms: number, now: number, locale?: string): string {
+export function relative(ms: number, now: number, locale: string): string {
 	const s = (ms - now) / 1000;
 	const [, unit] = REL.find(([limit]) => Math.abs(s) < limit)!;
 	return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(Math.round(s / SIZE[unit]!), unit);

@@ -4,6 +4,7 @@
  * This is the worker's side. StudioWorker is the page's.
  */
 import { ToolError, type UiMessage } from '@tiffin/core';
+import { goneMessage, isGone } from '@tiffin/tools/lib/gone';
 import { vendorPath } from '@tiffin/tools/lib/vendor';
 import { isLoadFailure } from '#lib/offline.js';
 
@@ -97,6 +98,7 @@ async function run(
 
 function explain(error: unknown): ToolError {
 	if (error instanceof ToolError) return error;
+	if (isGone(error)) return new ToolError(goneMessage);
 	const message = error instanceof Error ? error.message : String(error);
 	if (error instanceof RangeError || /out of memory|allocation/i.test(message))
 		return new ToolError(

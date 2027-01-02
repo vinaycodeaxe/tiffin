@@ -294,7 +294,7 @@
 			aria-valuetext="{value}{unit}"
 			oninput={(e) => change(e.currentTarget.valueAsNumber)}
 		/>
-		<span class="mono muted" aria-hidden="true">{value}{unit}</span>
+		<span class="mono muted" dir="ltr" aria-hidden="true">{value}{unit}</span>
 	</label>
 {/snippet}
 
@@ -307,7 +307,7 @@
 			{#if loading}
 				{tr('Opening…')}
 			{:else if source}
-				{source.name}
+				<bdi>{source.name}</bdi>
 			{:else}
 				<span class="with-mouse">{tr('Drop or paste an image')}</span>
 			{/if}

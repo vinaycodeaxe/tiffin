@@ -2,7 +2,7 @@
 	import { formatBytes, uiLabel } from '@tiffin/core';
 	import type { Rows } from '@tiffin/tools/security/pcap/lists';
 	import type { Overview } from '@tiffin/tools/security/pcap/overview';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import type { CaptureDesk } from './capture-desk.svelte.js';
@@ -23,7 +23,7 @@
 	const shares = $derived(overview.protocols.slice(0, 8));
 	const others = $derived(overview.protocols.slice(8).map(({ name }) => name));
 	let devices = $state(8);
-	const counted = (count: number) => `× ${count.toLocaleString()}`;
+	const counted = (count: number) => `× ${count.toLocaleString(language.intl)}`;
 	const only = (address: string) =>
 		`${/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(address) ? 'eth.addr' : address.includes(':') ? 'ipv6.addr' : 'ip.addr'} == ${address}`;
 	const quoted = (text: string) => `"${text.replace(/["\\]/g, '\\$&')}"`;
@@ -83,7 +83,7 @@
 			<section class="card pane" aria-labelledby="pcap-devices">
 				<h3 id="pcap-devices">
 					{tr('Devices in this network')}
-					<span class="muted">{overview.devices.length.toLocaleString()}</span>
+					<span class="muted">{overview.devices.length.toLocaleString(language.intl)}</span>
 				</h3>
 				<ul class="devices">
 					{#each overview.devices.slice(0, devices) as device (device.mac || device.addresses[0])}
@@ -109,7 +109,7 @@
 				{#if overview.devices.length > devices}
 					<Button size="sm" variant="ghost" icon="chevron-down" onclick={() => (devices += 100)}>
 						{tr('Show more ({count} left)', {
-							count: (overview.devices.length - devices).toLocaleString()
+							count: (overview.devices.length - devices).toLocaleString(language.intl)
 						})}
 					</Button>
 				{/if}
@@ -160,7 +160,7 @@
 			<section class="card pane" aria-labelledby="pcap-radios">
 				<h3 id="pcap-radios">
 					{tr('Wi-Fi networks')}
-					<span class="muted">{overview.radios.length.toLocaleString()}</span>
+					<span class="muted">{overview.radios.length.toLocaleString(language.intl)}</span>
 				</h3>
 				<ul class="devices">
 					{#each overview.radios.slice(0, 100) as radio (radio.station)}

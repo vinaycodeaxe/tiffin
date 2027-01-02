@@ -1,5 +1,5 @@
 import { PDFDocument, rgb } from '@cantoo/pdf-lib';
-import { messageDetail, phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { formatCount, messageDetail, phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { readTable } from '../lib/data';
 import { PDF_MIME, savePdf } from '../lib/pdf';
 import { pdfTextFonts } from '../lib/pdf-text';
@@ -92,7 +92,7 @@ export const run: RunFn = async (files, params, ctx) => {
 				: '{name}: {count} rows × {count2} columns → {total} pages ({value2})',
 			{
 				name: f.name,
-				count: rows.length.toLocaleString(),
+				count: formatCount(rows.length),
 				count2: headers.length,
 				total,
 				value2: landscape ? phrase('landscape') : phrase('portrait')
@@ -100,7 +100,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		)
 	);
 	if (table.rows.length > MAX_ROWS) ctx.log(
-		phrase('Only the first {MAX_ROWS} rows were printed.', { MAX_ROWS: MAX_ROWS.toLocaleString() })
+		phrase('Only the first {MAX_ROWS} rows were printed.', { MAX_ROWS: formatCount(MAX_ROWS) })
 	);
 	if (missing.length) ctx.log(
 		phrase('Tiffin’s fonts don’t have {value}{value2}: printed as empty boxes.', {

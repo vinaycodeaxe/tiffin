@@ -20,7 +20,7 @@
 		type Problem
 	} from '@tiffin/tools/lib/yara';
 	import { focusFile, keepFocus } from '#lib/focus.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { isLoadFailure } from '#lib/offline.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -50,8 +50,10 @@
 		path: string;
 		size: number;
 		file: TFile;
-		/** Its name in the ZIP. */
+		/** Its path in the ZIP. */
 		inside?: string;
+		/** What it's called there, if another file has the same name. */
+		called?: string;
 		locked?: boolean;
 	}
 
@@ -130,7 +132,7 @@
 			if (!(await check())) return;
 			let shown = performance.now();
 			const closed = await unlock(list);
-			for (const { id, path, size, file, inside, locked } of list) {
+			for (const { id, path, size, file, inside, called, locked } of list) {
 				if (locked && closed.has(id)) continue;
 				const result: Checked = {
 					path,
@@ -146,7 +148,11 @@
 							})
 						);
 					const from = inside === undefined ? file : { id, file, password, inside };
-					result.matches = await limited(worker.run('scan', { path, from }));
+					const { matches, failed } = await limited(
+						worker.run('scan', { path: called ?? path, from })
+					);
+					result.matches = matches;
+					result.failed ??= failed;
 				} catch (error) {
 					if (stopped || isLoadFailure(String(error))) throw error;
 					result.failed = messageDescription(error);
@@ -161,6 +167,8 @@
 			// A large file leaves the worker with a lot of memory.
 			if (list.some(({ size }) => size > SIZE_MOST / 8)) worker.cancel();
 		});
+		// Cleared in the meantime.
+		if (!items.length) return;
 		if (files.length) show();
 		else if (errors) return editor?.show(problems.find(({ severity }) => severity === 'error')!);
 		void keepFocus(() => document.getElementById('yara-results'));
@@ -207,6 +215,7 @@
 							size: entry.size,
 							file,
 							inside: entry.path,
+							called: entry.name && `${path}/${entry.name}`,
 							locked: entry.encrypted
 						});
 				} catch (error) {
@@ -389,7 +398,7 @@
 		{#if items.length}
 			<div class="head">
 				<p role="status">
-					{tr('Files: {count}', { count: items.length.toLocaleString() })}
+					{tr('Files: {count}', { count: items.length.toLocaleString(language.intl) })}
 					<bdi class="muted">
 						{formatBytes(items.reduce((sum, { size, inside }) => sum + (inside ? 0 : size), 0))}
 					</bdi>
@@ -417,7 +426,7 @@
 				disabled={!ready || running.busy}
 			>
 				{items.length > 1
-					? tr('Run on {count} files', { count: items.length.toLocaleString() })
+					? tr('Run on {count} files', { count: items.length.toLocaleString(language.intl) })
 					: tr('Run')}
 			</Button>
 		</form>

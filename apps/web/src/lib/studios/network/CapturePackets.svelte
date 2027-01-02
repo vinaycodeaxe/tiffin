@@ -4,7 +4,7 @@
 	import type { Row } from '@tiffin/tools/security/pcap/capture';
 	import type { Overview } from '@tiffin/tools/security/pcap/overview';
 	import { NOTE } from '@tiffin/tools/security/pcap/notes';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import FormulaGuard from '../data/FormulaGuard.svelte';
@@ -159,14 +159,14 @@
 		<p role="status">
 			{#if desk.text}
 				{tr('Data packets: {count} of {total}', {
-					count: desk.count.toLocaleString(),
-					total: overview.packets.toLocaleString()
+					count: desk.count.toLocaleString(language.intl),
+					total: overview.packets.toLocaleString(language.intl)
 				})}
 				{#if desk.said !== desk.text}<span class="muted mono">
 						<bdi dir="ltr">{desk.said}</bdi>
 					</span>{/if}
 			{:else}
-				{tr('Data packets: {count}', { count: overview.packets.toLocaleString() })}
+				{tr('Data packets: {count}', { count: overview.packets.toLocaleString(language.intl) })}
 			{/if}
 		</p>
 		{#if desk.text}
@@ -242,7 +242,7 @@
 	<section class="card pane" aria-labelledby="pcap-packet">
 		<div class="actions between">
 			<h3 id="pcap-packet" tabindex="-1">
-				{tr('Data packet {number}', { number: packet.number.toLocaleString() })}
+				{tr('Data packet {number}', { number: packet.number.toLocaleString(language.intl) })}
 			</h3>
 			<div class="actions">
 				<Button

@@ -2,7 +2,7 @@
 	import { uiLabel } from '@tiffin/core';
 	import { AIMS } from '@tiffin/tools/security/serverlog/attempts';
 	import type { Overview, Wanted } from '@tiffin/tools/security/serverlog/open';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import TaskStatus from '../data/TaskStatus.svelte';
 	import type { ServerDesk } from './server-desk.svelte.js';
@@ -57,7 +57,7 @@
 	</form>
 	<TaskStatus task={desk.reading} oncancel={desk.stop} />
 	{#if desk.lines}
-		<p role="status">{tr('Lines: {count}', { count: desk.count.toLocaleString() })}</p>
+		<p role="status">{tr('Lines: {count}', { count: desk.count.toLocaleString(language.intl) })}</p>
 		{#if desk.lines.length}
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex (arrow keys scroll it) -->
 			<ol tabindex="0" aria-label={tr('Log lines')}>
@@ -65,7 +65,7 @@
 					<li>
 						<span class="muted">
 							{#if several}<bdi>{overview.files[line.file]!.name}</bdi> ·{/if}
-							{line.number.toLocaleString()}
+							{line.number.toLocaleString(language.intl)}
 							{#if line.status}· <strong>{line.status}</strong>{/if}
 							{#if line.aim}· {tr(AIMS[line.aim])}{/if}
 						</span>

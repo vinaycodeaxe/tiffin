@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { Change } from '@tiffin/tools/security/nmap/compare';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import TaskStatus from '../data/TaskStatus.svelte';
 	import { picked } from '../file-selection';
@@ -39,7 +39,7 @@
 		{#if changes.unsure}
 			<p class="hint">
 				{tr('Ports that only one of both scans looked at aren’t in the list: {count}', {
-					count: changes.unsure.toLocaleString()
+					count: changes.unsure.toLocaleString(language.intl)
 				})}
 			</p>
 		{/if}

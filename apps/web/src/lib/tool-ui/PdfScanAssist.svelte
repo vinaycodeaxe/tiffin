@@ -166,7 +166,7 @@
 					</p>
 				{/if}
 				<div class="row">
-					<span class="name" title={p.name}>{i + 1}. {p.name}</span>
+					<span class="name" title={p.name}>{i + 1}. <bdi>{p.name}</bdi></span>
 					<span class="badge">
 						{saved[p.key] ? tr('Adjusted') : p.detected ? tr('Page found') : tr('Whole photo')}
 					</span>

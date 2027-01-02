@@ -93,6 +93,9 @@
 	{:else}
 		<p role="status">{tr('No known format was found.')}</p>
 	{/if}
+	{#if found.more}
+		<p class="hint">{tr('The search ended early, so there can be more files inside.')}</p>
+	{/if}
 {/if}
 {#if !scan.task.busy && (stale || !found)}
 	<div class="actions"><Button icon="refresh-cw" onclick={look}>{tr('Check again')}</Button></div>

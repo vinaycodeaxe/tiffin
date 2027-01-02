@@ -46,7 +46,7 @@
 	const found = $derived(searchNotes(book.notes, query));
 	const title = (note: Pick<Note, 'text'>) => noteTitle(note) || tr('Empty note');
 	const when = $derived(
-		new Intl.DateTimeFormat(language.current, { dateStyle: 'medium', timeStyle: 'short' })
+		new Intl.DateTimeFormat(language.intl, { dateStyle: 'medium', timeStyle: 'short' })
 	);
 	const STATUS = {
 		loading: uiLabel('Opening your notes…'),
@@ -308,7 +308,7 @@
 					</span>
 					<span>
 						{tr('{count} characters', {
-							count: book.text.length.toLocaleString(language.current)
+							count: book.text.length.toLocaleString(language.intl)
 						})}
 					</span>
 				</p>

@@ -15,6 +15,7 @@ export const jobs: Record<string, () => Promise<WorkGroup>> = {
 	'mail-headers': () => import('./mail-headers.js'),
 	parquet: () => import('./parquet.js'),
 	password: () => import('./password.js'),
+	passwords: () => import('./passwords.js'),
 	scans: () => import('./scans.js'),
 	sheets: () => import('./sheets.js')
 };

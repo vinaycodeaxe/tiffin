@@ -387,6 +387,7 @@ export const toolGroups: Partial<Record<Category, ToolGroup[]>> = {
 				'security.secrets',
 				'security.certificate',
 				'security.make-certificate',
+				'security.password-hash',
 				'security.hash-kind',
 				'security.cvss'
 			]

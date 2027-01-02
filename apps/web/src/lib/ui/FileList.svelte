@@ -56,7 +56,7 @@
 			{/if}
 			<FileThumb file={f} size={40} />
 			<span class="meta">
-				<span class="name" title={f.name}>{f.name}</span>
+				<span class="name" title={f.name}><bdi>{f.name}</bdi></span>
 				<span class="sub mono">
 					{extOf(f.name).toUpperCase() || f.type} · {formatBytes(f.blob.size)}
 				</span>

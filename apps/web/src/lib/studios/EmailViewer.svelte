@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import {
 		baseName,
@@ -85,7 +85,7 @@
 		const time = new Date(message?.date ?? '');
 		return Number.isNaN(time.getTime())
 			? (message?.date ?? '')
-			: time.toLocaleString(document.documentElement.lang || undefined, {
+			: time.toLocaleString(language.intl, {
 					dateStyle: 'full',
 					timeStyle: 'short'
 				});
@@ -428,7 +428,7 @@
 							<Icon name={file.message ? 'mail-open' : 'paperclip'} />
 							<span class="file">
 								<strong><bdi>{file.name}</bdi></strong>
-								<span class="hint muted">{formatBytes(file.blob.size)}</span>
+								<span class="hint muted"><bdi>{formatBytes(file.blob.size)}</bdi></span>
 								{#if file.runs}
 									<Chip tone="warning" icon="triangle-exclamation-point">
 										{tr('Can run code when opened')}

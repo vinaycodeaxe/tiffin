@@ -1,4 +1,4 @@
-import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { formatCount, phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { extractPages, looksScanned } from '../lib/pdf-extract';
 import { blocksToMarkdown, buildBlocks, describeBlocks } from '../lib/pdf-layout';
 import { closePdfjs, openPdfjs } from '../lib/pdfjs';
@@ -20,7 +20,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			phrase('{name}: {value} · {count} characters', {
 				name: f.name,
 				value: describeBlocks(blocks) || 'text',
-				count: md.length.toLocaleString()
+				count: formatCount(md.length)
 			})
 		);
 		return [makeFile(renameFile(f.name, { ext: 'md' }), 'text/markdown', md)];

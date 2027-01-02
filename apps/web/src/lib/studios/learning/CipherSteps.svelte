@@ -42,6 +42,7 @@
 <ol>
 	{#each steps as step, at (at)}
 		{@const method = methodFor(step.id)}
+		{@const settings = method.settings?.filter((setting) => (setting.way ?? way) === way) ?? []}
 		<li class="tile">
 			<div class="head">
 				<select
@@ -65,9 +66,9 @@
 					onclick={() => (steps = steps.filter((_, i) => i !== at))}
 				/>
 			</div>
-			{#if method.settings?.length}
+			{#if settings.length}
 				<div class="settings">
-					{#each method.settings as setting (setting.id)}
+					{#each settings as setting (setting.id)}
 						{@const value = step.settings[setting.id]}
 						{@const id = `${uid}-${at}-${setting.id}`}
 						{#if setting.kind === 'switch'}

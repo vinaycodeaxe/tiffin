@@ -118,7 +118,7 @@
 			/>?
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-of">{tidy(rOf)}</output>
+			= <output class="mono" dir="ltr" data-testid="pct-of">{tidy(rOf)}</output>
 		</p>
 		<p class="how mono"><bdi dir="ltr">{of[0] || '?'} × {of[1] || '?'} ÷ 100</bdi></p>
 	</section>
@@ -143,7 +143,7 @@
 			/>?
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-is">{tidy(rIs)}%</output>
+			= <output class="mono" dir="ltr" data-testid="pct-is">{tidy(rIs)}%</output>
 		</p>
 		<p class="how mono">
 			{tr('{value} ÷ {value2} × 100 · e.g. marks out of total', {
@@ -166,7 +166,7 @@
 			</label>
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-change">
+			= <output class="mono" dir="ltr" data-testid="pct-change">
 				{rCh === null ? '—' : `${rCh > 0 ? '+' : ''}${tidy(rCh)}%`}
 			</output>
 			{#if rCh !== null && rCh !== 0}<span class="tag" class:down={rCh < 0}>
@@ -208,7 +208,7 @@
 			/>%
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-add">{tidy(rAd)}</output>
+			= <output class="mono" dir="ltr" data-testid="pct-add">{tidy(rAd)}</output>
 		</p>
 		<p class="how mono">
 			<bdi dir="ltr">
@@ -238,7 +238,7 @@
 			/>{tr('% of what?')}
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-whole">{tidy(rWh)}</output>
+			= <output class="mono" dir="ltr" data-testid="pct-whole">{tidy(rWh)}</output>
 		</p>
 		<p class="how mono"><bdi dir="ltr">{wh[0] || '?'} × 100 ÷ {wh[1] || '?'}</bdi></p>
 	</section>
@@ -272,7 +272,7 @@
 			/>{tr('. What was it before?')}
 		</p>
 		<p class="answer" aria-live="polite">
-			= <output class="mono" data-testid="pct-before">{tidy(rBe)}</output>
+			= <output class="mono" dir="ltr" data-testid="pct-before">{tidy(rBe)}</output>
 		</p>
 		<p class="how mono">
 			<bdi dir="ltr">

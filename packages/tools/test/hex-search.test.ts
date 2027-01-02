@@ -34,6 +34,15 @@ describe('looking for text and bytes', () => {
 			for (const before of [[], [9], [0, 9, 7]])
 				expect(await found(new Blob([Uint8Array.from([...before, ...utf16('My Windows files', big), 5])]), text('windows')), kind).toEqual([[before.length + 6, 14, kind]]);
 		}
+		// Right where a part of the file begins, with the zero before it in the last one.
+		expect(await found(around(5 * MB, [[4 * MB, utf16('Windows')]]), text('windows'))).toEqual([[4 * MB, 14, 'UTF-16 LE']]);
+	});
+
+	it('takes no longer where long text has no line breaks', { timeout: 20_000 }, async () => {
+		for (const big of [false, true]) {
+			const { total, kind } = await search(new Blob([new Uint8Array(1), utf16('over the hills '.repeat(40_000), big)]), text('the'));
+			expect([total, new Set(kind)], `${big}`).toEqual([40_000, new Set([big ? 2 : 1])]);
+		}
 	});
 
 	it('ignores case for letters of other alphabets, without mixing them up', async () => {

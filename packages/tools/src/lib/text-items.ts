@@ -26,13 +26,16 @@ const SCHEME = new RegExp(`(?<![a-z\\d])[a-z][a-z\\d+.-]{1,24}:\\/\\/(?:(?!\\]\\
 const FRONT = /^[^/]*\/\/([^\s/?#@]*@)?(\[[\da-f:.]+\]|[\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)*)(?::\d{1,5})?/iu;
 /** A name without a scheme, and the port and path after it. */
 const NAME = new RegExp(
-	'(?<![\\p{L}\\p{M}\\p{N}@_/\\\\-]|[\\p{L}\\p{N}]\\.)(?:[\\p{L}\\p{M}\\p{N}_](?:[\\p{L}\\p{M}\\p{N}_-]{0,62}[\\p{L}\\p{M}\\p{N}_])?\\.)+(?:xn--[a-z\\d-]+|[\\p{L}\\p{M}]{2,24})(?![\\p{L}\\p{N}]|[\\p{L}\\p{N}._%+-]{0,64}@)' +
+	'(?<![\\p{L}\\p{M}\\p{N}@_/\\\\-]|[\\p{L}\\p{M}\\p{N}_]\\.)(?:[\\p{L}\\p{M}\\p{N}_](?:[\\p{L}\\p{M}\\p{N}_-]{0,62}[\\p{L}\\p{M}\\p{N}_])?\\.)+(?:xn--[a-z\\d-]+|[\\p{L}\\p{M}]{2,24})(?![\\p{L}\\p{N}]|[\\p{L}\\p{N}._%+\'’-]{0,64}@)' +
 		`(?::\\d{2,5})?(?:[/?#](?:(?!\\]\\()${PART})*)?`,
 	'giu'
 );
-const EMAIL = /(?<![A-Z\d._%+-])[A-Z\d_%+-][A-Z\d._%+-]{0,63}@(?:[A-Z\d](?:[A-Z\d-]{0,61}[A-Z\d])?\.)+[A-Z]{2,24}(?![A-Z\d])/gi;
+/** An apostrophe only stands between letters: o'brien@example.com, but 'asha@example.com' is in quotes. */
+const EMAIL = /(?<![A-Z\d._%+-])[A-Z\d_%+-][A-Z\d._%+-]{0,63}(?:(?<=[A-Z\d])['’]{1,2}[A-Z\d][A-Z\d._%+-]{0,63}){0,3}@(?:[A-Z\d](?:[A-Z\d-]{0,61}[A-Z\d])?\.)+[A-Z]{2,24}(?![A-Z\d])/gi;
+/** What programs and databases write in front of a text, as in N'asha@example.com'. Its quotes belong together. */
+const PREFIX = /(?<![\p{L}\p{N}'’])\p{L}{1,2}(?='[^\s']{3,320}'(?!\p{L}))/gu;
 // Only Latin letters and digits join them to something else: Chinese has no blanks around numbers.
-const IPV4 = /(?<![a-z\d_.])(?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2}(?![\d.]))?(?![a-z\d_]|\.\d)/gi;
+const IPV4 = /(?<![a-z\d_.])(?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2}(?!\d|\.\d))?(?![a-z\d_]|\.\d)/gi;
 const IPV6 = /(?<![a-z\d:.])(?:[\da-f]{0,4}:){2,7}(?:(?:\d{1,3}\.){3}\d{1,3}|[\da-f]{1,4})?(?:\/\d{1,3})?(?![a-z\d:])/gi;
 const HEX = /(?<![a-z\d])[\da-f]{32,128}(?![a-z\d])/gi;
 /** How long hashes are, from MD5 to SHA-512. */
@@ -44,6 +47,8 @@ const TAGS = /(?<=^|[\s(<["'“‘«,;:!?…])(?:#[\p{L}\p{N}][\p{L}\p{M}\p{N}_]
 
 /** What surrounds a word in italics in Markdown. */
 const ITALICS = /(?<![^\s(["'*])_(\S+?)_(?=[\s.,;:!?)\]"'*]|$)/g;
+/** Everything between two blanks up to the last end of such a word, so that none is looked for in vain over and over. */
+const WITH_ITALICS = /(?<!\S)\S*_(?=[\s.,;:!?)\]"'*]|$)/g;
 const COLOUR = /^#(?=.*\d)(?=.*[a-f])[\da-f]{6}(?:[\da-f]{2})?$/i;
 
 /** `user:demo@example.com` is a login, but `Sales:sales@example.com` isn't. */
@@ -85,7 +90,7 @@ function withoutMarks(text: string): string {
 /** Everything in a text, each once and in the order of the text. */
 export function itemsIn(text: string): TextItem[] {
 	// In HTML, an & is written &amp;.
-	const plain = withoutMarks(refang(unescaped(text)).replace(/&amp;/g, '&')).replace(/\\\//g, '/').replace(SLACK, '<$1> $2 ').replace(ITALICS, ' $1 ');
+	const plain = withoutMarks(refang(unescaped(text)).replace(/&amp;/g, '&')).replace(/\\\//g, '/').replace(SLACK, '<$1> $2 ').replace(WITH_ITALICS, (part) => part.replace(ITALICS, ' $1 '));
 	const found: { at: number; kind: Kind; key: string; text: string }[] = [];
 	const add = (kind: Kind, at: number, key: string | undefined, text: string) => key && found.push({ at, kind, key, text });
 	const addHost = (at: number, host: string) => add('Domains', at, host.toLowerCase(), host.toLowerCase());
@@ -118,12 +123,14 @@ export function itemsIn(text: string): TextItem[] {
 		addHost(at, host);
 		return blank(match);
 	});
-	for (const { 0: match, index } of rest.matchAll(EMAIL)) {
+	for (const { 0: match, index } of rest.replace(PREFIX, blank).matchAll(EMAIL)) {
 		const site = match.slice(match.indexOf('@') + 1);
 		// logo@2x.png and user@1000.service look like one, too.
 		if (!isAddress(site.toLowerCase()) && !INTERNAL.test(site)) continue;
 		if (LOGIN.test(rest.slice(Math.max(0, index - 20), index)) || (/^git@/i.test(match) && rest[index + match.length] === ':')) continue;
-		add('Email addresses', index, match.toLowerCase(), match);
+		// Word files often have a curly apostrophe in it, and databases write two.
+		const address = match.replace(/['’]+/g, "'");
+		add('Email addresses', index, address.toLowerCase(), address);
 		addHost(index + match.length - site.length, site);
 	}
 	// The long ones first, as they can end like the short ones. A time such as 10:30:59 isn't one.
@@ -152,4 +159,4 @@ export function itemsIn(text: string): TextItem[] {
 	return [...items.values()];
 }
 /** So that nobody opens it by accident: hxxps://example[.]com. */
-export const safely = ({ kind, text }: TextItem) => (ADDRESSES.includes(kind) ? defang(text) : text);
+export const safely = ({ kind, text }: TextItem) => (kind === 'Domains' ? text.replaceAll('.', '[.]') : ADDRESSES.includes(kind) ? defang(text) : text);

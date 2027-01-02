@@ -155,7 +155,7 @@
 				{#each runs as r, i (r.getTime())}
 					<li>
 						<span class="n mono">{i + 1}</span>
-						<span>{toHuman(r.getTime(), zoneOk ? zone : 'UTC', language.current)}</span>
+						<span>{toHuman(r.getTime(), zoneOk ? zone : 'UTC', language.intl)}</span>
 						<code class="muted">
 							{toIso(BigInt(r.getTime()) * 1_000_000n, zoneOk ? zone : 'UTC')}
 						</code>

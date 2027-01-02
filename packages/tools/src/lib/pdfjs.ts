@@ -90,6 +90,8 @@ export interface RenderOptions {
 	signal?: AbortSignal;
 	/** Page content only, without comments or form fields. */
 	staticOnly?: boolean;
+	/** IDs of comments and form fields that aren't drawn. */
+	without?: string[];
 	/** Asked before each drawing operation; false leaves it out. */
 	filter?: (index: number, ops: { fnArray: ArrayLike<number>; argsArray: ArrayLike<unknown> }) => boolean;
 }
@@ -109,11 +111,12 @@ export async function renderPage(doc: PDFDocumentProxy, pageNumber: number, dpi:
 	if (!ctx) throw new ToolError('Could not create a canvas to render the page.');
 	ctx.fillStyle = '#ffffff';
 	ctx.fillRect(0, 0, canvas.width, canvas.height);
+	for (const id of options?.without ?? []) doc.annotationStorage.setValue(id, { noView: true });
 	// The reader draws only page content: no annotations, actions or live form appearance layer.
 	const task = page.render({
 		canvas,
 		viewport,
-		...(options?.staticOnly ? { annotationMode: 0 } : {}),
+		...(options?.staticOnly ? { annotationMode: 0 } : options?.without ? { annotationMode: 3 } : {}),
 		...(options?.filter ? { operationsFilter: options.filter } : {})
 	});
 	const cancel = () => task.cancel();

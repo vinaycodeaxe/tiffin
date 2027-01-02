@@ -37,22 +37,20 @@
 	const rupees = (paise: number) => formatMoney(paise / 100);
 	// Persian would use a calendar of its own, unlike the date fields and the law.
 	const long = (iso: string) =>
-		new Intl.DateTimeFormat(language.current === 'en' ? 'en-IN' : language.current, {
+		new Intl.DateTimeFormat(language.current === 'en' ? 'en-IN' : language.intl, {
 			dateStyle: 'long',
 			timeZone: 'UTC',
-			calendar: 'gregory',
-			numberingSystem: 'latn'
+			calendar: 'gregory'
 		}).format(new Date(iso));
 	const span = (time: Partial<Service>) =>
 		new Intl.ListFormat(language.current, { type: 'unit' }).format(
 			(['year', 'month', 'day'] as const).flatMap((unit) => {
 				const n = time[`${unit}s`];
 				return n
-					? new Intl.NumberFormat(language.current, {
+					? new Intl.NumberFormat(language.intl, {
 							style: 'unit',
 							unit,
-							unitDisplay: 'long',
-							numberingSystem: 'latn'
+							unitDisplay: 'long'
 						}).format(n)
 					: [];
 			})

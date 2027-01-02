@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { uiLabel } from '@tiffin/core';
 	import { cancelPage } from '@tiffin/tools/security/leaks/advice';
@@ -77,7 +78,13 @@
 	const place = (p: Place) =>
 		p.path ? `${p.path}${p.line ? `:${p.line}` : ''}` : tr('Line {line}', { line: p.line });
 	const save = (kind: ReportKind) =>
-		downloads.save(makeFile(`secrets.${kind}`, REPORTS[kind], writeReport(secrets, kind, tr)));
+		downloads.save(
+			makeFile(
+				`secrets.${kind}`,
+				REPORTS[kind],
+				writeReport(secrets, kind, (text) => plain(tr(text)))
+			)
+		);
 	async function more() {
 		const from = some.length;
 		pages++;
@@ -100,6 +107,18 @@
 			<p class="caution">
 				<Icon name="triangle-exclamation-point" size={18} />
 				<span>{tr('You stopped early, so there can be more.')}</span>
+			</p>
+		{/if}
+		{#if result.historyUnread || result.historyElsewhere}
+			<p class="caution">
+				<Icon name="triangle-exclamation-point" size={18} />
+				<span>
+					{result.historyUnread
+						? tr('The Git history couldn’t be read completely, so old versions can have more.')
+						: tr(
+								'The Git history of this project is in another folder, so old versions weren’t checked. Choose the main folder of the project for that.'
+							)}
+				</span>
 			</p>
 		{/if}
 		{#if hidden}
@@ -217,7 +236,7 @@
 									{#if secret.value}
 										<p class="code">
 											<code dir="ltr">
-												{p.before}<mark>{open ? secret.value : masked(secret.value)}</mark>{p.after}
+												{p.before}<mark>{open ? secret.value : masked(secret)}</mark>{p.after}
 											</code>
 										</p>
 									{/if}

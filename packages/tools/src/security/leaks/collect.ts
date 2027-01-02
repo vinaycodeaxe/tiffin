@@ -31,13 +31,16 @@ const MOST_SECRETS = 5000;
 const MOST_PLACES = 100;
 const UTF8 = new TextDecoder();
 
+/** Found by what's around it, so it can be a password that somebody made up of words. */
+const MADE_UP = /^(?:generic-(?:password|credential-uri)|curl-auth-user|kubernetes-secret-yaml)$/;
 /**
  * Enough of a secret to recognise it, and not enough to use it: the signs that a service puts in front of all its keys, or
- * the first four of a long one.
+ * the first four of a long one. Of a password, nothing.
  */
-export function masked(value: string, hidden = '•••••'): string {
+export function masked({ rule, value }: Pick<Secret, 'rule' | 'value'>, hidden = '•••••'): string {
+	if (MADE_UP.test(rule)) return hidden;
 	if (value.startsWith('-----')) return `${value.slice(0, value.indexOf('-----', 5) + 5)} ${hidden}`;
-	const start = /^(?:[A-Za-z]{2,8}\d{0,2}[_-]){1,3}/.exec(value.slice(0, 16))?.[0] ?? '';
+	const start = rule === 'generic-api-key' ? '' : (/^(?:[A-Za-z]{2,8}\d{0,2}[_-]){1,3}/.exec(value.slice(0, 16))?.[0] ?? '');
 	return `${start.length && value.length > start.length + 12 ? start : value.length >= 20 ? value.slice(0, 4) : ''}${hidden}`;
 }
 
@@ -51,10 +54,11 @@ export class Collector {
 		return this.secrets.size;
 	}
 
-	/** Adds what's in one file, or in an old version of it. */
-	add(leaks: Leak[], bytes: Uint8Array, path: string, commit?: Commit, line = 1): void {
+	/** Adds what's in one file, or in an old version of it. Of a part of a large file, only what starts between `from` and `to`. */
+	add(leaks: Leak[], bytes: Uint8Array, path: string, { commit, line = 1, from = 0, to = Infinity }: { commit?: Commit; line?: number; from?: number; to?: number } = {}): void {
 		let at = 0;
 		for (const leak of leaks) {
+			if (leak.start < from || leak.start >= to) continue;
 			for (; at < leak.start; at++) if (bytes[at] === 10) line++;
 			const value = UTF8.decode(bytes.subarray(leak.start, leak.end));
 			const key = `${leak.rule}\n${value}`;

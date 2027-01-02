@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { uiLabel } from '@tiffin/core';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { asciiOf } from '@tiffin/tools/lib/hex-text';
 	import { textEncodings, type Found } from '@tiffin/tools/lib/hex-search';
 	import Button from '#lib/ui/Button.svelte';
@@ -43,10 +43,13 @@
 	}
 	function show(index: number) {
 		if (!found || index < 0) return;
+		// After a change, the places in the list aren't right anymore.
+		if (scan.version !== editor.version) return void find(1, index);
 		current = index;
 		editor.choose(found.at[index]!, found.length[index]);
 	}
-	async function find(by: -1 | 1 = 1) {
+	/** Goes to the nearest place on one side, or to the one with this number. */
+	async function find(by: -1 | 1 = 1, index?: number) {
 		if (!search.text) return;
 		const [blob, wanted, version] = [editor.doc.blob(), query, editor.version];
 		const { kind, text, matchCase } = search;
@@ -62,7 +65,9 @@
 			)
 		) {
 			asked = wanted;
-			if (by > 0 && editor.count === 1 && found?.at.length && editor.start <= found.at[0]!) show(0);
+			if (index !== undefined) show(Math.min(index, found!.at.length - 1));
+			else if (by > 0 && editor.count === 1 && found?.at.length && editor.start <= found.at[0]!)
+				show(0);
 			else step(by);
 		}
 	}
@@ -142,11 +147,13 @@
 <TaskStatus task={scan.task} oncancel={scan.cancel} />
 {#if found && !scan.task.busy}
 	<p role="status">
-		{found.total ? tr('Found: {count}', { count: found.total.toLocaleString() }) : tr('Not found')}
+		{found.total
+			? tr('Found: {count}', { count: found.total.toLocaleString(language.intl) })
+			: tr('Not found')}
 	</p>
 	{#if found.at.length}
 		<PlaceList
-			label={tr('Found: {count}', { count: found.total.toLocaleString() })}
+			label={tr('Found: {count}', { count: found.total.toLocaleString(language.intl) })}
 			count={found.at.length}
 			bind:current
 			onpick={show}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
@@ -65,7 +66,7 @@
 		</p>
 		<div class="row">
 			<Button icon="refresh-cw" disabled={isReading} onclick={read}>{tr('Check again')}</Button>
-			<CopyButton text={report} label={tr('Copy result')} size="md" />
+			<CopyButton text={plain(report)} label={tr('Copy result')} size="md" />
 		</div>
 	</section>
 

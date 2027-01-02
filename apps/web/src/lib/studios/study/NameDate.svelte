@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { formatBytes, renameFile, ToolError, type TFile, type UiMessage } from '@tiffin/core';
 	import { today, toISODate } from '@tiffin/tools/lib/dates';
@@ -203,7 +203,7 @@
 		<Button icon="image-plus" onclick={choose}>
 			{photo ? tr('Replace photo') : tr('Choose a photo')}
 		</Button>
-		<span role="status" class="hint">{opening ? tr('Opening…') : photo?.name}</span>
+		<span role="status" class="hint">{opening ? tr('Opening…') : photo && ltr(photo.name)}</span>
 	</div>
 {/snippet}
 

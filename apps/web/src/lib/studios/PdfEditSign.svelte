@@ -657,7 +657,7 @@
 			{:else if tool === 'text'}{tr('Click where you want to type.')}
 			{:else if tool === 'date'}{tr("Click where today's date should go.")}
 			{:else if tool === 'check'}{tr('Click to place a tick.')}
-			{:else}<strong>{file.name}</strong>
+			{:else}<strong><bdi>{file.name}</bdi></strong>
 				{tr(
 					pages.length === 1
 						? '· {count} page · drag items to move, arrow keys to nudge, Delete to remove.'
@@ -798,11 +798,11 @@
 											bind:checked={() => values[f.name] === true, (v) => (values[f.name] = v)}
 											disabled={f.readOnly}
 										/>
-										{f.name}
+										<bdi>{f.name}</bdi>
 									</label>
 								{:else if f.kind === 'select'}
 									<label class="field">
-										<span>{f.name}</span>
+										<span><bdi>{f.name}</bdi></span>
 										<select
 											class="input"
 											bind:value={() => String(values[f.name] ?? ''), (v) => (values[f.name] = v)}
@@ -814,7 +814,7 @@
 									</label>
 								{:else if f.kind === 'radio'}
 									<fieldset class="field radio" disabled={f.readOnly}>
-										<legend>{f.name}</legend>
+										<legend><bdi>{f.name}</bdi></legend>
 										{#each f.options ?? [] as o (o)}<label class="check">
 												<input
 													type="radio"
@@ -828,7 +828,7 @@
 									</fieldset>
 								{:else if f.kind === 'list'}
 									<label class="field">
-										<span>{f.name}</span>
+										<span><bdi>{f.name}</bdi></span>
 										<select
 											class="input"
 											multiple
@@ -843,7 +843,7 @@
 									</label>
 								{:else if f.multiline}
 									<label class="field">
-										<span>{f.name}</span><textarea
+										<span><bdi>{f.name}</bdi></span><textarea
 											dir="auto"
 											class="input"
 											rows="3"
@@ -853,7 +853,7 @@
 									</label>
 								{:else}
 									<label class="field">
-										<span>{f.name}</span><input
+										<span><bdi>{f.name}</bdi></span><input
 											class="input"
 											bind:value={() => String(values[f.name] ?? ''), (v) => (values[f.name] = v)}
 											maxlength={f.maxLength}

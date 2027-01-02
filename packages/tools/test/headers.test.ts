@@ -105,6 +105,21 @@ describe('reading what a server sent', () => {
 		expect(answer).toMatchObject({ headers: [['content-type', 'text/html']], meta: ["script-src 'self'"] });
 	});
 
+	it('only takes a policy that browsers see, in the head of the page', () => {
+		const meta = '<meta http-equiv="Content-Security-Policy" content="img-src *">';
+		const page = (html: string) => readHeaders(`HTTP/2 200\ncontent-type: text/html\n\n${html}`).answers[0]!.meta;
+		expect(page(`<head><title>a</title>${meta}</head>`)).toEqual(['img-src *']);
+		for (const html of [`<!-- ${meta} -->`, `<!-- ${meta}`, `<script>document.write('${meta}')</script>`, `<noscript>${meta}</noscript>`, `<head></head><body class="a">${meta}`]) expect(page(html), html).toEqual([]);
+	});
+
+	it('knows what an answer says about encryption when only the site’s name is known', async () => {
+		for (const text of ['HTTP/2 200\ncontent-type: text/html', 'HTTP/3 200\ncontent-type: text/html', 'content-type: text/html\ncache-control: no-store']) {
+			const { steps, of } = await judge(text, 'http://example.com/');
+			expect([steps[0], of('redirect')], text).toEqual(['Add Strict-Transport-Security', undefined]);
+		}
+		expect((await judge('HTTP/1.1 200 OK\ncontent-type: text/html', 'http://example.com/')).steps[0]).toBe('Send visitors from http:// to https://');
+	});
+
 	it('says what is wrong with other text, quickly even if it is long', () => {
 		for (const text of ['', 'hello there', '<html><p>Hi</p></html>', '{"log":{}}', '{"a":1', '[]']) expect(() => readHeaders(text), text).toThrow(/headers in this text|HAR recording/);
 		const start = performance.now();
@@ -126,6 +141,7 @@ describe('reading what a server sent', () => {
 			entry('https://shop.example/', 'document', [['Set-Cookie', 'a=1; Path=/\nb=2'], ['Server', 'x']], { text: btoa('<meta http-equiv="Content-Security-Policy" content="img-src *">'), encoding: 'base64' }),
 			entry('https://shop.example/app.js', 'script'), entry('https://cdn.example/lib.js', 'script'), entry('wss://live.example/', 'websocket'),
 			entry('https://pay.example/frame', 'iframe'), { ...entry('https://inside.example/x.js', 'script'), request: { url: 'https://inside.example/x.js', headers: [{ name: 'sec-fetch-dest', value: 'script' }, { name: 'referer', value: 'https://pay.example/' }] } },
+			entry('https://x;script-src-elem/a.png', 'image'), entry("https://y'z/b.png", 'image'),
 			{ request: {}, response: {} }, null
 		] } });
 		const { answers, loaded, kind } = readHeaders(har);
@@ -181,6 +197,33 @@ describe('judging headers', () => {
 		expect(of('cookie-currency')).toMatchObject({ state: 'good' });
 	});
 
+	it('follows all steps of a redirect to HTTPS', async () => {
+		const hop = (from: string, to: string) => `> GET / HTTP/1.1\n> Host: ${from}\n>\n< HTTP/1.1 301 Moved\n< location: ${to}\n<\n`;
+		const end = '> GET / HTTP/1.1\n> Host: www.a.example\n>\n< HTTP/1.1 200 OK\n< content-type: text/html\n<\n';
+		const way = async (text: string) => (await judge(text)).of('redirect');
+		expect(await way(hop('a.example', 'http://www.a.example/') + hop('www.a.example', 'https://www.a.example/') + end)).toMatchObject({ state: 'good', values: ['https://www.a.example/'] });
+		expect(await way(hop('a.example', 'http://www.a.example/') + end)).toMatchObject({ state: 'missing', weight: 3 });
+		// Two answers that have nothing to do with each other.
+		expect(await way(`${end}${hop('a.example', 'https://a.example/')}`)).toMatchObject({ state: 'missing' });
+	});
+
+	it('takes the worst of several cookies with one name', async () => {
+		const good = 'set-cookie: PHPSESSID=b; Path=/; Secure; HttpOnly; SameSite=Lax';
+		for (const [first, second] of [['set-cookie: PHPSESSID=a; Path=/', good], [good, 'set-cookie: PHPSESSID=a; Path=/']]) expect((await judge(`HTTP/2 302\nlocation: /home\n${first}\n\nHTTP/2 200\n${second}`)).of('cookie-PHPSESSID')).toMatchObject({ state: 'weak', weight: 3 });
+	});
+
+	it('knows which headers only count with one value', async () => {
+		const states = async (value: string) => {
+			const { of } = await judge(`HTTP/2 200\n${['opener', 'embedder', 'resource'].map((n) => value.split('|').map((v) => `cross-origin-${n}-policy: ${v}`).join('\n')).join('\n')}`);
+			return ['coop', 'coep', 'corp'].map((id) => of(id)!.state);
+		};
+		expect(await states('same-origin; report-to="a"')).toEqual(['good', 'weak', 'good']);
+		for (const value of ['same-origin|same-origin', 'same-origin, same-origin', 'Same-Origin', 'nonsense']) expect(await states(value), value).toEqual(['weak', 'weak', 'weak']);
+		expect(await states('require-corp')).toEqual(['weak', 'good', 'weak']);
+		expect(await states('unsafe-none')).toEqual(['weak', 'info', 'weak']);
+		expect(await states('cross-origin')).toEqual(['weak', 'weak', 'info']);
+	});
+
 	it('has nothing to add for a site that does it all', async () => {
 		const { steps, checks } = await judge(`HTTP/2 200
 content-type: text/html; charset=utf-8
@@ -199,7 +242,7 @@ set-cookie: __Host-sid=abc; Path=/; Secure; HttpOnly; SameSite=Lax`);
 
 	it('reads HSTS as browsers do', async () => {
 		const state = async (value: string, url = 'https://a.example/') => {
-			const check = (await judge(`HTTP/2 200\nstrict-transport-security: ${value}`, url)).of('hsts');
+			const check = (await judge(`HTTP/1.1 200 OK\nstrict-transport-security: ${value}`, url)).of('hsts');
 			return check && [check.state, check.weight];
 		};
 		expect(await state('max-age=31536000')).toEqual(['good', 0]);
@@ -212,7 +255,9 @@ set-cookie: __Host-sid=abc; Path=/; Secure; HttpOnly; SameSite=Lax`);
 	it('knows that frame-ancestors wins over X-Frame-Options, and what no longer works', async () => {
 		const state = async (headers: string) => (await judge(`HTTP/2 200\n${headers}`)).of('framing')!;
 		expect(await state("content-security-policy: frame-ancestors 'self'\nx-frame-options: ALLOWALL")).toMatchObject({ state: 'good', name: 'frame-ancestors' });
-		expect(await state('content-security-policy: frame-ancestors *\nx-frame-options: DENY')).toMatchObject({ state: 'weak', weight: 2 });
+		expect(await state("content-security-policy: img-src *; frame-ancestors 'self' *; base-uri 'none'\nx-frame-options: DENY")).toMatchObject({ state: 'weak', weight: 2, better: "Content-Security-Policy: img-src *; frame-ancestors 'self'; base-uri 'none'" });
+		// All policies count, so the strictest one decides.
+		expect(await state("content-security-policy: frame-ancestors *\ncontent-security-policy: frame-ancestors 'none'")).toMatchObject({ state: 'good', values: ["frame-ancestors 'none'"] });
 		expect(await state('content-security-policy-report-only: frame-ancestors \'none\'')).toMatchObject({ state: 'missing' });
 		expect(await state('x-frame-options: ALLOW-FROM https://a.example')).toMatchObject({ state: 'weak', weight: 2 });
 		expect(await state('x-frame-options: deny\nx-frame-options: DENY')).toMatchObject({ state: 'good' });
@@ -290,7 +335,17 @@ describe('policies', () => {
 		expect((await notes("script-src 'nonce-q83vEjRWeJCrze8S' 'strict-dynamic' https: 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'")).filter((n) => !n.startsWith('0'))).toEqual([]);
 	});
 
+	it('finds open lines for forms and for files with scripts', async () => {
+		const rest = "object-src 'none'; base-uri 'none'";
+		for (const source of ['*', 'https:']) expect(await notes(`script-src 'self'; ${rest}; form-action ${source}`)).toEqual([`1 form-action ${source}`]);
+		expect(await notes(`script-src 'self'; script-src-elem 'self' https://cdn.jsdelivr.net; ${rest}; form-action 'self'`)).toEqual(['3 script-src-elem https://cdn.jsdelivr.net']);
+		// The other way round, the looser line doesn't count for files.
+		expect(await notes(`script-src 'self' https://cdn.jsdelivr.net; script-src-elem 'self'; ${rest}; form-action 'self'`)).toEqual([]);
+		expect(await notes("default-src 'self'; frame-ancestors *, frame-ancestors 'none'; base-uri 'none'; form-action 'none'; default-src 'none'")).not.toContain('2 frame-ancestors *');
+	});
+
 	it('survives what browsers ignore', async () => {
+		expect(await notes("default-src 'none'; constructor a; __proto__ b; toString; form-action 'none'; base-uri 'none'")).toEqual(['2 constructor', '2 __proto__', '2 tostring']);
 		expect(await notes("scrip-src self; default-src http://[::1 https://a.b:port %zz 'nonsense' none; img-src http://a.example")).toEqual([
 			'2 scrip-src', '2 img-src http://a.example', "2 default-src 'nonsense'", '2 default-src none', '1 default-src http://[::1', '1 default-src https://a.b:port', '1 default-src %zz', '1 base-uri', '1 form-action'
 		]);
@@ -347,7 +402,9 @@ describe('settings for servers', () => {
 			const plan = planHeaders(await checkAnswer(answers[0]!, answers), wishes);
 			return [plan.nonce, ...plan.headers.filter(([n]) => n.startsWith('Content-Security')).map(([n, v]) => `${n}: ${v}`)];
 		};
-		expect(await names("default-src 'self'; frame-ancestors *")).toEqual([false, "Content-Security-Policy: default-src 'self'; frame-ancestors *"]);
+		expect(await names("default-src 'self'; frame-ancestors *")).toEqual([false, "Content-Security-Policy: default-src 'self'; frame-ancestors 'self'"]);
+		// Two of them have to become one header, as most servers keep only the last.
+		expect(await names("default-src 'self'\ncontent-security-policy: frame-ancestors 'none'; base-uri 'none'")).toEqual([false, "Content-Security-Policy: default-src 'self', frame-ancestors 'none'; base-uri 'none'"]);
 		expect(await names("script-src 'nonce-q83vEjRWeJCrze8S' 'strict-dynamic'; object-src 'none'; base-uri 'none'; form-action 'self'")).toEqual([true]);
 		expect(await names("script-src 'nonce-abc' 'unsafe-eval'")).toEqual([true]);
 	});
@@ -365,6 +422,8 @@ describe('settings for servers', () => {
 			expect(config, id).not.toContain('shop.example;');
 		}
 		expect(text.nginx).toContain(`add_header X-Test "a \\"b\\" 'c' \\\\ <d> & e X-Evil: 1" always;`);
+		// Apache would take %{…} and %2 for variables.
+		expect(writeConfig('apache', { ...plan, headers: [['Content-Security-Policy', 'report-uri https://log.example/csp?site=my%20shop']] })).toContain('"report-uri https://log.example/csp?site=my%%20shop"');
 		expect(text.iis).toContain('value="a &#34;b&#34; \'c\' \\ &#60;d&#62; &#38; $e X-Evil: 1"');
 		expect(JSON.parse(text.vercel!).headers[0].headers[0].value).toBe(`a "b" 'c' \\ <d> & $e X-Evil: 1`);
 	});

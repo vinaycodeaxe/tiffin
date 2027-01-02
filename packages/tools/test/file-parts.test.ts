@@ -75,7 +75,7 @@ describe('files inside a file', () => {
 		const page = join('OggS\0\x02', new Uint8Array(20), [2, 255, 10], noise(265));
 		const film = join('\x1aE\xdf\xa3', [0x87, 0x42, 0x82, 0x84], 'webm', '\x18S\x80g', [0x40, 100], noise(100));
 		const song = join('MThd\0\0\0\x06\0\x01\0\x02\0\x60', 'MTrk\0\0\0\x04', [0, 255, 47, 0], 'MTrk\0\0\0\x04', [0, 255, 47, 0]);
-		expect((await find(...Array(9).fill(frame) as Uint8Array[], noise(10), page, page, noise(10), film, noise(10), song)).list).toEqual(['MP3 0+3753', 'Ogg 3763+588', 'WebM 4361+118', 'MIDI 4489+38']);
+		expect((await find(...Array(9).fill(frame) as Uint8Array[], noise(10), page, page, noise(10), film, noise(10), song)).list).toEqual(['MP3 0+3753', 'rest 3753+10', 'Ogg 3763+588', 'rest 4351+10', 'WebM 4361+118', 'rest 4479+10', 'MIDI 4489+38']);
 		expect((await find(...Array(5).fill(frame) as Uint8Array[])).list).toEqual([]);
 	});
 
@@ -84,6 +84,7 @@ describe('files inside a file', () => {
 		const picture = fromFixture('PNG');
 		expect((await find(packed, noise(30), picture, 'a secret')).list).toEqual([`gzip 0+up to ${packed.length + 30}`, `PNG ${packed.length + 30}+797`]);
 		expect((await find(picture, 'a secret')).list).toEqual(['PNG 0+797', 'rest 797+8']);
+		expect((await find(picture, 'a secret', picture, new Uint8Array(50), picture, '\n\n', picture)).list).toEqual(['PNG 0+797', 'rest 797+8', 'PNG 805+797', 'PNG 1652+797', 'PNG 2451+797']);
 		expect((await find(picture, new Uint8Array(3000))).list).toEqual(['PNG 0+797']);
 		// A program that can write such files has only the first bytes of them.
 		expect((await find(noise(9), packed.slice(0, 10), new Uint8Array(300))).list).toEqual([]);
@@ -96,10 +97,24 @@ describe('files inside a file', () => {
 			const half = fromFixture(name).slice(0, name === 'JPEG' ? 800 : 60);
 			expect((await find(noise(20), half)).list.at(0), name).toBe(`${name} 20+up to ${half.length}`);
 		}
+		// This one is whole.
+		for (const rest of ['', 'x']) expect((await find(noise(20), fromFixture('JPEG'), rest)).list).toEqual(['JPEG 20+862']);
 	});
 
 	it('sees nothing in random bytes', async () => {
 		expect((await find(noise(3_000_000))).list).toEqual([]);
+	});
+
+	it('finds what comes after something that keeps one format busy', { timeout: 20_000 }, async () => {
+		const zip = fromFixture('ZIP');
+		const start = '\0\0\0\x10ftypisom\0\0\0\0';
+		// A box whose length is 0, and numbers that all look like the start of a font or an icon.
+		expect((await find(start, '\0\0\0\x01free\0\0\0\0\0\0\0\0', zip)).list).toEqual(['MP4 0+16', 'rest 16+16', 'ZIP 32+1039', '> PNG 141+797']);
+		const numbers = await find('\0\x01\0\0'.repeat(600_000), zip);
+		expect([numbers.list[0], numbers.more]).toEqual(['ZIP 2400000+1039', false]);
+		// So many boxes that it gives up, and says so.
+		const boxes = await find(start, '\0\0\0\x08free'.repeat(300_000), zip);
+		expect([boxes.list.slice(0, 2), boxes.more]).toEqual([['MP4 0+up to 2400016', 'ZIP 2400016+1039'], true]);
 	});
 
 	it('comes to an end with files made to keep it busy', { timeout: 60_000 }, async () => {

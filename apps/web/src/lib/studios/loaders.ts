@@ -41,6 +41,7 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	'secret-scanner': () => import('./website/Secrets.svelte'),
 	'make-certificate': () => import('./website/MakeCertificate.svelte'),
 	'ssh-key': () => import('./website/MakeSsh.svelte'),
+	'password-hash': () => import('./website/Passwords.svelte'),
 	'link-check': () => import('./security/LinkCheck.svelte'),
 	'password-check': () => import('./security/PasswordCheck.svelte'),
 	subnet: () => import('./security/Subnet.svelte'),

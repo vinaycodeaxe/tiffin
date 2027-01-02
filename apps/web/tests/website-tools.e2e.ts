@@ -1,5 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync, X509Certificate } from 'node:crypto';
+import {
+	createHmac,
+	generateKeyPairSync,
+	pbkdf2Sync,
+	sign,
+	verify,
+	X509Certificate
+} from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get } from 'node:https';
 import type { AddressInfo } from 'node:net';
@@ -66,6 +73,15 @@ Content-Type: text/html
 		);
 		await page.getByLabel('The policy only reports at first').uncheck();
 		expect((await save(page, 'Download .htaccess')).text).not.toContain('Report-Only');
+
+		// The next answer takes the place of the sample, and isn't from that shop.
+		await button(page, 'Paste another answer').click();
+		await page.keyboard.insertText('HTTP/2 200\ncontent-type: text/html');
+		await button(page, 'Check the headers').click();
+		await expect(step('Add Strict-Transport-Security')).toBeVisible();
+		await expect(step('Send visitors from http:// to https://')).toHaveCount(0);
+		await page.getByLabel('What runs your site').selectOption('Caddy');
+		expect((await save(page, 'Download Caddyfile')).text).toMatch(/^example\.com \{/);
 		await nothingStored(page, /PHPSESSID|shop\.example|nginx/);
 	});
 
@@ -203,6 +219,31 @@ test.describe('secret scanner', () => {
 		await expect(note).toHaveCount(0);
 		const old = page.getByRole('listitem').filter({ hasText: 'shop/old.js:1' });
 		await expect(old.first()).toContainText('Only in old versions');
+		if (browserName !== 'chromium') return;
+
+		// Now only the folder .git, as the browser's own window hands it over.
+		const files = readdirSync(`${root}/.git`, { recursive: true, withFileTypes: true })
+			.map((e) => [e, join(e.parentPath, e.name)] as const)
+			.filter(([e, path]) => e.isFile() && !path.includes('/hooks/'))
+			.map(([, path]) => [path.slice(root.length + 1), readFileSync(path).toString('base64')]);
+		await button(page, 'Start over').click();
+		await page.evaluate(async (files) => {
+			const root = await navigator.storage.getDirectory();
+			for (const [path, text] of files) {
+				let at = root;
+				const parts = path!.split('/');
+				for (const name of parts.slice(0, -1))
+					at = await at.getDirectoryHandle(name, { create: true });
+				const file = await at.getFileHandle(parts.at(-1)!, { create: true });
+				const out = await file.createWritable();
+				await out.write(Uint8Array.from(atob(text!), (c) => c.charCodeAt(0)));
+				await out.close();
+			}
+			Object.assign(window, { showDirectoryPicker: () => root.getDirectoryHandle('.git') });
+		}, files);
+		await button(page, 'Choose folder').click();
+		await expect(page.getByText('old.js:1', { exact: true })).toBeVisible();
+		await expect(all).toBeVisible();
 	});
 
 	test('reads a folder that the browser hands over, a ZIP and pasted code', async ({
@@ -227,11 +268,14 @@ test.describe('secret scanner', () => {
 				};
 				await write('src/a.js', `const a = '${text}';`);
 				await write('node_modules/b/b.js', `const b = '${text}2';`);
+				await write('.git', 'gitdir: /home/anna/main/.git/worktrees/shop\n');
 				Object.assign(window, { showDirectoryPicker: () => root.getDirectoryHandle('shop') });
 			}, key(4));
 			await button(page, 'Choose folder').click();
 			await expect(page.getByText('shop/src/a.js:1')).toBeVisible();
 			await expect(page.getByRole('heading', { name: 'Secrets found: 1' })).toBeVisible();
+			await expect(page.getByText('The Git history of this project is in another')).toBeVisible();
+			await layout(page);
 			await button(page, 'Start over').click();
 		}
 		const files = page.getByRole('main').locator('input[type=file]').first();
@@ -390,6 +434,9 @@ test.describe('self-signed certificate generator', () => {
 			passphrase: 'abc'
 		});
 		await together.getByRole('textbox', { name: 'Or paste them' }).fill(String(other));
+		await together.getByLabel('Passphrase', { exact: true }).fill('abd');
+		await together.getByRole('button', { name: 'Open' }).click();
+		await expect(together.getByRole('alert')).toHaveText('The passphrase doesn’t fit this key.');
 		await together.getByLabel('Passphrase', { exact: true }).fill('abc');
 		await together.getByRole('button', { name: 'Open' }).click();
 		await expect(page.getByText('No. Each belongs to another key.')).toBeVisible();
@@ -467,6 +514,9 @@ test.describe('SSH key generator', () => {
 		const input = list.locator('input[type=file]');
 		await input.setInputFiles(join(folder, 'id_rsa'));
 		await expect(entry('RSA 2048')).toContainText('SHA256:');
+		await list.getByLabel('Passphrase', { exact: true }).fill('Mango');
+		await list.getByRole('button', { name: 'Open', exact: true }).click();
+		await expect(list.getByRole('alert')).toHaveText('The passphrase doesn’t fit this key.');
 		await list.getByLabel('Passphrase', { exact: true }).fill('Papaya');
 		await list.getByRole('button', { name: 'Open', exact: true }).click();
 		await expect(list.getByRole('region', { name: 'Public key' })).toHaveText(open);
@@ -484,5 +534,171 @@ test.describe('SSH key generator', () => {
 		const back = await save(page, 'Download nas');
 		writeFileSync(join(folder, 'back'), back.text, { mode: 0o600 });
 		expect(keygen(folder, '-y', '-P', 'Guava 9', '-f', 'back')).toBe(open);
+	});
+});
+
+test.describe('password hash generator', () => {
+	const WORD = 'Grüße 4711';
+	const check = (page: Page) =>
+		page.getByRole('form', { name: 'Does this password fit this hash?' });
+	const password = (page: Page) => page.getByLabel('Password', { exact: true });
+	const made = (page: Page) => page.getByRole('region', { name: 'Password hash', exact: true });
+
+	test('makes hashes that other programs accept, and checks them @smoke', async ({ page }) => {
+		await page.goto('tools/password-hash-generator');
+		await layout(page);
+		await button(page, 'Try a sample').click();
+		await expect(made(page)).toHaveText(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$\S{22}\$\S{43}$/);
+		await expect(page.getByText('PASSWORD_ARGON2ID')).toBeVisible();
+		await page.getByText('Python', { exact: true }).click();
+		await expect(page.getByText('PasswordHasher(memory_cost=19456')).toBeVisible();
+		await layout(page);
+
+		// Django's form, worked out again with OpenSSL.
+		await page.getByLabel('Hash method').selectOption('PBKDF2');
+		await password(page).fill(WORD);
+		await button(page, 'Make the hash').click();
+		await expect(made(page)).toHaveText(/^pbkdf2_sha256\$600000\$/);
+		const hash = await made(page).innerText();
+		const [, rounds, salt, sum] = hash.trim().split('$');
+		expect(pbkdf2Sync(WORD, salt!, Number(rounds), 32, 'sha256').toString('base64')).toBe(sum);
+		await button(page, 'Use the new hash').click();
+		await check(page).getByLabel('Password to check').fill(WORD);
+		await button(page, 'Check the password').click();
+		await expect(check(page).getByText('Yes. The password fits this hash.')).toBeVisible();
+		await layout(page);
+
+		// From Python's bcrypt, and with the wrong password.
+		await check(page)
+			.getByLabel('Password hash')
+			.fill('$2b$04$v8N.lqIxo3C4DNaQWg.lrOdZQfmOdx5tz.Tj3sXqBFWOP85Y2Qzgq');
+		await button(page, 'Check the password').click();
+		await expect(check(page)).toContainText('bcrypt, cost 4');
+		await expect(check(page)).toContainText('Yes. The password fits this hash.');
+		await expect(check(page)).toContainText('No longer good enough');
+		await check(page).getByLabel('Password to check').fill('Mango');
+		await button(page, 'Check the password').click();
+		await expect(check(page).getByText('No. The password doesn’t fit this hash.')).toBeVisible();
+		await check(page).getByLabel('Password hash').fill('hello');
+		await button(page, 'Check the password').click();
+		await expect(check(page).getByRole('alert')).toContainText('isn’t a password hash');
+		await nothingStored(page, /4711|pbkdf2|Mango/);
+	});
+
+	test('writes a password file for several people, and measures', async ({ page }) => {
+		await page.goto('tools/password-hash-generator');
+		await page.getByRole('radio', { name: 'A password file for a web server' }).check();
+		await password(page).fill('Mango');
+		await button(page, 'Make the hash').click();
+		await expect(page.getByRole('alert')).toContainText('Enter a username');
+		for (const name of ['anna', 'bob']) {
+			await page.getByLabel('Username').fill(name);
+			await button(page, 'Make the hash').click();
+			await expect(page.getByRole('region', { name: '.htpasswd' })).toContainText(
+				`${name}:$2y$10$`
+			);
+		}
+		await expect(page.getByText('Your .htpasswd file, people: 2')).toBeVisible();
+		await layout(page);
+		const file = await save(page, 'Download .htpasswd');
+		expect(file.text).toMatch(/^anna:\$2y\$10\$\S{53}\nbob:\$2y\$10\$\S{53}\n$/);
+		await page.getByText('Caddy', { exact: true }).click();
+		await expect(page.getByText('basic_auth {')).toBeVisible();
+
+		await page.getByRole('radio', { name: 'An account on Linux' }).check();
+		await button(page, 'Make the hash').click();
+		await expect(page.getByText(/^echo 'bob:\$6\$/)).toBeVisible();
+		await page.getByRole('radio', { name: 'Your own app or website' }).check();
+		await page.getByText('How long does each setting take here?').click();
+		await button(page, 'Measure on this device').click();
+		await expect(page.getByText(/^\d+ ms$/)).toHaveCount(5);
+		await layout(page);
+	});
+});
+
+test.describe('JWT decoder', () => {
+	const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+	const token = (page: Page) => page.getByRole('textbox', { name: 'JSON Web Token' });
+	const check = (page: Page) => page.getByRole('form', { name: 'Check the signature' });
+
+	test('checks signatures, and says what could be better @smoke', async ({ page }) => {
+		await page.goto('tools/jwt-decoder');
+		await expect(page.getByText('It never ends.')).toBeVisible();
+		await layout(page);
+		await check(page).getByLabel('Shared secret').fill('your-256-bit-secret');
+		await button(page, 'Check the signature').click();
+		await expect(check(page).getByText('Signature valid')).toBeVisible();
+		await expect(check(page)).toContainText('This secret stands in many examples');
+
+		// A token from Node's OpenSSL, with a list of keys as sign-in services publish them.
+		const [own, other] = [1, 2].map(() => generateKeyPairSync('rsa', { modulusLength: 2048 }));
+		const keys = [other!, own!].map(({ publicKey }, i) => ({
+			...publicKey.export({ format: 'jwk' }),
+			kid: `key-${i}`,
+			use: 'sig'
+		}));
+		const data = `${part({ alg: 'RS256', kid: 'key-1' })}.${part({ email: 'anna@example.com', exp: 1 })}`;
+		const sum = sign('sha256', Buffer.from(data), own!.privateKey).toString('base64url');
+		await token(page).fill(`Authorization: Bearer ${data}.${sum}`);
+		await expect(page.getByText(/Expired\s+\d+ years ago/)).toBeVisible();
+		await expect(page.getByText('can read email')).toBeVisible();
+		const key = check(page).getByLabel('Public key, certificate, JWK or JWKS');
+		await key.fill(JSON.stringify({ keys }));
+		await button(page, 'Check the signature').click();
+		await expect(check(page).getByText('Signature valid')).toBeVisible();
+		await layout(page);
+		await key.fill(other!.publicKey.export({ type: 'spki', format: 'pem' }).toString());
+		await expect(check(page).getByText('Signature valid')).toHaveCount(0);
+		await button(page, 'Check the signature').click();
+		await expect(check(page).getByText('Signature does not match')).toBeVisible();
+
+		await token(page).fill(`${part({ alg: 'dir', enc: 'A256GCM' })}..aXY.ZGF0YQ.dGFn`);
+		await expect(page.getByText('This token is encrypted (JWE).')).toBeVisible();
+		await token(page).fill('hello');
+		await expect(page.getByRole('alert')).toHaveText('A JWT has three parts separated by dots.');
+		await nothingStored(page, /anna@example|eyJhbGciOi/);
+	});
+
+	test('makes test tokens and strong secrets that other programs accept', async ({ page }) => {
+		await page.goto('tools/jwt-decoder');
+		await page.getByText('Make a test token or a strong secret').click();
+		const payload = page.getByLabel('Payload of the new token');
+		await expect(payload).toHaveValue(/"name": "John Doe"[^]*"exp": \d{10}/);
+		await button(page, 'Make the token').click();
+		await expect(page.getByRole('alert')).toContainText('make a strong one');
+		await button(page, 'Make a strong secret').click();
+		const secret = await page.getByRole('region', { name: 'Shared secret' }).innerText();
+		expect(Buffer.from(secret.trim(), 'base64url')).toHaveLength(32);
+		// One that somebody types stays hidden.
+		const typed = page.getByLabel('Shared secret to sign with');
+		await typed.fill('Mango');
+		await expect(page.getByRole('region', { name: 'Shared secret' })).toHaveCount(0);
+		await typed.fill(secret.trim());
+		await page.getByRole('checkbox', { name: 'The secret is written in Base64' }).check();
+		await button(page, 'Make the token').click();
+		await expect(check(page).getByText('Signature valid')).toBeVisible();
+		await expect(check(page)).toContainText('It fits when the secret is read as Base64.');
+		await layout(page);
+		const [head, body, sum] = (await token(page).inputValue()).split('.');
+		const bytes = Buffer.from(secret.trim(), 'base64url');
+		expect(createHmac('sha256', bytes).update(`${head}.${body}`).digest('base64url')).toBe(sum);
+
+		await page.getByLabel('Signing method').selectOption('ES256');
+		await payload.fill('{"sub": "42"}');
+		await button(page, 'Make a new pair of keys').click();
+		const open = await page.getByRole('region', { name: 'Public key' }).innerText();
+		await button(page, 'Make the token').click();
+		await expect(check(page).getByText('Signature valid')).toBeVisible();
+		await expect(page.getByRole('group', { name: 'JSON Web Token' })).toBeFocused();
+		const made = (await token(page).inputValue()).split('.');
+		const fits = verify(
+			'sha256',
+			Buffer.from(`${made[0]}.${made[1]}`),
+			{ key: open, dsaEncoding: 'ieee-p1363' },
+			Buffer.from(made[2]!, 'base64url')
+		);
+		expect(fits).toBe(true);
+		await layout(page);
+		await nothingStored(page, /PRIVATE KEY|John Doe/);
 	});
 });

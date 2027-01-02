@@ -106,6 +106,25 @@ test('the repaired shop withstands the same trick, and the database is a real on
 	await expect(page).toHaveTitle(/^Learn web security/);
 });
 
+test('a question that floods the page or stays open does no harm', async ({ page }) => {
+	await page.goto(lab);
+	await page.getByRole('button', { name: 'Start', exact: true }).click();
+	await page.getByRole('button', { name: /^6: / }).click();
+	const shop = page.getByRole('group', { name: 'Made-up browser' });
+	const search = async (words: string) => {
+		await shop.getByLabel('Search our teas').fill(words);
+		await shop.getByRole('button', { name: 'Search' }).click();
+	};
+	await expect(shop.getByText('Assam Gold')).toBeVisible();
+	await search("' UNION SELECT hex(zeroblob(5000000)), 1 --");
+	await expect(shop.getByText(/^0{300}$/)).toBeVisible();
+	await search("'; BEGIN; --");
+	await expect(shop.getByText(/^0{300}$/)).toBeHidden();
+	await search('Darjeeling');
+	await expect(shop.getByText('Darjeeling First Flush')).toBeVisible();
+	await expect(page.getByText("The SQL engine couldn't start")).toBeHidden();
+});
+
 test('cookies and a token can be changed by hand', async ({ page }) => {
 	await page.goto(lab);
 	await page.getByRole('button', { name: 'Start', exact: true }).click();

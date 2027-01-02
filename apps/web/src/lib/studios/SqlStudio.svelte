@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { messageDetail, phrase, type UiMessage, type TFile } from '@tiffin/core';
 
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 
@@ -214,9 +214,9 @@
 								onclick={() => insert(`SELECT *\nFROM ${quoteIdent(t.name)}\nLIMIT 100;`)}
 								title={tr('Query this table')}
 							>
-								{t.name}
+								<bdi>{t.name}</bdi>
 							</button>
-							<span class="muted small">{t.rows.toLocaleString()}</span>
+							<span class="muted small">{t.rows.toLocaleString(language.intl)}</span>
 							<button
 								type="button"
 								class="x"
@@ -229,7 +229,7 @@
 						{#if open}
 							<ul class="cols">
 								{#each t.columns as c (c.name)}<li>
-										<span class="mono">{c.name}</span><span class="type">
+										<span class="mono"><bdi>{c.name}</bdi></span><span class="type">
 											{c.type.toLowerCase() || tr('any')}
 										</span>
 									</li>{/each}
@@ -311,7 +311,7 @@
 							? '{count}{value} row · {value3} ms{value4}'
 							: '{count}{value} rows · {value3} ms{value4}',
 						{
-							count: result.rows.length.toLocaleString(),
+							count: result.rows.length.toLocaleString(language.intl),
 							value: result.truncated ? '+' : '',
 							value3: result.ms < 1 ? '<1' : Math.round(result.ms),
 							value4: result.truncated ? ' ' + tr('· showing the first 5,000') : ''

@@ -1,4 +1,4 @@
-import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { formatCount, phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { extractPages, looksScanned } from '../lib/pdf-extract';
 import { cellValue, pdfLines, pdfTables, toCsv, type PdfTable } from '../lib/pdf-tables';
 import { closePdfjs, openPdfjs } from '../lib/pdfjs';
@@ -34,7 +34,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		phrase(tables.length === 1 ? '{name}: {count} table, {rows} rows' : '{name}: {count} tables, {rows} rows', {
 			name: f.name,
 			count: tables.length,
-			rows: rows.toLocaleString()
+			rows: formatCount(rows)
 		})
 	);
 

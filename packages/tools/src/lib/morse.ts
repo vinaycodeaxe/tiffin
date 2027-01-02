@@ -84,10 +84,14 @@ export interface Sent {
 	/** Its signals: mostly one, and none for a character that has no signal. */
 	signals: string[];
 }
+/** Ukrainian has И and І, and its И is sent as the Russian Ы. */
+const ukrainian = (text: string) => /[іїєґ]/i.test(text) && !/[ыэъё]/i.test(text);
+const UKRAINIAN = pairs('И -.-- І .. Є ..-..');
 /** A signal that no letter has, as `decode` writes it. Up to five dots are always a letter, so “[...]” is only what somebody left out. */
 const RAW = /(\[(?!\.{1,5}\])[.-]+\])/;
 /** A text in words and characters, each with its signal. */
 export function encode(text: string): Sent[][] {
+	const own = new Map(ukrainian(text) ? UKRAINIAN : []);
 	const word = (part: string): Sent[] => {
 		const out: Sent[] = [];
 		// Composed first, so that Ö is one sign. Then upper case, except for what would grow: ß.
@@ -96,7 +100,7 @@ export function encode(text: string): Sent[][] {
 			let found = false;
 			for (let length = Math.min(LONGEST, signs.length - at); length && !found; length--) {
 				const sign = signs.slice(at, at + length).join('');
-				const signal = everything.get(sign);
+				const signal = own.get(sign) ?? everything.get(sign);
 				if (signal === undefined) continue;
 				out.push({ text: sign, signals: signal.split(' ') });
 				at += length;
@@ -124,7 +128,7 @@ export const written = (words: Sent[][]): string =>
 /** Characters without a signal, each once. */
 export const without = (words: Sent[][]): string[] => [...new Set(words.flat().flatMap(({ text, signals }) => (signals.length ? [] : [text])))];
 
-const reverse = (signals: Signals) => new Map(signals.toReversed().map(([character, signal]) => [signal, character]));
+const reverse = (signals: Signals) => new Map([...signals].reverse().map(([character, signal]) => [signal, character]));
 const common = reverse([...DIGITS, ...SIGNS, ...MORE_SIGNS, ...PROCEDURES]);
 const byAlphabet = Object.fromEntries(
 	Object.entries(ALPHABETS).map(([alphabet, signals]) => [alphabet, new Map([...(alphabet === 'latin' ? reverse(MARKED) : []), ...common, ...reverse(signals)])])
@@ -132,10 +136,14 @@ const byAlphabet = Object.fromEntries(
 
 const FINAL: Record<string, string> = { כ: 'ך', מ: 'ם', נ: 'ן', פ: 'ף', צ: 'ץ' };
 
-/** Signals as a text in one alphabet, as the same signal is another letter in each. What no letter has stays, in brackets. */
-export function decode(code: string, alphabet: Alphabet = 'latin'): { text: string; unknown: string[] } {
+/**
+ * Signals as a text in one alphabet, as the same signal is another letter in each. What no letter has stays, in brackets.
+ * `like` is what the text was before. Otherwise, only the signal of Ї shows that it's Ukrainian.
+ */
+export function decode(code: string, alphabet: Alphabet = 'latin', like = ''): { text: string; unknown: string[] } {
 	const unknown = new Set<string>();
-	const signs = byAlphabet[alphabet];
+	const isUkrainian = alphabet === 'cyrillic' && (ukrainian(like) || /(?:^|\s)\.---\.(?:\s|$)/.test(code));
+	const signs = isUkrainian ? new Map([...byAlphabet.cyrillic, ...reverse(UKRAINIAN)]) : byAlphabet[alphabet];
 	const words = readSignals(code.replace(/\[[^\]]*\]/g, (kept) => kept.replace(/\s/g, ''))).map((word) => {
 		let out = '';
 		for (let at = 0; at < word.length; at++) {

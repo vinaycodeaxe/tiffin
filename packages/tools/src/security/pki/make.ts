@@ -1,6 +1,6 @@
 /** Makes certificates and signing requests (RFC 5280, RFC 2986) for servers, and a small authority of one's own. */
 import { phrase, ToolError } from '@tiffin/core';
-import { inside, oid, readNode, SEQUENCE, write, type Bytes } from '../der';
+import { children, expect, inside, OCTETS, oid, readNode, SEQUENCE, write, type Bytes, type Node } from '../der';
 import { signer, type KeyPair } from './keys';
 
 export interface Name {
@@ -48,6 +48,9 @@ function oneName(typed: string, networks: boolean): Name | null {
 		return { kind: 'ip', value: text, bytes: Uint8Array.from([...address.map((b, i) => b & mask[i]!), ...mask]) };
 	}
 	const host = text.replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/\.$/, '');
+	const number = ipBytes(host);
+	// A whole network isn't an address.
+	if (number && !/^[^/]+\/\d{1,3}$/.test(text)) return { kind: 'ip', value: host, bytes: number };
 	const star = host.startsWith('*.') ? '*.' : '';
 	if (/[^\p{L}\p{M}\p{N}._-]/u.test(host.slice(star.length)) || /^[\d.]+$/.test(host)) return null;
 	try {
@@ -94,9 +97,16 @@ async function keyId(open: Bytes): Promise<Bytes> {
 	const [, key] = inside(readNode(open), SEQUENCE);
 	return new Uint8Array(await crypto.subtle.digest('SHA-256', key!.body.slice(1))).slice(0, 20);
 }
+/** What an extension of a certificate says. */
+export function extensionOf(der: Uint8Array, id: string): Node | null {
+	const [content] = inside(readNode(der), SEQUENCE);
+	const list = inside(content, SEQUENCE).find((n) => n.tag === 0xa3);
+	const found = (list ? inside(children(list)[0], SEQUENCE) : []).map((e) => inside(e, SEQUENCE)).find(([type]) => oid(type) === id);
+	return found ? readNode(expect(found.at(-1), OCTETS).body) : null;
+}
 const isRsa = (open: Bytes) => oid(inside(inside(readNode(open), SEQUENCE)[0], SEQUENCE)[0]) === '1.2.840.113549.1.1.1';
 
-async function certificate(key: KeyPair, { names, critical, issuer, by }: { names: Bytes; critical: boolean; issuer: Bytes; by: KeyPair }, days: number, owner: Bytes, now: number): Promise<Bytes> {
+async function certificate(key: KeyPair, { names, critical, issuer, by, id }: { names: Bytes; critical: boolean; issuer: Bytes; by: KeyPair; id: Bytes }, days: number, owner: Bytes, now: number): Promise<Bytes> {
 	// Signing, and for RSA also opening what somebody has locked for it. OpenSSL only takes a certificate for self-signed if
 	// its key may sign certificates, or if nothing is said about that. So a self-signed one says nothing.
 	const usage = key === by ? [] : [extension('2.5.29.15', isRsa(key.public) ? write.bits(Uint8Array.of(0xa0), 5) : write.bits(Uint8Array.of(0x80), 7), true)];
@@ -106,7 +116,7 @@ async function certificate(key: KeyPair, { names, critical, issuer, by }: { name
 		extension('2.5.29.37', write.sequence(write.oid(SERVER))),
 		extension('2.5.29.17', names, critical),
 		extension('2.5.29.14', write.octets(await keyId(key.public))),
-		extension('2.5.29.35', write.sequence(write.instead(0, await keyId(by.public))))
+		extension('2.5.29.35', write.sequence(write.instead(0, id)))
 	]);
 }
 const HOUR = 3_600_000;
@@ -125,11 +135,10 @@ async function signed(by: KeyPair, owner: Bytes, issuer: Bytes, open: Bytes, day
 	return write.sequence(content, algorithm, write.bits(await sign(content)));
 }
 
-const first = (names: Name[]) => names.find((n) => n.kind === 'dns') ?? names[0];
-function prepared(names: Name[], owner?: Partial<Owner>) {
+function prepared(names: Name[], owner?: Partial<Owner>, first: Name | undefined = names.find((n) => n.kind === 'dns') ?? names[0]) {
 	if (!names.length) throw new ToolError('Enter at least one name or IP address.');
 	if (names.length > MOST_NAMES) throw new ToolError(phrase('Up to {count} names fit into one certificate here.', { count: MOST_NAMES }));
-	const who = subject(first(names)!.value, owner);
+	const who = subject(first?.value ?? '', owner);
 	// Without a subject, the list of names is all there is, and has to be understood.
 	return { who, names: write.sequence(...names.map(general)), critical: who.length === 2 };
 }
@@ -139,7 +148,7 @@ function prepared(names: Name[], owner?: Partial<Owner>) {
 /** Signed with its own key, and no authority: it can't be used to make certificates for other names. */
 export async function selfSigned(key: KeyPair, names: Name[], days: number, owner?: Partial<Owner>, now = Date.now()): Promise<Bytes> {
 	const { who, ...rest } = prepared(names, owner);
-	return certificate(key, { ...rest, issuer: who, by: key }, days, who, now);
+	return certificate(key, { ...rest, issuer: who, by: key, id: await keyId(key.public) }, days, who, now);
 }
 
 /** PKCS #10. An authority checks it, and makes a certificate from it. */
@@ -175,6 +184,9 @@ export async function authority(key: KeyPair, name: string, days: number, limits
 export async function issued(by: { key: KeyPair; certificate: Uint8Array }, key: KeyPair, names: Name[], days: number, owner?: Partial<Owner>, now = Date.now()): Promise<Bytes> {
 	const [content] = inside(readNode(by.certificate), SEQUENCE);
 	const parts = inside(content, SEQUENCE);
-	const { who, ...rest } = prepared(names, owner);
-	return certificate(key, { ...rest, issuer: parts[parts[0]!.tag === 0xa0 ? 5 : 4]!.all.slice(), by: by.key }, days, who, now);
+	// Programs take the name in the subject for a domain, and an authority for addresses alone doesn't allow any. So they're only in the list.
+	const { who, ...rest } = prepared(names, owner, names.find((n) => n.kind === 'dns') ?? { kind: 'ip', value: '' });
+	// Others number their key in another way, and both have to be the same.
+	const id = extensionOf(by.certificate, '2.5.29.14')?.body.slice() ?? (await keyId(by.key.public));
+	return certificate(key, { ...rest, issuer: parts[parts[0]!.tag === 0xa0 ? 5 : 4]!.all.slice(), by: by.key, id }, days, who, now);
 }

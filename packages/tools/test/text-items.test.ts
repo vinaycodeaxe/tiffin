@@ -32,9 +32,14 @@ Also www.example.com/offer?id=5, http://localhost:8080/a and ftp://files.example
 		expect(only(text, 'Email addresses')).toEqual(['asha@example.com', 'ravi.k+news@mail.example.co.in', 'meera@example.com', 'dev@example.org', 'ram@example.in', 'li@example.cn', 'team@example.net']);
 		expect(only('user:demo@example.test git@github.com:a/b.git https://example.com/?to=x@example.com a@b', 'Email addresses')).toEqual([]);
 	});
+	it('tells an apostrophe in a name from a quote', () => {
+		expect(only("o'brien@example.com, Mary.O’Brien@example.com; \"j.de'souza@example.com\" ('n''diaye@example.com')", 'Email addresses')).toEqual(["o'brien@example.com", "Mary.O'Brien@example.com", "j.de'souza@example.com", "n'diaye@example.com"]);
+		expect(only("'a@example.com','b@example.com' N'c@example.com' {u'to': u'd@example.com'} 'mailto:'+'e@example.com' f@example.com's ’g@example.com’", 'Email addresses')).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `${name}@example.com`));
+	});
 	it('finds IP addresses, and no times, versions or numbers that are too large', () => {
 		const text = 'src=10.0.0.5:443 dst=203.0.113.7, 198.51.100.0/24 [2001:db8::7]:80 2001:DB8:0::7 fe80::1%eth0 ::ffff:192.0.2.1 http://192.0.2.9/x http://[2001:db8::9]/';
 		expect(only(text, 'IP addresses')).toEqual(['10.0.0.5', '203.0.113.7', '198.51.100.0/24', '2001:db8::7', 'fe80::1', '::ffff:192.0.2.1', '192.0.2.9', '2001:db8::9']);
+		expect(only('Block 192.0.2.0/24. And 2001:db8::/32. Not 198.51.100.7/24.5', 'IP addresses')).toEqual(['192.0.2.0/24', '2001:db8::/32', '198.51.100.7']);
 		expect(only('12:30:45 v1.2.3.4 1.2.3.4.5 300.1.1.1 1.2.3 00:1a:2b:3c:4d:5e std::cafe a::b ::', 'IP addresses')).toEqual([]);
 	});
 	it('finds domains, and no file names or sentences without a space', () => {
@@ -117,11 +122,14 @@ Also www.example.com/offer?id=5, http://localhost:8080/a and ftp://files.example
 		expect(items.map((item) => item.text)).toEqual(['https://login.example.com/a?b=1', 'login.example.com', '198.51.100.7', 'asha@example.org', 'example.org', 'evil.example.net', '2024-01-26', '#sun']);
 		expect(items.map(safely)).toEqual(['hxxps://login[.]example[.]com/a?b=1', 'login[.]example[.]com', '198[.]51[.]100[.]7', 'asha[@]example[.]org', 'example[.]org', 'evil[.]example[.]net', '2024-01-26', '#sun']);
 		expect(itemsIn(items.map(safely).join('\n')).map((item) => item.text)).toEqual(items.map((item) => item.text));
+		expect(itemsIn('a_.example.com b_.example.com/x http://c.b4r/').map(safely)).toEqual(['a_[.]example[.]com', 'b_[.]example[.]com/x', 'b_[.]example[.]com', 'hxxp://c[.]b4r/', 'c[.]b4r']);
 	});
 	it('stays quick with a large text', () => {
 		for (const part of ['a.', 'a@', '#a', '1.2.3.', ':a:', 'http://', 'a-', 'f', '( ', 'www.a.com/?', '"a,', '[{"a":', '<http:'])
 			expect(itemsIn(part.repeat(100_000 / part.length)).length, part).toBeLessThan(10);
 		expect(itemsIn(`https://example.com/a${','.repeat(100_000)}b`).length).toBeLessThan(5);
+		for (const part of ['"_a', 'a_.', '{"_id":"5f1a","_rev":"2-b7","n":1},']) expect(itemsIn(part.repeat(400_000 / part.length)), part).toEqual([]);
+		for (const part of ['中', '_a']) expect(safely({ kind: 'Web links', text: `https://example.com/${part.repeat(50_000)}`, times: 1 })).toMatch(/^hxxps:\/\/example\[\.\]com\//);
 		expect(KINDS).toHaveLength(9);
 	}, 20_000);
 });

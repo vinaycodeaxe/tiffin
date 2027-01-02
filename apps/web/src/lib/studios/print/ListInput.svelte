@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { phrase, ToolError, type TFile, type UiMessage } from '@tiffin/core';
 	import { readListFile, readRows, rowsText, type Separator } from '@tiffin/tools/lib/list-table';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { fileError } from '#lib/files.js';
 	import { focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -154,7 +154,7 @@
 {#if damaged}
 	<p role="alert">
 		{tr('Letters that are damaged in this file: {count}. They show as �.', {
-			count: damaged.toLocaleString()
+			count: damaged.toLocaleString(language.intl)
 		})}
 	</p>
 {/if}

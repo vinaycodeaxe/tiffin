@@ -1,6 +1,6 @@
 import { formatBytes, formatDuration } from '@tiffin/core';
 import type { Overview } from '@tiffin/tools/security/pcap/overview';
-import { tr } from '#lib/i18n/messages.svelte.js';
+import { language, tr } from '#lib/i18n/messages.svelte.js';
 import { placeText, tell } from './findings.js';
 import { moment } from './time.js';
 
@@ -11,7 +11,7 @@ export function summary(name: string, overview: Overview): string {
 	return [
 		name,
 		`${moment(overview.start)} – ${moment(overview.start + overview.length)} (${formatDuration(overview.length)})`,
-		tr('Data packets: {count}', { count: overview.packets.toLocaleString() }) +
+		tr('Data packets: {count}', { count: overview.packets.toLocaleString(language.intl) }) +
 			`, ${formatBytes(overview.bytes)}`,
 		...list(
 			tr('Worth a look'),

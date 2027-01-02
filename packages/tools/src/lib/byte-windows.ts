@@ -39,13 +39,13 @@ export async function* windows(
 /** A list of places that grows without an object for each. */
 export class Places {
 	private places = new Float64Array(1024);
-	private lengths = new Uint32Array(1024);
+	private lengths = new Float64Array(1024);
 	private kinds = new Uint8Array(1024);
 	count = 0;
 
 	add(at: number, length: number, kind = 0): void {
 		if (this.count === this.places.length) {
-			const more = <T extends Float64Array | Uint32Array | Uint8Array>(old: T): T => {
+			const more = <T extends Float64Array | Uint8Array>(old: T): T => {
 				const grown = new (old.constructor as new (n: number) => T)(old.length * 2);
 				grown.set(old);
 				return grown;
@@ -65,12 +65,12 @@ export class Places {
 	/** In the order of their places. */
 	sorted(): PlaceList {
 		const order = Uint32Array.from({ length: this.count }, (_, i) => i).sort((a, b) => this.places[a]! - this.places[b]!);
-		return { at: Float64Array.from(order, (i) => this.places[i]!), length: Uint32Array.from(order, (i) => this.lengths[i]!), kind: Uint8Array.from(order, (i) => this.kinds[i]!) };
+		return { at: Float64Array.from(order, (i) => this.places[i]!), length: Float64Array.from(order, (i) => this.lengths[i]!), kind: Uint8Array.from(order, (i) => this.kinds[i]!) };
 	}
 }
 
 export interface PlaceList {
 	at: Float64Array;
-	length: Uint32Array;
+	length: Float64Array;
 	kind: Uint8Array;
 }

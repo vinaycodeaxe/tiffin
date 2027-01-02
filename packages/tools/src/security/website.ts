@@ -102,3 +102,27 @@ export const sshKey = defineTool({
 		]
 	}
 });
+
+export const passwordHash = defineTool({
+	...studio,
+	id: 'security.password-hash',
+	title: 'Password hash generator',
+	summary: 'Turn a password into a bcrypt, Argon2id, scrypt or PBKDF2 hash or a .htpasswd line, and check whether a password fits a hash.',
+	keywords: ['bcrypt generator', 'bcrypt hash', 'bcrypt checker', 'argon2 hash', 'argon2id', 'htpasswd generator', 'scrypt', 'pbkdf2', 'sha512crypt', 'mkpasswd', 'etc shadow', 'password_hash', 'password_verify', 'apache basic auth', 'nginx basic auth', 'django password hash', 'wordpress password hash', 'salted hash', 'owasp password storage', 'cloud-init password', 'ansible password hash'],
+	icon: 'square-asterisk',
+	accepts: [],
+	produces: ['text/plain'],
+	params: [],
+	ui: 'password-hash',
+	seo: {
+		title: 'Password hash generator: bcrypt, Argon2, .htpasswd',
+		answer: 'Type a password and get its hash with a fresh salt and the settings that OWASP recommends today, or a line for .htpasswd or a Linux account. It also tells you whether a password fits a hash that you have. The password never leaves your device.',
+		steps: ['Say what the password is for, and choose a method if it’s for your own app.', 'Type the password, and make the hash.', 'Copy the hash, or copy the lines that do the same in your program.'],
+		limits: ['It checks one password against one hash. It doesn’t try out lists of passwords.', 'yescrypt, which new Linux systems use by themselves, can’t be made or checked here. Those systems also accept SHA-crypt.', 'The time on this device says little about your server. Measure there as well.'],
+		faq: [
+			{ q: 'Which password hash should I use today?', a: 'Argon2id for a new app, with at least 19 MiB of memory and two rounds. If your app already uses bcrypt, keep it with a cost of 10 or more. MD5, SHA-1 and SHA-256 alone are too fast for passwords.' },
+			{ q: 'Why is the hash different each time?', a: 'Because of the salt, a random part that’s written into the hash. So two people with the same password have different hashes. The check reads the salt from the hash, and that’s why it still fits.' },
+			{ q: 'Can I get the password back from a hash?', a: 'No, and no tool can work it back. If somebody has lost a password, let them choose a new one.' }
+		]
+	}
+});

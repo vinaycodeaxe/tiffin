@@ -19,6 +19,7 @@ interface Groups {
 	'mail-headers': typeof import('./jobs/mail-headers.js');
 	parquet: typeof import('./jobs/parquet.js');
 	password: typeof import('./jobs/password.js');
+	passwords: typeof import('./jobs/passwords.js');
 	scans: typeof import('./jobs/scans.js');
 	sheets: typeof import('./jobs/sheets.js');
 	stego: typeof import('./jobs/stego.js');

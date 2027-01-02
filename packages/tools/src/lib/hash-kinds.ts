@@ -164,7 +164,6 @@ const FORMATS: Format[] = [
 	{ name: ([, hash]) => shaName(hash!), where: uiLabel('The integrity attribute of a web page'), files: 'good', whole: /^(sha256|sha384|sha512)-[\w+/]{43,86}={0,2}$/ },
 	{ name: ([, hash]) => shaName(hash!), where: 'Docker, OCI', files: 'good', whole: /^(sha256|sha512):(?:[\da-f]{64}|[\da-f]{128})$/ },
 	{ name: 'MD5 (S3 ETag)', where: 'Amazon S3', files: 'broken', whole: /^[\da-f]{32}-(\d+)$/, read: ([, parts]) => ({ parts: [[uiLabel('Uploaded parts'), number(parts!)]] }) },
-	{ name: 'Keccak-256', where: 'Ethereum', files: 'good', whole: /^0x[\da-f]{64}$/i },
 	{ name: 'LM', where: 'Windows', passwords: 'fast', whole: /^(?!aad3b435b51404ee)[\da-f]{16}aad3b435b51404ee$/i, note: uiLabel('Its second half is empty, as in short passwords.') },
 	{ name: 'JSON Web Token', start: /^eyJ[\w-]+\.eyJ/, whole: /^eyJ[\w-]+\.(?:eyJ|e30)[\w-]*\.[\w-]*$/, note: uiLabel('This isn’t a hash. It’s signed text that anybody can read.') },
 	{ name: 'UUID', whole: /^\{?[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\}?$/i, note: uiLabel('This isn’t a hash. It’s a number that only has to be unique.') },
@@ -321,8 +320,24 @@ export function identify(line: string): Identified | null {
 	return best ?? { hash: text, guesses: [] };
 }
 
+export type IdentifiedLine = Identified & { line: number };
+/** For a list that somebody is typing in: each time, only lines that weren't there before are looked at. */
+export function identifyLines(): (lines: string[]) => IdentifiedLine[] {
+	let known = new Map<string, Identified | null>();
+	return (lines) => {
+		const now: typeof known = new Map();
+		const found = lines.flatMap((text, i) => {
+			const one = now.get(text) ?? known.get(text) ?? identify(text);
+			now.set(text, one);
+			return one ? [{ line: i + 1, ...one }] : [];
+		});
+		known = now;
+		return found;
+	};
+}
+
 /** One line for each, with everything that it may be. */
-export const identifiedCsv = (found: (Identified & { line: number })[], show: (text: UiMessage) => string): string =>
-	`${[['Line', 'Hash', 'Kind', 'Certain', 'Others'], ...found.map(({ line, hash, guesses: [first, ...others] }) => [String(line), hash, first ? show(first.name) : '', first ? (first.sure ? 'yes' : 'no') : '', others.map(({ name }) => name).join(', ')])]
+export const identifiedCsv = (found: IdentifiedLine[], show: (text: UiMessage) => string): string =>
+	`${[['Line', 'Hash', 'Kind', 'Certain', 'Others'], ...found.map(({ line, hash, guesses: [first, ...others] }) => [String(line), hash, first ? show(first.name) : '', first ? (first.sure ? 'yes' : 'no') : '', others.map(({ name }) => show(name)).join(', ')])]
 		.map((row) => row.map(csvField).join(','))
 		.join('\r\n')}\r\n`;

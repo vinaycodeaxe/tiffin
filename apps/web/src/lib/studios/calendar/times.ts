@@ -13,7 +13,7 @@ export const zones = (): string[] => [...new Set(timeZones().map(currentZone))].
 export function clockWords(text: string): string {
 	const date = new Date(`${text.slice(0, 10)}T${text.slice(11) || '00:00'}Z`);
 	if (Number.isNaN(date.getTime())) return text;
-	return date.toLocaleString(language.current, {
+	return date.toLocaleString(language.intl, {
 		weekday: 'short',
 		day: 'numeric',
 		month: 'short',
@@ -27,7 +27,7 @@ export function clockWords(text: string): string {
 function wordsAfter(said: string, text: string): string {
 	const time = new Date(`1970-01-01T${text.slice(11)}Z`);
 	return said.slice(0, 10) === text.slice(0, 10) && !Number.isNaN(time.getTime())
-		? time.toLocaleTimeString(language.current, {
+		? time.toLocaleTimeString(language.intl, {
 				hour: 'numeric',
 				minute: '2-digit',
 				timeZone: 'UTC'

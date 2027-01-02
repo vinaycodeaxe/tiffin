@@ -1,6 +1,6 @@
 import { renderMessage, type UiMessage } from '@tiffin/core';
 import { describe, expect, it } from 'vitest';
-import { identifiedCsv, identify, type Guess } from '../src/lib/hash-kinds';
+import { identifiedCsv, identify, identifyLines, type Guess } from '../src/lib/hash-kinds';
 
 const show = (text: UiMessage) => renderMessage(text);
 const first = (line: string): Guess => identify(line)!.guesses[0]!;
@@ -113,6 +113,15 @@ describe('the length alone', () => {
 		expect(names(hex(30))).toEqual([]);
 	});
 
+	it('is all there is to go by behind 0x as well', () => {
+		const hex = (digits: number) => '9f86d081884c7d65'.repeat(8).slice(0, digits);
+		// As SQL Server writes what HASHBYTES gives, and as Ethereum writes hashes and private keys.
+		for (const digits of [8, 32, 40, 56, 64, 96, 128]) expect(identify(`0x${hex(digits).toUpperCase()}`)!.guesses, `${digits}`).toEqual(identify(hex(digits))!.guesses);
+		expect(named(`0x${hex(64)}`)).toEqual(['SHA-256', false, 'fast']);
+		expect(identify(`0x${hex(64)}`)!.guesses.map(({ name }) => name)).toContain('Keccak-256');
+		expect(named(`SELECT 0x${hex(64)} AS hash;`)).toEqual(['SHA-256', false, 'fast']);
+	});
+
 	it('is enough when nothing was hashed', () => {
 		// From Python's hashlib, with b''.
 		for (const [hash, name] of [['d41d8cd98f00b204e9800998ecf8427e', 'MD5'], ['DA39A3EE5E6B4B0D3255BFEF95601890AFD80709', 'SHA-1'], ['e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'SHA-256'], ['31d6cfe0d16ae931b73c59d7e0c089c0', 'NTLM']] as const)
@@ -162,7 +171,20 @@ describe('no hash at all', () => {
 	});
 });
 
+it('looks at a line only once while others change', () => {
+	const [md5, sha1] = ['d41d8cd98f00b204e9800998ecf8427e', 'da39a3ee5e6b4b0d3255bfef95601890afd80709'];
+	const look = identifyLines();
+	const before = look([md5, '', sha1, 'x']);
+	expect(before.map(({ line, guesses }) => [line, guesses[0]?.name])).toEqual([[1, 'MD5'], [3, 'SHA-1'], [4, undefined]]);
+	const after = look(['new', sha1, md5]);
+	expect(after.map(({ line, guesses }) => [line, guesses[0]?.name])).toEqual([[1, undefined], [2, 'SHA-1'], [3, 'MD5']]);
+	expect(after[2]!.guesses).toBe(before[0]!.guesses);
+	// What's gone is forgotten.
+	look([]);
+	expect(look([md5])[0]!.guesses).not.toBe(before[0]!.guesses);
+});
+
 it('saves one line for each', () => {
-	const found = ['d41d8cd98f00b204e9800998ecf8427e', 'x', `{SSHA}${'a'.repeat(32)}`].map((text, i) => ({ line: i + 1, ...identify(text)! }));
-	expect(identifiedCsv(found, show)).toBe(['Line,Hash,Kind,Certain,Others', '1,d41d8cd98f00b204e9800998ecf8427e,MD5,yes,', '2,x,,,', `3,{SSHA}${'a'.repeat(32)},SHA-1 with a salt,yes,`, ''].join('\r\n'));
+	const found = ['d41d8cd98f00b204e9800998ecf8427e', 'x', `{SSHA}${'a'.repeat(32)}`, 'ab'.repeat(24)].map((text, i) => ({ line: i + 1, ...identify(text)! }));
+	expect(identifiedCsv(found, show)).toBe(['Line,Hash,Kind,Certain,Others', '1,d41d8cd98f00b204e9800998ecf8427e,MD5,yes,', '2,x,,,', `3,{SSHA}${'a'.repeat(32)},SHA-1 with a salt,yes,`, `4,${'ab'.repeat(24)},Tiger-192,no,"SHA-1 with a salt, HAVAL-192"`, ''].join('\r\n'));
 });

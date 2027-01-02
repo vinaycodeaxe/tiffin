@@ -64,7 +64,7 @@
 				</span>
 				<dl>
 					<dt class="visually-hidden">HEX</dt>
-					<dd class="mono hex">{s.hex}</dd>
+					<dd class="mono hex"><bdi dir="ltr">{s.hex}</bdi></dd>
 					<dt class="visually-hidden">RGB</dt>
 					<dd class="mono">{toRgbString(c)}</dd>
 					<dt class="visually-hidden">HSL</dt>

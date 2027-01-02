@@ -1,5 +1,6 @@
 import { phrase, uiLabel } from '@tiffin/core';
 import type { Finding, Place } from '@tiffin/tools/security/pcap/overview';
+import { language } from '#lib/i18n/messages.svelte.js';
 import type { Told } from './told.js';
 
 export const placeText = ({ name, address }: Place): string =>
@@ -13,7 +14,7 @@ export function tell(finding: Finding): Told {
 		case 'signIns':
 			return {
 				title: phrase('Passwords sent without encryption: {count}', {
-					count: finding.count.toLocaleString()
+					count: finding.count.toLocaleString(language.intl)
 				}),
 				hint: uiLabel(
 					'Anybody on the way could read them. Change these passwords, and use the encrypted form of the service, such as HTTPS, SFTP or IMAPS.'
@@ -39,18 +40,18 @@ export function tell(finding: Finding): Told {
 					finding.kind === 'scan'
 						? phrase('{who} tried {count} ports of {target}', {
 								who: placeText(finding.who),
-								count: finding.ports.toLocaleString(),
+								count: finding.ports.toLocaleString(language.intl),
 								target: placeText(finding.target)
 							})
 						: finding.kind === 'sweep'
 							? phrase('{who} tried port {port} on {count} devices', {
 									who: placeText(finding.who),
 									port: finding.port,
-									count: finding.targets.toLocaleString()
+									count: finding.targets.toLocaleString(language.intl)
 								})
 							: phrase('{who} searched the network for {count} addresses', {
 									who: finding.who,
-									count: finding.targets.toLocaleString()
+									count: finding.targets.toLocaleString(language.intl)
 								}),
 				hint: uiLabel(
 					'Inventories and security checks do this, and so does somebody looking for a way in. Find out who uses this device.'
@@ -63,7 +64,7 @@ export function tell(finding: Finding): Told {
 		case 'program':
 			return {
 				title: phrase('Programs loaded without encryption: {count}', {
-					count: finding.count.toLocaleString()
+					count: finding.count.toLocaleString(language.intl)
 				}),
 				hint: uiLabel(
 					'Somebody on the way could have exchanged them. Check where they’re from before anybody runs them.'
@@ -129,7 +130,9 @@ export function tell(finding: Finding): Told {
 			};
 		case 'noName':
 			return {
-				title: phrase('Names that don’t exist: {count}', { count: finding.count.toLocaleString() }),
+				title: phrase('Names that don’t exist: {count}', {
+					count: finding.count.toLocaleString(language.intl)
+				}),
 				hint: uiLabel(
 					'Mostly that’s a typing mistake or an old setting. Many names that look random can come from malware.'
 				),
@@ -137,7 +140,9 @@ export function tell(finding: Finding): Told {
 			};
 		case 'refused':
 			return {
-				title: phrase('Refused connections: {count}', { count: finding.count.toLocaleString() }),
+				title: phrase('Refused connections: {count}', {
+					count: finding.count.toLocaleString(language.intl)
+				}),
 				hint: uiLabel(
 					'The server or a firewall says no. Check whether the service runs there, and on this port.'
 				),
@@ -146,7 +151,7 @@ export function tell(finding: Finding): Told {
 		case 'unanswered':
 			return {
 				title: phrase('Connections without an answer: {count}', {
-					count: finding.count.toLocaleString()
+					count: finding.count.toLocaleString(language.intl)
 				}),
 				hint: uiLabel('Nobody is there, or a firewall drops the packets without a word.'),
 				evidence: [finding.servers.join(', ')]
@@ -154,7 +159,7 @@ export function tell(finding: Finding): Told {
 		case 'again':
 			return {
 				title: phrase('{percent} % of TCP packets were sent again', {
-					percent: finding.percent.toLocaleString()
+					percent: finding.percent.toLocaleString(language.intl)
 				}),
 				hint: uiLabel(
 					'That slows everything down. Look for weak Wi-Fi, a bad cable or an overloaded line. A recording that has every packet twice looks the same.'

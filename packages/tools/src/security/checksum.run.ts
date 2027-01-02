@@ -4,18 +4,19 @@ import { bool, makeFile, str, streamOf, throwIfAborted, tick } from '../lib/util
 const LABEL: Record<string, string> = { sha256: 'SHA-256', sha512: 'SHA-512', sha1: 'SHA-1', md5: 'MD5', blake3: 'BLAKE3' };
 
 async function hasher(algorithm: string) {
-	const h = await import('hash-wasm');
+	// Named one by one: a page would get the whole library otherwise, which is more than twice as large.
+	const { createBLAKE3, createMD5, createSHA1, createSHA256, createSHA512 } = await import('hash-wasm');
 	switch (algorithm) {
 		case 'sha512':
-			return h.createSHA512();
+			return createSHA512();
 		case 'sha1':
-			return h.createSHA1();
+			return createSHA1();
 		case 'md5':
-			return h.createMD5();
+			return createMD5();
 		case 'blake3':
-			return h.createBLAKE3();
+			return createBLAKE3();
 		default:
-			return h.createSHA256();
+			return createSHA256();
 	}
 }
 
