@@ -65,6 +65,13 @@
 	};
 	const panels = $derived(level.panels.map((value) => ({ value, label: names[value] })));
 
+	/** One cell can hold millions of characters, and the page would stand still. */
+	const short = <T,>(cell: T) =>
+		typeof cell === 'string'
+			? cell.slice(0, 300)
+			: cell instanceof Uint8Array
+				? cell.slice(0, 100)
+				: cell;
 	let client: SqlClient | undefined;
 	onDestroy(() => client?.dispose());
 
@@ -79,7 +86,11 @@
 	async function ask({ sql, values }: Question) {
 		let ready: SqlClient;
 		try {
-			ready = await serve();
+			// An earlier question may still run, or have left something open. Then it starts anew.
+			ready = await serve().catch(() => {
+				client?.cancel();
+				return serve();
+			});
 		} catch (cause) {
 			client?.cancel();
 			throw new ToolError(
@@ -94,7 +105,8 @@
 			ready.cancel();
 		}, 3000);
 		try {
-			return (await ready.query(sql.join(''), 50, values)).rows;
+			const { rows } = await ready.query(sql.join(''), 50, values);
+			return rows.map((row) => row.map(short));
 		} catch (e) {
 			throw slow ? new Error(tooSlow) : e;
 		} finally {

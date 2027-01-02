@@ -215,8 +215,12 @@ export function textOf(numbers: bigint[]): string | undefined {
 }
 const readable = (text: string) => (READABLE.test(text.replace(/[\n\t]/g, ' ')) ? text : undefined);
 
+const bits = (n: bigint) => n.toString(2).length;
+/** More than this takes longer than a moment: how many numbers, times the binary digits of the exponent, times those of n. */
+const MOST_WORK = 20_000_000;
 /** Encrypts or decrypts each number. Only numbers smaller than n come back. */
 export function crypt(numbers: bigint[], exponent: bigint, n: bigint): bigint[] {
+	if (numbers.length * bits(exponent) * bits(n) > MOST_WORK) throw new ToolError('That’s too much for such a long key. Use a shorter message.');
 	const large = numbers.find((value) => value >= n);
 	if (large !== undefined) throw new ToolError(phrase('{value} isn’t smaller than n = {n}, so it can’t come back. Choose larger primes, or a smaller number.', { value: String(large), n: String(n) }));
 	return numbers.map((value) => power(value, exponent, n));

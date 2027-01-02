@@ -29,11 +29,17 @@ const look = (tag: string): 'bold' | 'slanted' | 'lined' | undefined =>
 const BREAKS = /^(?:br|p|div|li|h[1-6]|hr|tr)$/;
 /** Handlers that start by themselves when their tag can load, fail or get the focus. */
 const byItself = (handler: string, name: string, has: (attribute: string) => boolean) =>
-	(handler === 'onerror' && has('src')) ||
-	(handler === 'onload' && /^(?:img|svg|iframe|body|link|style)$/.test(name)) ||
+	(handler === 'onerror' && (has('src') || has('href') || has('data') || name === 'source')) ||
+	(handler === 'onload' && (name === 'img' ? has('src') : /^(?:svg|iframe|body|link|style|object)$/.test(name))) ||
+	(handler === 'onloadstart' && has('src')) ||
 	(handler === 'onfocus' && has('autofocus')) ||
-	(handler === 'onanimationstart') ||
+	(/^on(?:begin|end|repeat)$/.test(handler) && /^(?:animate|set$)/.test(name)) ||
+	(handler === 'onpageshow' && name === 'body') ||
+	handler === 'onanimationstart' ||
 	(handler === 'ontoggle' && has('open'));
+/** Those that wait until somebody moves, clicks or types. Every other name is no event, so nothing runs. */
+const TOUCHED =
+	/^on(?:auxclick|before(?:input|toggle)|blur|change|(?:dbl)?click|contextmenu|copy|cut|drag(?:end|enter|leave|over|start)?|drop|focus(?:in|out)?|input|invalid|key(?:down|press|up)|mouse(?:down|enter|leave|move|out|over|up|wheel)|paste|pointer(?:cancel|down|enter|leave|move|out|over|up)|reset|resize|scroll(?:end)?|search|select(?:start|ionchange)?|submit|toggle|touch(?:cancel|end|move|start)|wheel)$/;
 
 export function readComment(html: string): Reading {
 	const pieces: Piece[] = [];
@@ -109,8 +115,12 @@ export function readComment(html: string): Reading {
 		}
 		for (const [attribute, value] of attributes) {
 			if (!value.trim()) continue;
-			if (/^on[a-z]+$/.test(attribute))
-				runs.push({ code: value.trim(), when: byItself(attribute, kind, (other) => attributes.has(other)) ? 'open' : 'touch' });
+			if (/^on[a-z]+$/.test(attribute)) {
+				const when = byItself(attribute, kind, (other) => attributes.has(other)) ? 'open' : TOUCHED.test(attribute) ? 'touch' : undefined;
+				if (when) runs.push({ code: value.trim(), when });
+			}
+			// A frame can bring its own page along.
+			else if (attribute === 'srcdoc' && kind === 'iframe') runs.push(...readComment(value).runs);
 			// Browsers skip spaces and control signs in front of the address, and line breaks inside it.
 			else if (/^(?:href|src|action|formaction)$/.test(attribute)) {
 				const script = /^[\0- ]*javascript:(.+)$/is.exec(value.replace(/[\t\r\n]/g, ''));
