@@ -147,10 +147,15 @@ it("quotes the engines' and the example's real sizes", () => {
 		'../../../../packages/tools/node_modules/harper.js/dist/harper_wasm_slim_bg.wasm',
 		import.meta.url
 	);
+	const yara = new URL(
+		'../../../../packages/tools/node_modules/@virustotal/yara-x/pkg/yara_x_js_bg.wasm',
+		import.meta.url
+	);
 	for (const [quoted, parts] of [
 		[ENGINE_BYTES.onnx, onnx],
 		[ENGINE_BYTES.tesseract, ocr],
-		[ENGINE_BYTES.harper, [sent(harper)]]
+		[ENGINE_BYTES.harper, [sent(harper)]],
+		[ENGINE_BYTES.yara, [sent(yara)]]
 	] as const) {
 		const bytes = parts.reduce((n, size) => n + size, 0);
 		expect(Math.abs(quoted / bytes - 1), `${quoted} for ${bytes}`).toBeLessThan(0.1);

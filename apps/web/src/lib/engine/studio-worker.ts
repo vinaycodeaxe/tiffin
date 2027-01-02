@@ -8,9 +8,12 @@ interface Groups {
 	contacts: typeof import('./jobs/contacts.js');
 	database: typeof import('./jobs/database.js');
 	email: typeof import('./jobs/email.js');
+	hex: typeof import('./jobs/hex.js');
 	krutidev: typeof import('./jobs/krutidev.js');
 	parquet: typeof import('./jobs/parquet.js');
 	sheets: typeof import('./jobs/sheets.js');
+	stego: typeof import('./jobs/stego.js');
+	yara: typeof import('./jobs/yara.js');
 }
 type Job = (input: never, ctx: never) => unknown;
 type Named<G, J extends keyof G> = G[J] extends Job ? G[J] : never;

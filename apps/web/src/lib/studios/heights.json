@@ -61,9 +61,12 @@
 	"gst-calculator": [1549, 763],
 	"har-cleaner": [266, 357],
 	"hash-generator": [825, 567],
+	"hash-identifier": [294, 278],
+	"hex-editor": [284, 350],
 	"html-entity-encoder": [496, 389],
 	"ignore-file-builder": [1301, 602],
 	"image-comparison": [297, 366],
+	"image-steganography": [359, 398],
 	"image-tile-splitter": [143, 350],
 	"image-to-text-art": [143, 350],
 	"images-to-gif": [180, 387],
@@ -179,5 +182,6 @@
 	"voice-recorder": [78, 78],
 	"whatsapp-chat-to-pdf": [316, 341],
 	"word-search-maker": [1314, 828],
-	"yaml-to-json-converter": [1203, 578]
+	"yaml-to-json-converter": [1203, 578],
+	"yara-rule-tester": [999, 530]
 }

@@ -36,7 +36,7 @@ const ENGINES: {
 	title: string;
 	summary: string;
 	optional?: boolean;
-	/** Download size of its one large file. */
+	/** Download size of its WebAssembly, which the host compresses. */
 	transfer?: number;
 }[] = [
 	{
@@ -90,6 +90,14 @@ const ENGINES: {
 		transfer: ENGINE_BYTES.harper
 	},
 	{
+		id: 'yara',
+		prefix: '/vendor/yara-x/',
+		title: 'YARA rules',
+		summary: 'YARA-X, for the YARA rule tester. Downloads when you first check rules.',
+		optional: true,
+		transfer: ENGINE_BYTES.yara
+	},
+	{
 		id: 'fonts',
 		prefix: ['/vendor/fonts/', '/vendor/harfbuzz/'],
 		title: 'Fonts & text shaping',
@@ -127,7 +135,7 @@ export async function enginePacks(): Promise<Pack[]> {
 		optional: !!g.optional,
 		files: files
 			.filter((f) => [g.prefix].flat().some((p) => f.path.startsWith(vendorPath(p))))
-			.map((f) => (g.transfer ? { ...f, transfer: g.transfer } : f))
+			.map((f) => (g.transfer && f.path.endsWith('.wasm') ? { ...f, transfer: g.transfer } : f))
 	})).filter((p) => p.files.length);
 }
 
