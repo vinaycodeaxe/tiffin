@@ -344,7 +344,7 @@ export function readHeaders(text: string, start: string | null = null): Reading 
 
 /** The answer that matters most: the page that people end up on. */
 export function mainAnswer(answers: Answer[]): number {
-	const last = answers.findLastIndex((a) => !isRedirect(a));
+	const last = answers.map(isRedirect).lastIndexOf(false);
 	return last < 0 ? answers.length - 1 : last;
 }
 

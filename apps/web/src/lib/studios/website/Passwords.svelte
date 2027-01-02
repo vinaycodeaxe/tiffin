@@ -199,7 +199,7 @@
 					dir="ltr"
 					bind:value={() => setting, (v) => (settings[use === 'app' ? method : use] = v)}
 				>
-					{#each SETTINGS[kind].toSorted( (a, b) => (kind === 'bcrypt' ? a.values[0] - b.values[0] : 0) ) as s (s.id)}
+					{#each [...SETTINGS[kind]].sort( (a, b) => (kind === 'bcrypt' ? a.values[0] - b.values[0] : 0) ) as s (s.id)}
 						<option value={s.id}>{s.label}</option>
 					{/each}
 				</select>

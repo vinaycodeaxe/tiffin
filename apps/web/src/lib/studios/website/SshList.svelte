@@ -36,7 +36,7 @@
 
 	/** What has to be done comes first, and the rest stays as it is in the file. */
 	const entries = $derived(
-		(found?.entries ?? []).toSorted((a, b) => Math.max(1, weightOf(b)) - Math.max(1, weightOf(a)))
+		[...(found?.entries ?? [])].sort((a, b) => Math.max(1, weightOf(b)) - Math.max(1, weightOf(a)))
 	);
 	const count = (weight: number) => entries.filter((e) => weightOf(e) === weight).length;
 	const locked = $derived(entries.some((e) => e.locked));
