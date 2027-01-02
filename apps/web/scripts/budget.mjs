@@ -49,7 +49,9 @@ const DUPLICATES_ALLOWED = {
 	'@zip.js/zip.js':
 		'archives opened on the page (Extract RAR, 7z & TAR and its file list) and zipped in the tool worker',
 	mediabunny:
-		'sound that is read next to the speech models (speech.worker.ts), and all other work on videos and sound in the tool worker'
+		'sound that is read next to the speech models (speech.worker.ts), and all other work on videos and sound in the tool worker',
+	tldts:
+		"who owns a name on the internet: links are checked on the page as they're typed, and mails, which can be built to keep a page busy, in the tool worker"
 };
 const PAGES = [
 	'index.html',
