@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 	import { ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 
@@ -161,7 +161,7 @@
 		<dl>
 			<div>
 				<dt>{tr('Picture size now')}</dt>
-				<dd class="mono">{width ? `${width} × ${height}` : '–'}</dd>
+				<dd class="mono">{width ? ltr(`${width} × ${height}`) : '–'}</dd>
 			</div>
 			<div>
 				<dt>{tr('Frames per second')}</dt>

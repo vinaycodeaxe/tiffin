@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack } from 'svelte';
 	import { uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 
@@ -414,7 +414,7 @@
 			{#if loading}
 				{tr('Opening…')}
 			{:else if image}
-				{sample ? tr('Sample') : name} · {image.width} × {image.height} px
+				{sample ? tr('Sample') : name} · {ltr(`${image.width} × ${image.height}`)} px
 			{:else}
 				<span class="with-mouse">{tr('Drop or paste here')}</span>
 			{/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 	import { ToolError, type TFile, type UiMessage } from '@tiffin/core';
 
@@ -157,7 +157,7 @@
 		{@const result = comparison}
 		<section class="card panel" aria-label={tr('Rendering comparison')}>
 			<h2>
-				{result.width} × {result.height}
+				{ltr(`${result.width} × ${result.height}`)}
 				{result.hasSize ? 'px' : tr('viewBox units')} · {result.shapes}
 				{result.shapes === 1 ? tr('shape') : tr('shapes')}
 			</h2>

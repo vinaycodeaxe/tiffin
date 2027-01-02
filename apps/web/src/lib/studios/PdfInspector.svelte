@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { uiLabel, type TFile } from '@tiffin/core';
 
 	import { inspectPdf, type ReviewPdf } from '@tiffin/tools/lib/pdf-review';
@@ -62,9 +62,9 @@
 						<dt>{label}</dt>
 						<dd>
 							{#if box}
-								{box.width} × {box.height}
+								{ltr(`${box.width} × ${box.height}`)}
 								<span class="muted">
-									[{box.x}, {box.y}, {box.x + box.width}, {box.y + box.height}]
+									{ltr(`[${box.x}, ${box.y}, ${box.x + box.width}, ${box.y + box.height}]`)}
 								</span>
 							{:else}{tr('Unavailable')}{/if}
 						</dd>

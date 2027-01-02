@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import type { TFile } from '@tiffin/core';
 	import { integerProperties, INTEGER_LIMIT } from '@tiffin/tools/lib/algebra';
 	import { evaluate } from '../data/desk';
@@ -44,7 +44,7 @@
 						<p>
 							{tr('Factorisation:')}
 							<strong>
-								{item.value < 0 ? '-1 × ' : ''}{item.factors.join(' × ')}
+								{ltr((item.value < 0 ? '-1 × ' : '') + item.factors.join(' × '))}
 							</strong>
 						</p>
 					{/if}

@@ -120,7 +120,7 @@
 		<p class="answer" aria-live="polite">
 			= <output class="mono" data-testid="pct-of">{tidy(rOf)}</output>
 		</p>
-		<p class="how mono">{of[0] || '?'} × {of[1] || '?'} ÷ 100</p>
+		<p class="how mono"><bdi dir="ltr">{of[0] || '?'} × {of[1] || '?'} ÷ 100</bdi></p>
 	</section>
 
 	<section class="card q" aria-labelledby="p-is">
@@ -181,7 +181,9 @@
 					{rCh > 0 ? tr('increase') : tr('decrease')}
 				</span>{/if}
 		</p>
-		<p class="how mono">({ch[1] || '?'} − {ch[0] || '?'}) ÷ |{ch[0] || '?'}| × 100</p>
+		<p class="how mono">
+			<bdi dir="ltr">({ch[1] || '?'} − {ch[0] || '?'}) ÷ |{ch[0] || '?'}| × 100</bdi>
+		</p>
 	</section>
 
 	<section class="card q" aria-labelledby="p-ad">
@@ -217,8 +219,10 @@
 			= <output class="mono" data-testid="pct-add">{tidy(rAd)}</output>
 		</p>
 		<p class="how mono">
-			{ad[0] || '?'} × (100 {adDir === 'up' ? '+' : '−'}
-			{ad[1] || '?'}) ÷ 100
+			<bdi dir="ltr">
+				{ad[0] || '?'} × (100 {adDir === 'up' ? '+' : '−'}
+				{ad[1] || '?'}) ÷ 100
+			</bdi>
 		</p>
 	</section>
 
@@ -244,7 +248,7 @@
 		<p class="answer" aria-live="polite">
 			= <output class="mono" data-testid="pct-whole">{tidy(rWh)}</output>
 		</p>
-		<p class="how mono">{wh[0] || '?'} × 100 ÷ {wh[1] || '?'}</p>
+		<p class="how mono"><bdi dir="ltr">{wh[0] || '?'} × 100 ÷ {wh[1] || '?'}</bdi></p>
 	</section>
 
 	<section class="card q" aria-labelledby="p-be">
@@ -279,8 +283,10 @@
 			= <output class="mono" data-testid="pct-before">{tidy(rBe)}</output>
 		</p>
 		<p class="how mono">
-			{be[0] || '?'} × 100 ÷ (100 {beDir === 'up' ? '+' : '−'}
-			{be[1] || '?'})
+			<bdi dir="ltr">
+				{be[0] || '?'} × 100 ÷ (100 {beDir === 'up' ? '+' : '−'}
+				{be[1] || '?'})
+			</bdi>
 		</p>
 	</section>
 </div>
