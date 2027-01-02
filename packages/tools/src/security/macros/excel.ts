@@ -4,6 +4,7 @@
  */
 import { zipSync } from 'fflate';
 import type { CfbEntry } from '../../lib/cfb';
+import { isGone } from '../../lib/gone';
 import { loadXlsx } from '../../lib/sheets';
 import { Unreadable, viewOf, type Part } from '../archive';
 import type { Link } from './links';
@@ -127,7 +128,7 @@ export async function sheetsInZip(pack: Pack, main: Part, books: readonly string
 			}
 			out.modules.push(sheetModule(name, hidden, cells.map(({ isShared, ...cell }) => (isShared && cell.formula === undefined ? { ...cell, value: texts?.[Number(cell.value)] ?? '' } : cell))));
 		} catch (error) {
-			if (error instanceof DOMException) throw error;
+			if (isGone(error)) throw error;
 			out.unread.push(name);
 		}
 	}
@@ -153,7 +154,7 @@ async function binarySheets(pack: Pack, main: Part, sheets: readonly Part[], out
 		await fromLibrary(zipSync(parts, { level: 0 }), out, () => true);
 		if (out.modules.length - known < sheets.length) throw new Unreadable('Some are missing');
 	} catch (error) {
-		if (error instanceof DOMException) throw error;
+		if (isGone(error)) throw error;
 		out.unread.push(...sheets.map(({ name }) => name));
 	}
 }

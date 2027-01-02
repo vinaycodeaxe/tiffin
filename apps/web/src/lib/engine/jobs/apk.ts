@@ -1,6 +1,6 @@
 /** Android apps. Each step is a job of its own, so the first answers are there before a large file has been read. */
 import { ToolError, type TFile } from '@tiffin/core';
-import { goneMessage } from '@tiffin/tools/lib/row-export';
+import { goneMessage } from '@tiffin/tools/lib/gone';
 import { hashBlob } from '@tiffin/tools/security/checksum.run';
 import { describe, openApp, type Apk, type App } from '@tiffin/tools/security/apk/app';
 import { lookThrough } from '@tiffin/tools/security/apk/contents';

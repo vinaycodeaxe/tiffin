@@ -2,11 +2,12 @@
 import { extOf, phrase, ToolError, uiLabel, type TFile } from '@tiffin/core';
 import { readCompound, type CfbEntry } from '../../lib/cfb';
 import { canRun } from '../../lib/email';
+import { isGone } from '../../lib/gone';
 import { bytesOf } from '../../lib/util';
 import { openArchive, Unreadable, type Archive, type Part } from '../archive';
 import { visible } from '../certificate';
 import { ddeInBinary, ddeInXml, sheetsInOld, sheetsInZip, type Auto } from './excel';
-import { connectionsIn, fieldsIn, fieldText, filesIn, isAway, isWanted, linksOut, relations, ribbonMacros, slideActions, type Link, type Relation } from './links';
+import { connectionsIn, connectionsInBinary, fieldsIn, fieldText, filesIn, isAway, isWanted, linksOut, relations, ribbonMacros, slideActions, type Link, type Relation } from './links';
 import { folderOf, mainPart, Pack, partName } from './pack';
 import { slidesIn } from './slides';
 import { unlock } from './unlock';
@@ -229,7 +230,7 @@ async function readNewer(archive: Archive, name: string, room: Room, depth = 0):
 			await work();
 		} catch (error) {
 			// The file itself can't be read any more.
-			if (error instanceof DOMException) throw error;
+			if (isGone(error)) throw error;
 			found.lost(part.name);
 		}
 	};
@@ -313,6 +314,7 @@ async function readNewer(archive: Archive, name: string, room: Room, depth = 0):
 		} else if (/vbaProject(?!Signature)/i.test(`${type} ${own}`)) {
 			if (!found.search(await pack.read(part), room)) throw new Unreadable('No code');
 		} else if (/\bexternalLink\b/i.test(type)) found.link(...ddeInBinary(await pack.read(part)));
+		else if (/\bconnections\b/i.test(type)) found.link(...connectionsInBinary(await pack.read(part)));
 		else if (isInside || begin.startsWith('MZ')) found.link({ id: 'file', text: own, runs: mayRun(own) || begin.startsWith('MZ') });
 	};
 	for (const part of archive.parts) if (!/(?:\/|\.rels)$/i.test(part.name)) await attempt(part, () => look(part));

@@ -355,6 +355,8 @@ describe('files that are built to mislead', () => {
 		const parts = await book({ rows: [['x']] });
 		expect((await open('a.xlsx', zip({ ...parts, 'xl/connections.xml': connection('refreshOnLoad="1"') }))).links).toEqual([{ id: 'object', text: 'https://example.test/x' }]);
 		expect(signsOf(await open('a.xlsx', zip({ ...parts, 'xl/connections.xml': connection('') })))).toEqual([]);
+		const binary = { 'xl/_rels/workbook.xml.rels': links(['connections', 'connections.bin']), 'xl/connections.bin': join([1, 2, 3], wide('https://example.test/y'), [0, 0]) };
+		expect((await open('a.xlsx', zip({ ...parts, ...binary }))).links).toEqual([{ id: 'book', text: 'https://example.test/y' }]);
 		// Its name says that it has no macros.
 		const inner = zip(await book({ rows: [['x']], project: await project() }));
 		const office = await open('a.docx', document({ 'word/embeddings/list.xlsx': inner }));

@@ -1,5 +1,6 @@
 /** What an Android app's file says about the app: its name, what it may do and which parts it has. Nothing in it runs. */
 import { phrase, ToolError, uiLabel, type TFile } from '@tiffin/core';
+import { isGone } from '../../lib/gone';
 import { visible } from '../certificate';
 import { openArchive, Unreadable, type Archive, type Part } from '../archive';
 import { attribute, DYNAMIC, named, readXml, REFERENCE, STRING, xmlText, type Attribute, type Element } from './binary-xml';
@@ -123,7 +124,7 @@ async function apksIn(archive: Archive, progress: (fraction: number) => void): P
 	const left = room();
 	for (const [i, part] of list.slice(0, MAX_APKS).entries()) {
 		const inner = await archive.inside(part).catch((error: unknown) => {
-			if (error instanceof DOMException) throw error;
+			if (isGone(error)) throw error;
 			return null;
 		});
 		const manifest = inner?.byName.get('AndroidManifest.xml');

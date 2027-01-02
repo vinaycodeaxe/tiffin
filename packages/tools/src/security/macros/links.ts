@@ -94,6 +94,12 @@ export function connectionsIn(xml: string): Link[] {
 	return out;
 }
 
+/** The same in an .xlsb, where only the addresses can be read, and not when they're used. */
+export function connectionsInBinary(bytes: Uint8Array): Link[] {
+	const names = [bytes, bytes.subarray(1)].flatMap((own) => new TextDecoder('utf-16le').decode(own).match(/(?:https?:\/\/|\\\\)[\x21-\x7e]{4,300}/gi) ?? []);
+	return [...new Set(names)].filter(isAway).map((text) => ({ id: 'book', text }));
+}
+
 // ── Slides ────────────────────────────────────────────────────────
 
 /** %20 in an address is a space. */

@@ -1,6 +1,6 @@
 /** Office files, for the macro viewer. One stays open here, to make a copy of it without macros. */
 import { ToolError, type TFile } from '@tiffin/core';
-import { goneMessage } from '@tiffin/tools/lib/row-export';
+import { goneMessage } from '@tiffin/tools/lib/gone';
 import { hashBlob } from '@tiffin/tools/security/checksum.run';
 import { canClean, withoutMacros } from '@tiffin/tools/security/macros/clean';
 import { codeFile } from '@tiffin/tools/security/macros/export';
