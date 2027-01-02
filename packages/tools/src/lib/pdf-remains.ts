@@ -1,6 +1,6 @@
 /** Finds what stays in a PDF: dates of comments, links to files on a computer, attachments and more. */
 import { PDFArray, PDFDict, PDFHexString, PDFName, PDFNumber, PDFString, type PDFDocument, type PDFObject, type PDFPage } from '@cantoo/pdf-lib';
-import { mayBeSigned, reachable } from './pdf';
+import { reachable } from './pdf';
 import { dictionaries, textOf } from './pdf-metadata';
 import { PATH, Remains, shownPath, type Finding } from './remains';
 
@@ -46,13 +46,10 @@ export function pdfRemains(doc: PDFDocument): Finding[] {
 	const shown = layers instanceof PDFDict ? layers.lookup(n('D')) : undefined;
 	const off = shown instanceof PDFDict ? shown.lookup(n('OFF')) : undefined;
 	if (off instanceof PDFArray) remains.count('objects', off.size());
-	if (mayBeSigned(doc)) remains.mark('signature');
-	const rights = doc.catalog.lookup(n('Perms'));
-	// Adobe signs forms that its free reader may save. That says nothing about people.
-	const adobe = rights instanceof PDFDict ? rights.lookup(n('UR3')) : undefined;
 	const seen = new Set<PDFObject>();
-	// What nothing uses goes.
+	// What nothing uses goes, and so do signatures.
 	for (const dict of dictionaries(doc, reachable(doc.context, [doc.context.trailerInfo.Root]))) {
+		if (dict.has(n('ByteRange'))) continue;
 		remains.add('dates', dayOf(dict.lookup(n('M'))));
 		// Comments, form fields and links have a place on the page.
 		if (dict.has(n('Rect'))) {
@@ -60,7 +57,6 @@ export function pdfRemains(doc: PDFDocument): Finding[] {
 			const flags = dict.lookup(n('F'));
 			if (flags instanceof PDFNumber && flags.asNumber() & HIDDEN && dict.lookup(n('Subtype')) !== n('Popup')) remains.count('objects', 1);
 		}
-		if (dict.has(n('ByteRange')) && dict !== adobe) for (const key of ['Name', 'ContactInfo', 'Location', 'Reason']) remains.add('signature', textOf(dict.lookup(n(key))));
 		if (dict.has(n('EF'))) {
 			remains.mark('files').add(fileName(dict));
 			continue;

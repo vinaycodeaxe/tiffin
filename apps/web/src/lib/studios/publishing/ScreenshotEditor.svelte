@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { type UiMessage } from '@tiffin/core';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import {
 		paintScreenshot,
@@ -51,7 +51,7 @@
 	const canPrepare = $derived(
 		!renderError && !frameError && !scan && !pending.length && !draft && !preparing
 	);
-	const position = (b: Box) => `${b.left}, ${b.top} · ${b.width} × ${b.height} px`;
+	const position = (b: Box) => ltr(`${b.left}, ${b.top} · ${b.width} × ${b.height} px`);
 
 	$effect(() => {
 		const target = canvas;

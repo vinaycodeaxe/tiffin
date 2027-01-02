@@ -70,6 +70,7 @@ the full licence texts and every package's licence files and copyright notices a
 | @types/node | 26.6.12 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node> |
 | @types/trusted-types | 2.0.7 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/trusted-types> |
 | @typescript-eslint/types | 8.75.0 | MIT | <https://typescript-eslint.io> |
+| @virustotal/yara-x | 1.25.0 | BSD-3-Clause | <https://virustotal.github.io/yara-x> |
 | @visioncortex/vtracer | 1.0.0 | MIT OR Apache-2.0 | <http://www.visioncortex.org/vtracer> |
 | @zip.js/zip.js | 2.25.1 | BSD-3-Clause | <https://gildas-lormeau.github.io/zip.js> |
 | @zxcvbn-ts/core | 4.3.0 | MIT | <https://github.com/zxcvbn-ts/zxcvbn> |
@@ -96,6 +97,7 @@ the full licence texts and every package's licence files and copyright notices a
 | color-name | 1.1.4 | MIT | <https://github.com/colorjs/color-name> |
 | commander | 2.20.3 | MIT | <https://github.com/tj/commander.js#readme> |
 | core-util-is | 1.0.3 | MIT | <https://github.com/isaacs/core-util-is#readme> |
+| csp_evaluator | 1.1.8 | Apache-2.0 | <https://csp-evaluator.withgoogle.com/> |
 | css-tree | 2.2.1 | MIT | <https://github.com/csstree/csstree#readme> |
 | csso | 5.0.5 | MIT | <https://github.com/css/csso#readme> |
 | culori | 4.0.2 | MIT | <https://github.com/Evercoder/culori#readme> |

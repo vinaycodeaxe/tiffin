@@ -379,12 +379,21 @@ importers:
       '@mediabunny/mp3-encoder':
         specifier: ^1.66.7
         version: 1.66.7(mediabunny@1.66.7)
+      '@noble/ciphers':
+        specifier: ^2.5.0
+        version: 2.5.0
+      '@noble/hashes':
+        specifier: ^2.5.0
+        version: 2.5.0
       '@sqlite.org/sqlite-wasm':
         specifier: 3.55.0-build1
         version: 3.55.0-build1
       '@tiffin/core':
         specifier: workspace:*
         version: link:../core
+      '@virustotal/yara-x':
+        specifier: 1.25.0
+        version: 1.25.0
       '@visioncortex/vtracer':
         specifier: 1.0.0
         version: 1.0.0
@@ -409,6 +418,9 @@ importers:
       barcode-detector:
         specifier: ^3.2.6
         version: 3.2.6(@types/emscripten@1.41.6)
+      csp_evaluator:
+        specifier: 1.1.8
+        version: 1.1.8
       csso:
         specifier: ^5.0.5
         version: 5.0.5
@@ -478,6 +490,9 @@ importers:
       tesseract.js:
         specifier: ^7.0.0
         version: 7.0.0
+      tldts:
+        specifier: 7.6.10
+        version: 7.6.10
       turndown:
         specifier: ^7.2.5
         version: 7.2.5
@@ -1530,6 +1545,9 @@ packages:
     resolution: {integrity: sha512-uuz/zMKujKQzgU4k5ehS/H85l1tWgRq6W4Lk2YsQqPeNwM4YuiP1ri/jlhow3UZvGOdbVuphzKLojMml5YTEJQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
+  '@virustotal/yara-x@1.25.0':
+    resolution: {integrity: sha512-EGTlU1zsvXbpgn5o5iXxIq8p8CwTrb2R6BI6MwWGCIzeECPvKqUGpr3sREqghpzt/pn75yz3bJStlgMdGZv9Fg==}
+
   '@visioncortex/vtracer@1.0.0':
     resolution: {integrity: sha512-KA3IvAGpKeMFCLo3BxsQRlBrHKjlBUnn497uWS/sUwbrOyHEtbqROPdoPq15v3lkACt3WK7zLMp6pmHUbEebIg==}
     engines: {node: '>=16'}
@@ -1782,6 +1800,9 @@ packages:
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
+
+  csp_evaluator@1.1.8:
+    resolution: {integrity: sha512-EwOnfYuNbTytvbMKsLixTrRgnjOa0WZCxGy8A9nnSYAicrdwn+T/epU/yjgymmOxlgKnvH+8wXt+7p/8ak5Feg==}
 
   css-tree@2.2.1:
     resolution: {integrity: sha512-OA0mILzGc1kCOCSJerOeqDxDQ4HOh+G8NbOJFOTgOCzpw7fCBubk0fEyxp8AgOL/jvLgYA/uV0cMbe43ElF1JA==}
@@ -2767,6 +2788,13 @@ packages:
   tinyglobby@0.2.17:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
+
+  tldts-core@7.6.10:
+    resolution: {integrity: sha512-vzgx1/xfJPXPeq9CsQn1iWvAAlwRiMuy62EXUNo8Sxgb5T2BHKhSt0uFLmx0OCTIECZS5qwaRz1IdolM4UneRA==}
+
+  tldts@7.6.10:
+    resolution: {integrity: sha512-wtF8fVtodOhD/V/JmDIE9HrE1y6tTaLWlCQXHiJ3C7dMEMQqd6QPVMnY4zHlYaLwHZ27vrNSMkb2HAGgPobH7Q==}
+    hasBin: true
 
   totalist@3.0.1:
     resolution: {integrity: sha512-sf4i37nQ2LBx4m3wB74y+ubopq6W/dIzXg0FDGjsYnZHVa1Da8FH853wlL2gtUhg+xJXjfk3kUZS3BRoQeoQBQ==}
@@ -3810,6 +3838,8 @@ snapshots:
       '@typescript-eslint/types': 8.75.0
       eslint-visitor-keys: 5.0.1
 
+  '@virustotal/yara-x@1.25.0': {}
+
   '@visioncortex/vtracer@1.0.0': {}
 
   '@vitest/mocker@5.1.2(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.51.4)(yaml@2.9.1))':
@@ -4051,6 +4081,8 @@ snapshots:
       path-key: 3.1.1
       shebang-command: 2.0.0
       which: 2.0.2
+
+  csp_evaluator@1.1.8: {}
 
   css-tree@2.2.1:
     dependencies:
@@ -5048,6 +5080,12 @@ snapshots:
     dependencies:
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
+
+  tldts-core@7.6.10: {}
+
+  tldts@7.6.10:
+    dependencies:
+      tldts-core: 7.6.10
 
   totalist@3.0.1: {}
 

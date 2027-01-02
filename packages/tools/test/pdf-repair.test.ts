@@ -623,9 +623,13 @@ describe('repairing PDFs', () => {
 	});
 
 	it('warns that a signature does not survive', async () => {
-		const signed = await sample({ change: (doc) => void doc.context.register(doc.context.obj({ Type: 'Sig', ByteRange: [0, 1, 3, 8] })) });
-		expect((await repair(signed)).notes).not.toMatch(/signatures/i);
-		expect((await repair(damage(signed, (text) => text.slice(0, text.indexOf('xref'))))).notes).toMatch(/signatures don’t stay valid/);
+		const signed = await sample({ change: (doc) => doc.getPage(0).node.addAnnot(doc.context.register(doc.context.obj({ Subtype: 'Widget', FT: 'Sig', V: { Type: 'Sig', ByteRange: [0, 1, 3, 8] } }))) });
+		for (const bytes of [signed, damage(signed, (text) => text.slice(0, text.indexOf('xref')))]) {
+			const { notes, copy } = await repair(bytes);
+			expect(notes).toMatch(/digitally signed.*can’t be verified any more/);
+			expect(notes.match(/signature/g)).toHaveLength(1);
+			expect(latin(copy)).not.toContain('ByteRange');
+		}
 	});
 
 	it('explains files it can do nothing with', async () => {

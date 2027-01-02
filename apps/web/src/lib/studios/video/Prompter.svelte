@@ -254,7 +254,7 @@
 				<Button variant="primary" icon={playing ? 'pause' : 'play'} onclick={press('toggle')}>
 					{playing ? tr('Pause') : tr('Start')}
 				</Button>
-				<Button size="sm" icon="undo-2" onclick={press('back')}>{tr('Back')}</Button>
+				<Button size="sm" icon="undo-2" onclick={press('back')}>{tr('Go back')}</Button>
 				<div class="set">
 					<Button
 						size="sm"

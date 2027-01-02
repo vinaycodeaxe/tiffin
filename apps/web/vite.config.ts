@@ -131,6 +131,42 @@ function noSqliteWorker1(): Plugin {
 	};
 }
 
+/**
+ * A lazy import preloads the scripts it needs, so they don't come one after the other. Vite lists all of them, but most
+ * are there already: those of the script that asks, and those every page starts with (hooks.server.ts).
+ */
+function shortPreloadLists(): Plugin {
+	let imports = (_file: string): string[] => [];
+	let start: string[] = [];
+	return {
+		name: 'tiffin-short-preload-lists',
+		apply: 'build',
+		config: () => ({
+			build: {
+				modulePreload: {
+					resolveDependencies(_file, scripts, { hostId }) {
+						const there = new Set([...start, hostId]);
+						for (const file of there) for (const next of imports(file)) there.add(next);
+						return scripts.filter((file) => !there.has(file));
+					}
+				}
+			}
+		}),
+		generateBundle: {
+			order: 'pre',
+			handler(_options, bundle) {
+				imports = (file) => {
+					const output = bundle[file];
+					return output?.type === 'chunk' ? output.imports : [];
+				};
+				start = Object.keys(bundle).filter((file) =>
+					/\/(entry\/(start|app)|nodes\/[01])\./.test(file)
+				);
+			}
+		}
+	};
+}
+
 const isolation = {
 	'Cross-Origin-Opener-Policy': 'same-origin',
 	'Cross-Origin-Embedder-Policy': 'require-corp'
@@ -146,6 +182,7 @@ export default defineConfig(({ command }) => ({
 		sharedWorkerAssets(),
 		noSqliteWorker1(),
 		languageSlots(),
+		shortPreloadLists(),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
@@ -201,14 +238,12 @@ export default defineConfig(({ command }) => ({
 		conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
 		alias: [
 			...(command === 'build'
-				? [
-						{
-							find: /^@tiffin\/tools\/catalogue$/,
-							replacement: fileURLToPath(
-								new URL('./.svelte-kit/tiffin/catalogue.json', import.meta.url)
-							)
-						}
-					]
+				? ['catalogue', 'steps'].map((name) => ({
+						find: new RegExp(`^@tiffin/tools/${name}$`),
+						replacement: fileURLToPath(
+							new URL(`./.svelte-kit/tiffin/${name}.json`, import.meta.url)
+						)
+					}))
 				: []),
 			...(extraTools
 				? [

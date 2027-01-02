@@ -348,7 +348,7 @@
 					<select class="input" bind:value={options.trailingComma}>
 						<option value="all">{tr('All')}</option>
 						<option value="es5">ES5</option>
-						<option value="none">{tr('None')}</option>
+						<option value="none">{tr('No commas')}</option>
 					</select>
 				</label>
 			{/if}

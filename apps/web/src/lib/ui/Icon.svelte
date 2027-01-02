@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { browser, dev } from '$app/env';
 	import sprite from '../../../.svelte-kit/tiffin/ui.svg';
 	import { icons } from './icons';
 
@@ -8,7 +9,8 @@
 		stroke = 1.75,
 		label
 	}: { name: string; size?: number; stroke?: number; label?: string } = $props();
-	const id = $derived(icons.has(name) ? name : 'file');
+	// The list grows with the tools, so what people load comes without it.
+	const id = $derived((browser && !dev) || icons.has(name) ? name : 'file');
 </script>
 
 <svg

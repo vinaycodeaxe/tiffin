@@ -564,7 +564,7 @@
 				{/if}
 				<DataTable
 					label={tr('Contact list')}
-					columns={[tr('Name'), tr('Phone'), tr('Email'), tr('Company')]}
+					columns={[tr('Full name'), tr('Phone'), tr('Email'), tr('Company')]}
 					rows={found}
 					height={320}
 				/>

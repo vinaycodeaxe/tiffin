@@ -9,6 +9,7 @@
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { removeCode, savedCodes } from '#lib/stores/checklists.js';
 	import { removeDeck, savedDecks, type Deck } from '#lib/stores/decks.js';
+	import { keptPractice, removePractice } from '#lib/stores/practice.js';
 	import { forgetAside, removeDraft, savedDrafts } from '#lib/stores/form-drafts.js';
 	import { clearToolSettings, prefs, toolSettingKeys } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
@@ -51,6 +52,8 @@
 	let decks = $state.raw<Deck[] | null>([]);
 	/** Drafts of a resume or a biodata, also kept on request. */
 	let drafts = $state<number | null>(0);
+	/** Levels of the practice lab, if somebody chose to keep their progress. */
+	let practice = $state<number | null>(0);
 
 	const crossRequests = $derived(ledger.crossOrigin.reduce((n, c) => n + c.requests, 0));
 	/** Host name of Tiffin's own model host (PACKS_URL on another site), if this build uses one. */
@@ -66,6 +69,7 @@
 			[tr('Private notepad'), notes],
 			[tr('Flashcard decks'), decks && decks.length],
 			[tr('Resume and biodata drafts'), drafts],
+			[tr('Web security practice lab'), practice],
 			[tr('Invoice generator'), invoices && (invoices.drafts || (invoices.details ? null : 0))],
 			[tr('Your recipes'), recipes.items.length],
 			[tr('Application requirements'), savedRequirements],
@@ -131,6 +135,7 @@
 		savedRequirements = read(() => savedCodes().length);
 		decks = read(savedDecks);
 		drafts = read(() => savedDrafts().length);
+		practice = read(() => keptPractice()?.found.length ?? 0);
 		const accounts = read(() => JSON.parse(localStorage.getItem('tiffin:totp') ?? '[]') as unknown);
 		otpAccounts = Array.isArray(accounts) ? accounts.length : null;
 	}
@@ -163,6 +168,7 @@
 			| 'settings'
 			| 'decks'
 			| 'drafts'
+			| 'practice'
 			| 'stats'
 			| 'packs'
 			| 'otp'
@@ -186,6 +192,7 @@
 			if (what === 'checklists') removeCode();
 			if (what === 'decks') removeDeck(deck);
 			if (what === 'drafts') removeDraft();
+			if (what === 'practice') removePractice();
 			if (what === 'otp') localStorage.removeItem('tiffin:totp');
 		} catch {
 			toasts.show({
@@ -590,6 +597,17 @@
 				{tr('— {value}. Only the drafts you chose to keep.', {
 					value:
 						drafts === null ? tr('Storage unavailable') : tr('{count} saved', { count: drafts })
+				})}
+			</StoredRow>
+			<StoredRow
+				title={tr('Web security practice lab')}
+				ask
+				empty={practice === 0}
+				onerase={() => clear('practice')}
+			>
+				{tr('— {value}. Only the levels you solved, and only if you chose to keep them.', {
+					value:
+						practice === null ? tr('Storage unavailable') : tr('{count} saved', { count: practice })
 				})}
 			</StoredRow>
 			<StoredRow

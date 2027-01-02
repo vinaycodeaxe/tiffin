@@ -22,8 +22,8 @@ import { firstLoad, leakedTools, toolFiles, toolFingerprints, weigh } from './fi
 
 const build = join(dirname(fileURLToPath(import.meta.url)), '../build');
 const FIRST_LOAD_KB = 160;
-/** The recipe builder has the whole catalogue in it, with every choice of every tool: 50 languages for speech alone. */
-const BUILDER_KB = 162;
+/** The recipe builder has every tool that can be a step in it (#lib/steps.js), with all their choices. */
+const BUILDER_KB = 145;
 /** The pages everyone lands on: the home page, the catalogue and every category and tool page. */
 const LANDING_KB = 130;
 const isLanding = (page) => /^(index|tools|tools\/[^/]+)\.html$/.test(page);

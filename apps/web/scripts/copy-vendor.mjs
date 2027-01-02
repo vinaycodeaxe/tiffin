@@ -183,6 +183,16 @@ vendored.set(`espeak-ng@${espeakVersion}`, {
 	license: espeakLicense,
 	homepage: 'https://github.com/espeak-ng/espeak-ng'
 });
+// The Secret scanner's key formats are data made from Betterleaks' rules (tools/secret-rules/build.mjs).
+const keyFormats = join(here, '../../../packages/tools/src/security/leaks/rules.json');
+const [, rulesVersion] = /Betterleaks (\d+\.\d+\.\d+)/.exec(readFileSync(keyFormats, 'utf8')) ?? [];
+if (!rulesVersion) throw new Error('rules.json does not name the release of Betterleaks');
+vendored.set(`betterleaks@${rulesVersion}`, {
+	name: 'betterleaks',
+	version: rulesVersion,
+	license: 'MIT',
+	homepage: 'https://github.com/betterleaks/betterleaks'
+});
 mkdirSync(join(vendor, 'phonemizer'), { recursive: true });
 writeFileSync(join(vendor, 'phonemizer/espeak-ng.mjs'), espeak);
 cpSync(join(here, 'phonemizer-worker.mjs'), join(vendor, 'phonemizer/worker.js'));
@@ -249,6 +259,26 @@ mkdirSync(join(vendor, 'harper'), { recursive: true });
 cpSync(
 	join(harper, 'dist/harper_wasm_slim_bg.wasm'),
 	join(vendor, 'harper/harper_wasm_slim_bg.wasm')
+);
+
+// YARA-X (BSD-3-Clause) for the YARA rule tester: 6 MB, 2 MB of them to download, fetched when rules are first checked. The
+// package has no licence file and doesn't name the Rust crates compiled in; licenses/notices/@virustotal/yara-x/ has both.
+const yara = pkgDir('@virustotal/yara-x');
+const YARA = '1.25.0';
+const yaraInstalled = JSON.parse(readFileSync(join(yara, 'package.json'), 'utf8')).version;
+if (yaraInstalled !== YARA)
+	throw new Error(
+		`@virustotal/yara-x ${yaraInstalled} is installed, but the notices of its Rust crates are for ${YARA}: run tools/yara-x/notices.mjs, check the two other files beside them, and update YARA in copy-vendor.mjs`
+	);
+mkdirSync(join(vendor, 'yara-x'), { recursive: true });
+cpSync(join(yara, 'pkg/yara_x_js.js'), join(vendor, 'yara-x/yara-x.mjs'));
+cpSync(join(yara, 'pkg/yara_x_js_bg.wasm'), join(vendor, 'yara-x/yara-x.wasm'));
+const yaraNotices = join(here, '../licenses/notices/@virustotal/yara-x');
+writeFileSync(
+	join(vendor, 'yara-x/LICENSE.txt'),
+	['YARA-X-LICENSE.txt', 'rust-std-LICENSE.txt', 'rust-crates.txt']
+		.map((f) => readFileSync(join(yaraNotices, f), 'utf8').trim())
+		.join('\n\n\n') + '\n'
 );
 
 // LibreOffice's WebAssembly glue for the Office engine, without run-time code generation (office-glue.mjs).

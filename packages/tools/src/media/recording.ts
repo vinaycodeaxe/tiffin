@@ -151,7 +151,8 @@ export async function openRecording(blob: Blob, inspect: boolean, mobile: boolea
 				mb
 			})
 		);
-	const media = await openMedia({ name: 'selection', type: blob.type, blob });
+	const { name = 'recording' } = blob as Partial<File>;
+	const media = await openMedia({ name, type: blob.type, blob });
 	try {
 		if (inspect) return { kind: 'report', report: await report(media.input) } as const;
 		return { kind: 'audio', clip: await decode(media, mobile) } as const;

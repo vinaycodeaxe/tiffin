@@ -45,6 +45,14 @@
 		})
 	);
 
+	/** A signed PDF says so in plain text, even one with a password. Only such a file needs the second library here. */
+	function saysSigned(data: Uint8Array) {
+		const word = [...'/ByteRange'].map((c) => c.charCodeAt(0));
+		for (let at = data.indexOf(word[0]!); at >= 0; at = data.indexOf(word[0]!, at + 1))
+			if (word.every((code, i) => data[at + i] === code)) return true;
+		return false;
+	}
+
 	// Opening and drawing takes long on a phone, so only another file or password starts it again.
 	$effect(() => {
 		const f = file;
@@ -57,13 +65,13 @@
 		error = '';
 		const draw = async () => {
 			try {
-				opened = await openPdfjs(
-					new Uint8Array(await f.blob.arrayBuffer()),
-					f.name,
-					assetUrl,
-					secret || undefined,
-					{ signal }
-				);
+				let data: Uint8Array = new Uint8Array(await f.blob.arrayBuffer());
+				let key = secret || undefined;
+				if (saysSigned(data)) {
+					const { openForRedaction } = await import('@tiffin/tools/pdf/redact.run');
+					({ bytes: data, password: key } = await openForRedaction(data, f.name, key));
+				}
+				opened = await openPdfjs(data, f.name, assetUrl, key, { signal });
 				if (signal.aborted) return void closePdfjs(opened);
 				doc = opened;
 				total = opened.numPages;

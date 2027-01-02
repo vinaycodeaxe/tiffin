@@ -18,7 +18,7 @@ import { isLoadFailure, loadFailure } from '#lib/offline.js';
 import { jobDisk } from '#lib/storage/work-folder.js';
 import { jobs } from './jobs/index.js';
 import { paced } from './pace.js';
-import { work, type WorkMessage } from './work.js';
+import { stop, work, type StopMessage, type WorkMessage } from './work.js';
 
 type RunMessage = {
 	type: 'run';
@@ -45,10 +45,11 @@ const post = (m: unknown, transfer: Transferable[] = []) =>
 	(self as unknown as DedicatedWorkerGlobalScope).postMessage(m, transfer);
 
 self.onmessage = async (
-	e: MessageEvent<RunMessage | CancelMessage | SoundMessage | WorkMessage>
+	e: MessageEvent<RunMessage | CancelMessage | SoundMessage | WorkMessage | StopMessage>
 ) => {
 	const msg = e.data;
 	if (msg.type === 'work') return work(msg, jobs[msg.group]!);
+	if (msg.type === 'stop') return stop(msg);
 	if (msg.type === 'sound') {
 		try {
 			const { processSound } = await import('@tiffin/tools/media/sound');

@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 const host = 'tiffin.tools';
 const site = `https://${host}`;
 const endpoint = 'https://api.indexnow.org/indexnow';
-const publicPath = /^\/(?:(?:tools|recipes)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?|privacy|about)?$/;
+// Some tools have a page of their own in another language, such as /hi/tools/compress-pdf.
+const publicPath =
+	/^\/(?:(?:[a-z]{2}\/)?(?:tools|recipes)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?|privacy|about)?$/;
 
 // Only these messages may reach the log. Network errors can contain the proof URL.
 class StatusError extends Error {}

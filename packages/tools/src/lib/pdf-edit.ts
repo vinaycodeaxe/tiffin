@@ -20,6 +20,7 @@ import {
 } from '@cantoo/pdf-lib';
 import { phrase, ToolError } from '@tiffin/core';
 import { loadPdf, savePdf } from './pdf';
+import { flattenSignatures } from './pdf-signatures';
 import { isWinAnsi, pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
 
 export interface EditItem {
@@ -284,6 +285,7 @@ export async function applyEdits(
 	}
 ): Promise<Uint8Array> {
 	const doc = await loadPdf(bytes, name, opts.password);
+	await flattenSignatures(doc);
 	const values = opts.values ?? {};
 	const texts = opts.items.filter((i) => i.kind === 'text' && i.text).map((i) => i.text!);
 	for (const v of Object.values(values)) texts.push(...(Array.isArray(v) ? v : typeof v === 'string' ? [v] : []));

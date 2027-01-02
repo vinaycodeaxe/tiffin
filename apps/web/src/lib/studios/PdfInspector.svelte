@@ -7,7 +7,7 @@
 	import { lies, said, wordsOn, type Words } from '@tiffin/tools/security/pdf/links';
 	import { openForCheck } from '@tiffin/tools/security/pdf/open';
 	import { fileError } from '#lib/files.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { assetUrl } from '#lib/paths.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { focusOn } from './data/focus';
@@ -215,10 +215,10 @@
 							<dt>{label}</dt>
 							<dd>
 								{#if box}
-									<bdi dir="ltr">{box.width} × {box.height}</bdi>
-									<bdi class="muted" dir="ltr">
-										[{box.x}, {box.y}, {box.x + box.width}, {box.y + box.height}]
-									</bdi>
+									{ltr(`${box.width} × ${box.height}`)}
+									<span class="muted">
+										{ltr(`[${box.x}, ${box.y}, ${box.x + box.width}, ${box.y + box.height}]`)}
+									</span>
 								{:else}{tr('Unavailable')}{/if}
 							</dd>
 						{/each}
@@ -310,8 +310,8 @@
 		gap: var(--s-2);
 		margin: 0;
 	}
-	dd .muted {
-		display: table;
+	dd span {
+		display: block;
 		font-weight: 400;
 	}
 </style>

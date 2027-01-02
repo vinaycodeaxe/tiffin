@@ -96,15 +96,17 @@ export function signaturesIn({ context }: Pick<PDFDocument, 'context'>): PDFDict
 	return found;
 }
 
-/**
- * A blank signature widget (/FT /Sig without a value) isn't a signed document. Nor is a form that Adobe's free reader may
- * save because Adobe has signed it: that says nothing about people.
- */
+/** Those that say something about people. Adobe signs a form so that its free reader may save it. */
+export function peoplesSignatures(doc: Pick<PDFDocument, 'catalog' | 'context'>): PDFDict[] {
+	const perms = doc.catalog.lookup(n('Perms'));
+	const rights = perms instanceof PDFDict ? ['UR3', 'UR'].map((key) => perms.lookup(n(key))) : [];
+	return signaturesIn(doc).filter((part) => !rights.includes(part));
+}
+
+/** A blank signature widget (/FT /Sig without a value) isn't a signed document. */
 export function mayBeSigned(doc: Pick<PDFDocument, 'catalog' | 'context'>): boolean {
 	const perms = doc.catalog.lookup(n('Perms'));
-	if (!(perms instanceof PDFDict)) return signaturesIn(doc).length > 0;
-	const rights = ['UR3', 'UR'].map((key) => perms.lookup(n(key)));
-	return perms.has(n('DocMDP')) || signaturesIn(doc).some((part) => !rights.includes(part));
+	return (perms instanceof PDFDict && perms.has(n('DocMDP'))) || peoplesSignatures(doc).length > 0;
 }
 
 /** A part of the file that pdf-lib can't read, which it keeps as it is. */

@@ -33,6 +33,8 @@ function textOf({ callee, arguments: args }: Node): string[] {
 }
 const textsIn = (node: Node): string[] => [...textOf(node), ...inside(node).flatMap(textsIn)];
 
+/** What a label can name: the first of these in it. */
+const NAMED = ['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'];
 const PRESSED = ['a', 'button', 'summary'];
 const FILLED = ['input', 'select', 'textarea'];
 
@@ -63,6 +65,30 @@ function controls(node: Node, label: string[] = []): Control[] {
 	];
 }
 
+const components = readdirSync('src', { recursive: true, encoding: 'utf8' })
+	.filter((file) => file.endsWith('.svelte'))
+	.map((file) => {
+		const source = readFileSync(`src/${file}`, 'utf8');
+		const { fragment } = parse(source, { modern: true });
+		const line = (start: number) => `${file}:${source.slice(0, start).split('\n').length}`;
+		return { root: fragment as unknown as Node, line };
+	});
+
+it('gives a label’s name to its control, not to the value shown beside it', () => {
+	const is = ({ type, name }: Node, ...names: string[]) =>
+		type === 'RegularElement' && names.includes(name!);
+	const first = (node: Node): Node | undefined =>
+		is(node, ...NAMED) ? node : inside(node).map(first).find(Boolean);
+	const labels = (node: Node): Node[] =>
+		is(node, 'label') ? [node] : inside(node).flatMap(labels);
+	const wrong = components.flatMap(({ root, line }) =>
+		labels(root)
+			.filter((label) => first(label)?.name === 'output')
+			.map(({ start }) => line(start))
+	);
+	expect(wrong, 'use <span> for the value: a slider after <output> has no name').toEqual([]);
+});
+
 // People who control the page by voice say the words that they see. Two texts that are translated separately often don't
 // fit together: “Clear” and “Clear saved notes” were “Leeren” and “Gespeicherte Notizen löschen”.
 it('calls every control what it shows, in every language', () => {
@@ -73,12 +99,8 @@ it('calls every control what it shows, in every language', () => {
 	}));
 	const wrong: string[] = [];
 	let found = 0;
-	for (const file of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
-		if (!file.endsWith('.svelte')) continue;
-		const source = read(file);
-		for (const { start, shows, says } of controls(
-			parse(source, { modern: true }).fragment as unknown as Node
-		)) {
+	for (const { root, line } of components)
+		for (const { start, shows, says } of controls(root)) {
 			found++;
 			for (const { language, pack } of packs) {
 				const plain = (texts: string[]) =>
@@ -92,12 +114,9 @@ it('calls every control what it shows, in every language', () => {
 				const name = plain(says);
 				for (const text of shows)
 					if (!name.includes(plain([text])))
-						wrong.push(
-							`${file}:${source.slice(0, start).split('\n').length} (${language}) shows “${text}”`
-						);
+						wrong.push(`${line(start)} (${language}) shows “${text}”`);
 			}
 		}
-	}
 	expect(wrong, `begin the name with the word itself: aria-label="{tr('Clear')}: {title}"`).toEqual(
 		[]
 	);

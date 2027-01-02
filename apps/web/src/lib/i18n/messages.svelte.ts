@@ -1,7 +1,7 @@
 import { CODE_CACHE } from '#lib/cache-names.js';
 import { page } from '$app/state';
 import { phrase, renderMessage, type MessageValues, type UiMessage } from '@tiffin/core';
-import { direction, type Locale } from './languages';
+import { direction, isolate, keepSizes, type Locale } from './languages';
 
 interface Index {
 	schema: string;
@@ -176,8 +176,20 @@ class Language {
 
 export const language = new Language();
 
+/** What reads from left to right in every language, such as a size or a position. Sizes in tr() already do. */
+export const ltr = (text: string) => (direction(language.current) === 'rtl' ? isolate(text) : text);
+
 /** Only the build and the matching tool guide supply slots. Dynamic keys always require exact text. */
 export function tr(
+	source: UiMessage | undefined | null,
+	values?: MessageValues,
+	slot?: number
+): string {
+	const text = translate(source, values, slot);
+	return direction(language.current) === 'rtl' ? keepSizes(text) : text;
+}
+
+function translate(
 	source: UiMessage | undefined | null,
 	values?: MessageValues,
 	slot?: number

@@ -469,7 +469,7 @@ export const protect = defineTool({
 		title: 'Password-protect a PDF — AES-256, no upload',
 		answer: 'Protect a PDF you own or are authorised to manage with AES-256. Set a separate owner password and choose printing, copying and editing permissions in More options.',
 		steps: ['Drop a PDF.', 'Type a strong password.', 'Press “{tool}” and save the locked copy.'],
-		limits: ['Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.'],
+		limits: ['Use an unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. In the protected copy, a digital signature can’t be verified any more. There is no password recovery.'],
 		faq: [{ q: 'Which encryption is used?', a: 'AES-256 (PDF 2.0, revision 6), supported by all modern PDF readers.' }]
 	}
 });

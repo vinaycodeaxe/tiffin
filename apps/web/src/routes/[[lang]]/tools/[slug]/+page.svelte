@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
-	import { direction, languages } from '#lib/i18n/languages.js';
+	import { languages } from '#lib/i18n/languages.js';
 	import { guideCopy } from '#lib/i18n/guide.js';
 	import { untrack } from 'svelte';
 	import { formatBytes, phrase, type MessageValues, type UiMessage } from '@tiffin/core';
@@ -30,12 +30,9 @@
 	const seo = $derived(exact ?? tool.seo);
 	const name = $derived(tr(exact?.name ?? tool.title));
 	const how = $derived(tr('How to use {title}', { title: tr(tool.title) }));
-	/** Dimensions such as 413 × 531 stay on one line, and in this order where people read from right to left. */
+	/** Dimensions such as 413 × 531 stay on one line. */
 	const whole = (text: string) =>
-		text.replace(/\d+ × \d+/g, (size) => {
-			const line = size.replaceAll(' ', '\u00a0');
-			return direction(language.current) === 'rtl' ? `\u2066${line}\u2069` : line;
-		});
+		text.replace(/\d+ × \d+/g, (size) => size.replaceAll(' ', '\u00a0'));
 	const title = $derived(
 		exact
 			? language.current === 'en'

@@ -94,7 +94,7 @@
 			return { tone: 'fail', label: tr('Review manually'), action: tr('Edit requirements') };
 		if (job) return { tone: 'busy', label: tr('Working…'), action: tr('Cancel') };
 		if (error) return { tone: 'fail', label: tr('Needs a fix'), action: tr('Try again') };
-		if (!checked) return { tone: 'missing', label: tr('Missing'), action: chooseLabel };
+		if (!checked) return { tone: 'missing', label: tr('Not added yet'), action: chooseLabel };
 		const outcome = previewed ?? checked;
 		if (outcome.result !== 'pass') {
 			const fields = outcome.rows.filter((r) => r.verdict !== 'pass').map((r) => tr(r.label));
@@ -238,7 +238,9 @@
 			<h3 id="slot-{role}" tabindex="-1"><Icon name={icon[role]} size={21} />{tr(label)}</h3>
 			{#if isSample}<Chip tone="accent">{tr('Sample')}</Chip>{/if}
 			{#if !current && !job}
-				<Chip tone={error ? 'danger' : 'neutral'}>{error ? tr('Needs a fix') : tr('Missing')}</Chip>
+				<Chip tone={error ? 'danger' : 'neutral'}>
+					{error ? tr('Needs a fix') : tr('Not added yet')}
+				</Chip>
 			{/if}
 			{#if current || retry || job || error}
 				<Button

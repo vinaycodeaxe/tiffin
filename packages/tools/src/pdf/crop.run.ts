@@ -2,6 +2,8 @@ import { phrase, parsePageRanges, renameFile, ToolError, type RunFn } from '@tif
 import { autoMargins, contentBounds, cropBox, displaySize, MM, parseArea, areaMargins, type Margins } from '../lib/pdf-crop';
 import { pageGeometry } from '../lib/pdf-edit';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
+import { SIGNED_COPY } from '../lib/pdf-review';
+import { flattenSignatures } from '../lib/pdf-signatures';
 import { closePdfjs, openPdfjs, renderPage, type PDFDocumentProxy } from '../lib/pdfjs';
 import { bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
@@ -13,6 +15,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	const bytes = await bytesOf(f);
 	const password = str(params.password) || undefined;
 	const doc = await loadPdf(bytes, f.name, password);
+	const signed = await flattenSignatures(doc);
 	const pages = doc.getPages();
 	const indices = parsePageRanges(str(params.pages, 'all'), pages.length);
 	if (!indices.length) throw new ToolError(
@@ -74,6 +77,7 @@ export const run: RunFn = async (files, params, ctx) => {
 				value2: blank ? phrase('; {blank} blank page(s) left as they were', { blank }) : ''
 			})
 		);
+		if (signed) ctx.log(SIGNED_COPY, true);
 		return [makeFile(renameFile(f.name, { suffix: 'cropped' }), PDF_MIME, u8Part(await savePdf(doc)))];
 	} finally {
 		if (pdfjs) await closePdfjs(pdfjs);

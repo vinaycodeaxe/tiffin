@@ -2,10 +2,9 @@
  * OpenAI's Whisper on ONNX Runtime: writes down up to 30 seconds of speech with times, in the spoken language or in
  * English. The model files are the ones that onnx-community publishes.
  */
-import type * as Ort from 'onnxruntime-web';
+import type { Engine, Model, Value } from './ort-direct';
+import { Pause } from './pause';
 import { SPEECH_RATE } from './speech';
-
-type OrtModule = typeof Ort;
 
 const SIZE = 400;
 const HOP = 160;
@@ -97,25 +96,34 @@ export interface Heard {
 	dims: readonly number[];
 }
 
-const open = (ort: OrtModule, model: Uint8Array) => ort.InferenceSession.create(model, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-
 /** The half that takes in up to 30 seconds of sound at once. It's quicker with several threads. */
 export class Encoder {
 	private constructor(
-		private readonly ort: OrtModule,
-		private readonly session: Ort.InferenceSession
+		private readonly engine: Engine,
+		private readonly model: Model
 	) {}
 
-	static async load(ort: OrtModule, model: Uint8Array): Promise<Encoder> {
-		return new Encoder(ort, await open(ort, model));
-	}
+	static load = async (engine: Engine, model: Uint8Array) => new Encoder(engine, await engine.open(model));
 
-	async hear(sound: Float32Array): Promise<Heard> {
-		const { last_hidden_state } = await this.session.run({ input_features: new this.ort.Tensor('float32', melBands(sound), [1, BANDS, FRAMES]) });
-		return { data: last_hidden_state!.data as Float32Array, dims: last_hidden_state!.dims };
-	}
+	release = () => this.model.release();
 
-	release = () => this.session.release();
+	/** When a pause comes in the middle, it begins again after that. */
+	async hear(sound: Float32Array, pause = new Pause()): Promise<Heard> {
+		const input = this.engine.value('float32', melBands(sound), [1, BANDS, FRAMES]);
+		try {
+			for (;;) {
+				await pause.over();
+				const out = await this.model.run({ input_features: input }, () => pause.on);
+				if (!out) continue;
+				const state = out.last_hidden_state!;
+				const heard = { data: state.floats.slice(), dims: state.dims };
+				state.free();
+				return heard;
+			}
+		} finally {
+			input.free();
+		}
+	}
 }
 
 /** The JSON files next to a model. */
@@ -184,6 +192,7 @@ export interface WriteOptions {
 	/** No three words in a row come twice, which gets it out of a circle. */
 	fresh?: boolean;
 	onTokens?: (tokens: number[]) => void;
+	pause?: Pause;
 }
 
 /** Nothing when nobody speaks. */
@@ -195,52 +204,66 @@ export interface Written {
 	unsure?: boolean;
 }
 
+/** What the decoder remembers of a window, in the engine's memory. */
+type Memory = Record<string, Value>;
+
 /** The half that writes, one token after another. Its steps are so short that more than two threads slow it down. */
 export class Decoder {
 	readonly #bytes: Uint8Array[];
 	readonly #never: Uint8Array;
 	readonly #past: string[];
+	#last: Value | undefined;
 	/** Tokens from here on are times, in fiftieths of a second. */
 	readonly firstTime: number;
 	readonly endOfText: number;
 
 	private constructor(
-		private readonly ort: OrtModule,
-		private readonly session: Ort.InferenceSession,
+		private readonly engine: Engine,
+		private readonly model: Model,
 		private readonly facts: ModelFacts
 	) {
 		const { suppress_tokens, no_timestamps_token_id, eos_token_id } = facts.generation;
 		this.#bytes = tokenBytes(facts.tokenizer.model.vocab);
-		this.#past = session.inputNames.filter((name) => name.startsWith('past_key_values.'));
+		this.#past = model.inputs.filter((name) => name.startsWith('past_key_values.'));
 		this.firstTime = no_timestamps_token_id + 1;
 		this.endOfText = eos_token_id;
 		this.#never = new Uint8Array(facts.config.vocab_size);
 		for (const token of suppress_tokens) this.#never[token] = 1;
 	}
 
-	static async load(ort: OrtModule, model: Uint8Array, facts: ModelFacts): Promise<Decoder> {
-		return new Decoder(ort, await open(ort, model), facts);
+	static load = async (engine: Engine, model: Uint8Array, facts: ModelFacts) => new Decoder(engine, await engine.open(model), facts);
+
+	release = () => this.model.release();
+
+	/** Takes a window into the engine's memory, where forget() deletes it. */
+	#remember(heard: Heard): Memory {
+		const { decoder_attention_heads: heads, d_model } = this.facts.config;
+		const nothing = () => this.engine.value('float32', new Float32Array(), [1, heads, 0, d_model / heads]);
+		return { encoder_hidden_states: this.engine.value('float32', heard.data, heard.dims), ...Object.fromEntries(this.#past.map((name) => [name, nothing()])) };
 	}
 
-	release = () => this.session.release();
+	#forget(memory: Memory) {
+		for (const value of [...Object.values(memory), this.#last]) value?.free();
+		this.#last = undefined;
+	}
 
-	/** Runs the decoder on the next tokens and returns the scores after each. `past` is what it remembers, and is updated. */
-	async #scores(tokens: number[], heard: Heard, past: Record<string, Ort.Tensor>): Promise<Float32Array> {
-		const { Tensor } = this.ort;
-		const first = !Object.keys(past).length;
-		if (first) {
-			const { decoder_attention_heads: heads, d_model } = this.facts.config;
-			for (const name of this.#past) past[name] = new Tensor('float32', new Float32Array(0), [1, heads, 0, d_model / heads]);
+	/** Runs the decoder on the next tokens. Returns the scores after each, until the next run. Updates what it remembers. */
+	async #scores(tokens: number[], memory: Memory, first = false): Promise<Float32Array> {
+		const own = {
+			input_ids: this.engine.value('int64', BigInt64Array.from(tokens, BigInt), [1, tokens.length]),
+			use_cache_branch: this.engine.value('bool', Uint8Array.of(first ? 0 : 1), [1])
+		};
+		const { logits, ...present } = (await this.model.run({ ...memory, ...own }))!;
+		for (const value of [...Object.values(own), this.#last]) value?.free();
+		this.#last = logits;
+		for (const [name, value] of Object.entries(present)) {
+			const past = name.replace('present', 'past_key_values');
+			// What it remembers of the sound stays the same after the first time.
+			const stays = !first && !name.includes('.decoder.');
+			(stays ? value : memory[past])?.free();
+			if (!stays) memory[past] = value;
 		}
-		const out = await this.session.run({
-			input_ids: new Tensor('int64', BigInt64Array.from(tokens, BigInt), [1, tokens.length]),
-			encoder_hidden_states: new Tensor('float32', heard.data, heard.dims),
-			use_cache_branch: new Tensor('bool', [!first], [1]),
-			...past
-		});
-		// What it remembers of the sound stays the same after the first time.
-		for (const name of this.#past) if (first || name.includes('.decoder.')) past[name] = out[name.replace('past_key_values', 'present')]!;
-		return out.logits!.data as Float32Array;
+		return logits!.floats;
 	}
 
 	/** How likely nobody speaks, from 0 to 1, by the scores after the first token. */
@@ -249,22 +272,33 @@ export class Decoder {
 	/** How likely each language is, by its code. Together they're as likely as that somebody speaks at all. */
 	async language(heard: Heard): Promise<Map<string, number>> {
 		const { decoder_start_token_id, lang_to_id } = this.facts.generation;
-		const scores = await this.#scores([decoder_start_token_id], heard, {});
+		const memory = this.#remember(heard);
+		const scores = await this.#scores([decoder_start_token_id], memory, true);
 		const tokens = Object.entries(lang_to_id);
 		const top = Math.max(...tokens.map(([, token]) => scores[token]!));
 		const weights = tokens.map(([name, token]) => [name.slice(2, -2), Math.exp(scores[token]! - top)] as const);
 		const sum = weights.reduce((n, [, weight]) => n + weight, 0);
 		const speech = 1 - this.#silence(scores);
+		this.#forget(memory);
 		return new Map(weights.map(([code, weight]) => [code, (speech * weight) / sum]));
 	}
 
 	/** Writes down what was heard. */
 	async write(heard: Heard, o: WriteOptions): Promise<Written> {
+		const memory = this.#remember(heard);
+		try {
+			return await this.#write(memory, o);
+		} finally {
+			this.#forget(memory);
+		}
+	}
+
+	async #write(memory: Memory, { language, task, fresh, onTokens, pause = new Pause() }: WriteOptions): Promise<Written> {
 		const { decoder_start_token_id, lang_to_id, task_to_id } = this.facts.generation;
 		const size = this.facts.config.vocab_size;
-		const start = [decoder_start_token_id, lang_to_id[`<|${o.language}|>`]!, task_to_id[o.task]!];
-		const past: Record<string, Ort.Tensor> = {};
-		let scores = await this.#scores(start, heard, past);
+		const start = [decoder_start_token_id, lang_to_id[`<|${language}|>`]!, task_to_id[task]!];
+		await pause.over();
+		let scores = await this.#scores(start, memory, true);
 		const silence = this.#silence(scores);
 		if (silence > SILENT) return { tokens: [] };
 		scores = scores.subarray((start.length - 1) * size);
@@ -273,14 +307,15 @@ export class Decoder {
 		let sure = 0;
 		let round = false;
 		while (tokens.length < MOST && !round) {
-			const next = this.#next(scores, tokens, o.fresh ? repeats(text) : undefined);
+			const next = this.#next(scores, tokens, fresh ? repeats(text) : undefined);
 			if (next === this.endOfText) break;
 			sure += Math.log(share(scores, next));
 			tokens.push(next);
 			if (next < this.endOfText) text.push(next);
 			round = goesRound(text);
-			if (silence <= MAYBE_SILENT) o.onTokens?.(tokens);
-			if (!round) scores = await this.#scores([next], heard, past);
+			if (silence <= MAYBE_SILENT) onTokens?.(tokens);
+			await pause.over();
+			if (!round) scores = await this.#scores([next], memory);
 		}
 		const unsure = sure < UNSURE * tokens.length;
 		return unsure && silence > MAYBE_SILENT ? { tokens: [] } : { tokens, round, unsure };

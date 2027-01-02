@@ -51,7 +51,7 @@ test(
 		const status = page.getByRole('navigation', { name: 'File status' });
 		const photo = page.getByRole('region', { name: 'Photo', exact: true });
 		const photoStatus = status.getByRole('link', { name: /^Photo/ });
-		await expect(status.getByRole('link', { name: /Missing/ })).toHaveCount(3);
+		await expect(status.getByRole('link', { name: /Not added yet/ })).toHaveCount(3);
 		await photoStatus.click();
 		await expect(photo.getByRole('heading')).toBeFocused();
 		for (const [slot, name, width, height] of [
@@ -101,7 +101,7 @@ test(
 		await expect(page.getByRole('heading', { name: 'Check your files' })).toBeFocused();
 		await expect(status.getByRole('link', { name: /Meets checked limits/ })).toHaveCount(3);
 		await page.getByRole('button', { name: 'Reset checklist' }).click();
-		await expect(status.getByRole('link', { name: /Missing/ })).toHaveCount(3);
+		await expect(status.getByRole('link', { name: /Not added yet/ })).toHaveCount(3);
 		await expect(page.locator('main img[src^="blob:"]')).toHaveCount(0);
 	}
 );
@@ -171,7 +171,7 @@ test(
 		);
 		await page.getByRole('button', { name: es['Apply requirements'] }).click();
 		await expect(page).toHaveURL(`${baseURL}es/${app}`);
-		await expect(pdf).toContainText(es.Missing);
+		await expect(pdf).toContainText(es['Not added yet']!);
 		await expect(page.locator('input[type=file]')).toHaveCount(1);
 		await expect(page.getByRole('table')).toHaveCount(0);
 	}
@@ -228,7 +228,7 @@ test('checks, previews and reopens a GATE signature without changing the origina
 	await slot.getByRole('button', { name: 'Restore original' }).click();
 	expect((await save(page, 'Download original')).equals(original)).toBe(true);
 	await slot.getByRole('button', { name: 'Reset Handwritten signature' }).click();
-	await expect(slot).toContainText('Missing');
+	await expect(slot).toContainText('Not added yet');
 });
 
 test('requires a deliberate ratio crop and isolates damaged or misnamed files and live steps', async ({
@@ -628,7 +628,7 @@ test('saves only explicit requirements, reopens empty, and deletes one or all fr
 	await page.getByRole('link', { name: 'Tiffin — home' }).click();
 	await page.getByRole('button', { name: /Delete SSC CHSL/ }).click();
 	await page.getByRole('link', { name: /Custom requirements.*200 KB/ }).press('Enter');
-	await expect(slot).toContainText('Missing');
+	await expect(slot).toContainText('Not added yet');
 	await expect(slot).toContainText('200 KB');
 	await expect(page.locator('input[type=file]')).toHaveCount(1);
 	await expect(page.locator('main')).not.toContainText('first-private');
@@ -671,7 +671,7 @@ test(
 		expect(await generic()).toMatch(/\/tools\/application-file-checker$/);
 		await page.getByRole('button', { name: 'Apply requirements' }).click();
 		await expect(page.getByLabel('Form or example')).toHaveValue('gate-2027');
-		await expect(supporting(page)).toContainText('Missing');
+		await expect(supporting(page)).toContainText('Not added yet');
 		await expect(page).toHaveURL(`${baseURL}${app}`);
 		await signature(page).getByText('Edit requirements').click();
 		await signature(page).getByLabel('Max size KB').fill('20');
@@ -794,7 +794,7 @@ test(
 			.locator('input[type=file]')
 			.setInputFiles([pdf, pngFile('private-shape.png', makePng(100, 120))]);
 		await main.getByRole('button', { name: /^Application file checker/ }).click();
-		await expect(signature(page)).toContainText('Missing');
+		await expect(signature(page)).toContainText('Not added yet');
 		await signature(page)
 			.getByRole('button', { name: /Use .*private-shape/ })
 			.click();

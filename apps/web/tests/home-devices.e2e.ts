@@ -235,7 +235,7 @@ test('email signature copies formatted text, escapes everything and never loads 
 	await expect(root).toHaveAttribute('data-text', /Asha Rao\nHead of Design, Example Studio/);
 	await layout(page);
 
-	const name = page.getByLabel('Name', { exact: true });
+	const name = page.getByLabel('Full name', { exact: true });
 	await name.fill('<img src=x onerror="document.title=1"> & "Co"');
 	await expect(preview).toContainText('<img src=x onerror="document.title=1"> & "Co"');
 	await expect(preview.locator('img')).toHaveCount(0);

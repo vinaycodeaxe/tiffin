@@ -264,7 +264,7 @@
 {/snippet}
 
 <DataDesk single={!result}>
-	<section class="card pane" aria-label={tr('Headers')}>
+	<section class="card pane" aria-label={tr('Email headers')}>
 		<label>
 			{tr('Paste the headers')}
 			<textarea

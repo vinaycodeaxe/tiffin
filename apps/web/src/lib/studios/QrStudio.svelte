@@ -334,7 +334,7 @@
 					</p>
 				{:else if kind === 'contact'}
 					<label class="field">
-						<span class="label">{tr('Name')}</span><input
+						<span class="label">{tr('Full name')}</span><input
 							class="input"
 							bind:value={contact.name}
 							autocomplete="off"
@@ -482,12 +482,12 @@
 					</label>
 					<label class="field">
 						<span class="label">
-							{tr('Export size')} <output class="mono">{size}px</output>
+							{tr('Export size')} <span class="mono">{size}px</span>
 						</span><input type="range" min="256" max="2048" step="64" bind:value={size} />
 					</label>
 					<label class="field">
 						<span class="label">
-							{tr('Quiet zone')} <output class="mono">{margin}</output>
+							{tr('Quiet zone')} <span class="mono">{margin}</span>
 						</span><input type="range" min="0" max="8" bind:value={margin} />
 					</label>
 				</details>
@@ -602,7 +602,7 @@
 											<dd><bdi>{pay.asks}</bdi></dd>
 										{/if}
 										{#if pay.note}
-											<dt>{tr('Note')}</dt>
+											<dt>{tr('Payment note')}</dt>
 											<dd>{pay.note}</dd>
 										{/if}
 									</dl>

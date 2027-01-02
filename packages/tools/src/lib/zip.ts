@@ -41,9 +41,13 @@ export function scanZip(bytes: Uint8Array): ZipEntryInfo[] | null {
 		count = u64(bytes, rec + 32);
 		offset = u64(bytes, rec + 48);
 	}
+	return readDirectory(bytes, offset, count);
+}
+
+/** The entries of the central directory that starts at `p`. Null when it's damaged. */
+export function readDirectory(bytes: Uint8Array, p: number, count: number): ZipEntryInfo[] | null {
 	const utf8 = new TextDecoder();
 	const out: ZipEntryInfo[] = [];
-	let p = offset;
 	for (let i = 0; i < count; i++) {
 		if (p + 46 > bytes.length || u32(bytes, p) !== 0x02014b50) return null;
 		const flags = u16(bytes, p + 8);
@@ -303,9 +307,9 @@ export interface OpenZip {
 }
 
 /** A ZIP whose files are unpacked one at a time, when they're needed. Close it when done. */
-export async function openZip(file: TFile, limits: ZipReadLimits): Promise<OpenZip> {
+export async function openZip(file: TFile, limits: ZipReadLimits, password = ''): Promise<OpenZip> {
 	const { BlobReader, ZipReader } = await zipjs();
-	const reader = new ZipReader(new BlobReader(file.blob));
+	const reader = new ZipReader(new BlobReader(file.blob), password ? { password } : {});
 	try {
 		const entries = new Map((await zipDirectory(reader, file.name, limits, true)).map(({ entry, path }) => [path, entry]));
 		return {
@@ -313,7 +317,7 @@ export async function openZip(file: TFile, limits: ZipReadLimits): Promise<OpenZ
 			async read(path, signal) {
 				const entry = entries.get(path);
 				if (!entry) throw new ToolError(phrase('“{path}” isn’t in this ZIP.', { path }));
-				if (entry.encrypted) throw new ToolError(phrase('“{name}” is password-protected.', { name: file.name }), 'Unpack it first, then add the files inside.');
+				if (entry.encrypted && !password) throw new ToolError(phrase('“{name}” is password-protected.', { name: file.name }), 'Unpack it first, then add the files inside.');
 				return readEntry(entry, path, file.name, signal);
 			},
 			close: () => reader.close()

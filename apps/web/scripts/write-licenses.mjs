@@ -12,6 +12,7 @@ import {
 	productionPackages,
 	publishedFiles,
 	publishedTexts,
+	readAdapted,
 	readDeclarations,
 	readNotices,
 	TEXTS_DIR,
@@ -55,7 +56,14 @@ packages.sort((a, b) => a.name.localeCompare(b.name));
 const packs = JSON.parse(
 	readFileSync(join(here, '../../../packages/tools/src/ai/packs.json'), 'utf8')
 );
-const notices = noticesText({ packages, declarations, packs, texts, notices: readNotices() });
+const notices = noticesText({
+	packages,
+	declarations,
+	packs,
+	texts,
+	notices: readNotices(),
+	adapted: readAdapted()
+});
 writeFileSync(join(out, 'notices.txt'), notices);
 console.log(
 	`licenses: ${texts.length} texts, notices for ${packages.length} packages (${(notices.length / 1024).toFixed(0)} KB) → static/licenses`

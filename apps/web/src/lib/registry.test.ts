@@ -217,7 +217,8 @@ it('doesn’t look for short words inside others, or for words that no tool has'
 	// “Phrase”, “image”, “different”, “gossip”: these brought up as many as 60 tools.
 	for (const [query, most] of [
 		['hra', 1],
-		['age', 3],
+		// One of them for “user agent”, which begins with it.
+		['age', 4],
 		['rent', 2],
 		['sip', 2]
 	] as const)
@@ -276,6 +277,28 @@ it('finds the spreadsheet, database, email, contact and calendar tools by what p
 		['split pdf', 'pdf.split']
 	] as const)
 		expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+});
+
+it('finds the tools for network recordings and logs by what people type', () => {
+	for (const [id, queries] of [
+		['security.pcap', ['pcap viewer', 'open pcap file', 'pcapng', 'pcap analyzer', 'wireshark']],
+		[
+			'security.evtx',
+			['evtx viewer', 'open evtx file', 'evtx to excel', 'windows event log', 'event viewer']
+		],
+		[
+			'security.server-log',
+			['server log analyser', 'log analyzer', 'access log', 'nginx log', 'apache log', 'auth.log']
+		],
+		[
+			'security.nmap',
+			['nmap xml viewer', 'nmap xml to csv', 'nmap xml to html', 'nmap report', 'nmap']
+		]
+	] as const)
+		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+	for (const name of ['a.pcap', 'a.pcapng', 'a.cap'])
+		expect(suggest(mimeFromName(name)).tools, name).toContain('security.pcap');
+	expect(suggest(mimeFromName('Security.evtx')).tools).toContain('security.evtx');
 });
 
 it('distinguishes timed covers, spatial crops, retiming and trim for single supported clips', () => {
