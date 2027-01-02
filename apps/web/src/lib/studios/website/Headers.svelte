@@ -24,6 +24,7 @@
 	const EXAMPLE =
 		'HTTP/2 200\ncontent-type: text/html\nstrict-transport-security: max-age=31536000';
 	const loadReport = () => import('./HeadersReport.svelte');
+	const focus = (el: HTMLElement) => el.focus();
 	const worker = new StudioWorker('headers');
 	const opening = new Task();
 	let site = $state('');
@@ -33,7 +34,6 @@
 	let reading = $state.raw<Reading | null>(null);
 	/** Settings without an answer to start from. */
 	let fresh = $state(false);
-	let report = $state<HTMLElement>();
 	let box = $state<HTMLTextAreaElement>();
 	let picker = $state<HTMLInputElement>();
 
@@ -48,16 +48,14 @@
 	});
 	onDestroy(() => worker.close());
 
-	async function show(next: Reading | null) {
+	function show(next: Reading | null) {
 		reading = next;
 		fresh = !next;
-		await tick();
-		report?.focus();
 	}
 	function check() {
 		error = '';
 		try {
-			void show(readHeaders(text, made?.url));
+			show(readHeaders(text, made?.url));
 		} catch (e) {
 			error = messageDescription(e);
 		}
@@ -74,7 +72,7 @@
 		await opening.run(uiLabel('Reading the recording…'), async () => {
 			found = await worker.run('read', { file });
 		});
-		if (found) await show(found);
+		if (found) show(found);
 	}
 	async function change() {
 		reading = null;
@@ -95,7 +93,7 @@
 		{#await loadReport()}
 			<div class="card panel" aria-busy="true"></div>
 		{:then { default: HeadersReport }}
-			<div bind:this={report} tabindex="-1" class="report">
+			<div tabindex="-1" class="report" {@attach focus}>
 				<HeadersReport {reading} address={made?.url} onchange={change} onclear={clear} />
 			</div>
 		{:catch problem}

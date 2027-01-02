@@ -39,6 +39,7 @@ Content-Type: text/html
 		await button(page, 'Try a sample').click();
 		const step = (name: string) => page.getByRole('listitem').filter({ hasText: name });
 		await expect(page.getByRole('heading', { name: 'Do this first' })).toBeVisible();
+		await expect(page.locator('.report')).toBeFocused();
 		await expect(step('Add Strict-Transport-Security')).toContainText('max-age=31536000');
 		await page.getByText('Protect the cookie PHPSESSID').click();
 		await expect(step('Protect the cookie PHPSESSID')).toContainText('session.cookie_httponly = 1');
