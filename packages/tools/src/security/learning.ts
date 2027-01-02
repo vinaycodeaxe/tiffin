@@ -89,3 +89,35 @@ export const morseTranslator = defineTool({
 		]
 	}
 });
+
+export const rsaCalculator = defineTool({
+	id: 'security.rsa',
+	version: 1,
+	title: 'RSA calculator',
+	summary: 'Work out n, φ(n) and d from two prime numbers, encrypt and decrypt, and see every step.',
+	category: 'security',
+	keywords: ['rsa', 'rsa calculator', 'rsa step by step', 'rsa example', 'find d', 'private exponent', 'public key', 'private key', 'modular exponentiation', 'modular inverse', 'extended euclidean algorithm', 'totient', 'phi', 'prime factorisation', 'cryptography', 'discrete mathematics'],
+	icon: 'radical',
+	kind: 'studio',
+	accepts: [],
+	minFiles: 0,
+	maxFiles: 0,
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'rsa',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'RSA calculator step by step — with p, q and e, or n and e',
+		answer: 'Enter two prime numbers p and q and a public exponent e. You get n, φ(n) and the private exponent d, with every line of the working, and can encrypt and decrypt numbers or a short text. With only n and e, this finds p and q when n has up to 20 digits. It’s made for classes, homework and puzzles, and everything stays on your device.',
+		steps: ['Enter p, q and e, or open “From n and e”. “Other numbers” makes a new exercise.', 'Read n, e and d under “Public and private key”. Type a message to encrypt it, or switch to “Decrypt”.', 'Follow “Step by step” and compare it with your own working.'],
+		limits: ['This is RSA as textbooks explain it, without random padding. Don’t use these keys or messages for real secrets.', 'From n and e alone, it works up to 20 digits. Today’s keys have at least 617.'],
+		faq: [
+			{ q: 'How do I find d in RSA?', a: 'd is the number for which e × d leaves the remainder 1 when you divide it by φ(n). The extended Euclidean algorithm finds it: divide φ(n) by e, then e by the remainder, until the remainder is 1. This page writes out each line with your numbers.' },
+			{ q: 'Why does my book have another d?', a: 'Some books use λ(n), the least common multiple of p − 1 and q − 1, in place of φ(n). That gives a smaller d, and both decrypt the same messages. If they differ, this page shows both.' },
+			{ q: 'Can I find d from n and e alone?', a: 'Only by splitting n into its two primes. That’s quick for the small numbers of a lesson. For today’s keys, which have 617 digits or more, no computer can do it.' }
+		]
+	}
+});
