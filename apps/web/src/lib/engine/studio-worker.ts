@@ -1,16 +1,20 @@
 import { CancelledError, ToolError, uiLabel } from '@tiffin/core';
 import { assetUrl } from '#lib/paths.js';
 import { createToolWorker } from './executor.js';
-import type { WorkMessage, WorkReply } from './work.js';
+import type { StopMessage, WorkMessage, WorkReply } from './work.js';
 
 interface Groups {
 	calendar: typeof import('./jobs/calendar.js');
+	capture: typeof import('./jobs/capture.js');
 	contacts: typeof import('./jobs/contacts.js');
 	database: typeof import('./jobs/database.js');
 	email: typeof import('./jobs/email.js');
+	events: typeof import('./jobs/events.js');
 	hex: typeof import('./jobs/hex.js');
 	krutidev: typeof import('./jobs/krutidev.js');
+	logs: typeof import('./jobs/logs.js');
 	parquet: typeof import('./jobs/parquet.js');
+	scans: typeof import('./jobs/scans.js');
 	sheets: typeof import('./jobs/sheets.js');
 	stego: typeof import('./jobs/stego.js');
 	yara: typeof import('./jobs/yara.js');
@@ -42,14 +46,21 @@ export class StudioWorker<G extends keyof Groups> {
 		private readonly create: () => Worker = createToolWorker
 	) {}
 
-	/** `keep` names what the job opens, so that it's still open after a cancel. */
+	/**
+	 * `keep` names what the job opens, so that it's still open after a cancel. `signal` ends only this job, if it looks
+	 * at it: what took long to open isn't opened again.
+	 */
 	async run<J extends keyof Groups[G] & string>(
 		job: J,
 		input: Input<Groups[G], J>,
-		{ keep, progress }: { keep?: string; progress?: (fraction: number) => void } = {}
+		{
+			keep,
+			progress,
+			signal
+		}: { keep?: string; progress?: (fraction: number) => void; signal?: AbortSignal } = {}
 	): Promise<Output<Groups[G], J>> {
 		const worker = this.start();
-		const result = await this.send<Output<Groups[G], J>>(worker, job, input, progress);
+		const result = await this.send<Output<Groups[G], J>>(worker, job, input, progress, signal);
 		if (keep !== undefined) this.opened.set(keep, { job, input });
 		return result;
 	}
@@ -78,7 +89,8 @@ export class StudioWorker<G extends keyof Groups> {
 			// A worker doesn't fetch code again that it couldn't get once. The next job starts a new one.
 			if ('unloaded' in data) return this.end(notLoaded());
 			this.waiting.delete(data.id);
-			if ('result' in data) waiting.resolve(data.result as never);
+			if ('stopped' in data) waiting.reject(new CancelledError());
+			else if ('result' in data) waiting.resolve(data.result as never);
 			else waiting.reject(new ToolError(data.error.detail, data.error.advice));
 		};
 		worker.onerror = (event) => {
@@ -102,10 +114,17 @@ export class StudioWorker<G extends keyof Groups> {
 		worker: Worker,
 		job: string,
 		input: unknown,
-		progress?: (fraction: number) => void
+		progress?: (fraction: number) => void,
+		signal?: AbortSignal
 	): Promise<T> {
 		const id = ++this.last;
 		return new Promise((resolve, reject) => {
+			if (signal?.aborted) return reject(new CancelledError());
+			signal?.addEventListener(
+				'abort',
+				() => worker.postMessage({ type: 'stop', id } satisfies StopMessage),
+				{ once: true }
+			);
 			this.waiting.set(id, { resolve, reject, progress });
 			worker.postMessage({
 				type: 'work',

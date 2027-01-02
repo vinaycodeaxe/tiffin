@@ -14,7 +14,11 @@ const file = (name: string, text: string): TFile => ({
 	type: 'text/csv',
 	blob: new Blob([text])
 });
-const ctx = { progress: vi.fn(), assetUrl: (path: string) => path };
+const ctx = {
+	progress: vi.fn(),
+	assetUrl: (path: string) => path,
+	signal: new AbortController().signal
+};
 const limits = {};
 /** Every cell of a saved spreadsheet, as text. */
 const cells = async (blob: Blob, name = 'x.xlsx') =>
