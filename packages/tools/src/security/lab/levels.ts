@@ -623,7 +623,7 @@ export const levels: Level[] = [
 			]);
 		},
 		fill({ codes }) {
-			const hers = [...codes].findLast(([, name]) => name === 'meera');
+			const hers = [...codes].reverse().find(([, name]) => name === 'meera');
 			return hers && /^\d{4}$/.test(hers[0]) ? { address: `/reset?code=${hers[0]}` } : undefined;
 		}
 	}

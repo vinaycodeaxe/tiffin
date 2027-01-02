@@ -43,10 +43,11 @@
 		const mine = ++id;
 		waiting = true;
 		worker.onmessage = ({ data }: MessageEvent<MorseHeard>) => {
-			if (data.id !== mine) return;
+			if (data.id !== id) return;
 			waiting = false;
-			// While the microphone listens, what it heard stays, even if the last moments were only noise.
-			if (data.heard || phase !== 'live') ({ heard } = data);
+			// While the microphone listens, a message stays, even if the last moments were only noise. A few tones don't.
+			const few = (heard?.code.match(/[.-]/g)?.length ?? 0) < 8;
+			if (data.heard || phase !== 'live' || few) ({ heard } = data);
 			if (phase === 'reading') phase = 'idle';
 		};
 		worker.onerror = (event) => {
@@ -58,12 +59,13 @@
 	}
 
 	function stop() {
+		if (phase === 'live') heard ??= null;
 		clearInterval(timer);
 		turnOff(stream);
 		input?.disconnect();
 		if (context && context.state !== 'closed') void context.close();
 		stream = context = input = undefined;
-		if (phase !== 'idle') id++;
+		if (phase === 'asking' || phase === 'reading') id++;
 		waiting = false;
 		phase = 'idle';
 	}
@@ -73,6 +75,10 @@
 	});
 	function begin() {
 		stop();
+		// What an earlier sound says mustn't come now.
+		id++;
+		worker?.terminate();
+		worker = undefined;
 		heard = undefined;
 		error = '';
 		blocked = false;
@@ -224,7 +230,7 @@
 			</p>
 			<div><CopyButton text={reading.text} /></div>
 		</div>
-	{:else if heard === null}
+	{:else if heard === null && phase === 'idle'}
 		<p>{tr('There’s no Morse code in this sound, or it’s too faint.')}</p>
 	{/if}
 </div>

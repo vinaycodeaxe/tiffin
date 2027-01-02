@@ -38,6 +38,16 @@ describe('signals', () => {
 			expect(decode(code(text), 'devanagari').text.normalize('NFD'), text).toBe(text.normalize('NFD'));
 	});
 
+	it('send the Ukrainian И as -.--, and І as ..', () => {
+		// https://uk.wikipedia.org/wiki/Абетка_Морзе
+		expect(code('Київ')).toBe('-.- -.-- .---. .--');
+		expect(code('Кит і кіт')).toBe('-.- -.-- - / .. / -.- .. -');
+		expect(code('Кит и мышь'), 'in Russian').toBe('-.- .. - / .. / -- -.-- ---- -..-');
+		expect(decode('-.- -.-- .---. .--', 'cyrillic').text).toBe('КИЇВ');
+		expect(decode('-.- -.-- -', 'cyrillic', 'Кіт').text).toBe('КИТ');
+		expect(decode('-- -.-- ---- -..-', 'cyrillic').text).toBe('МЫШЬ');
+	});
+
 	it('name what has no signal, and keep it', () => {
 		const words = encode('Tea 茶 & ☕');
 		expect(without(words)).toEqual(['茶', '☕']);
@@ -145,6 +155,20 @@ describe('listening', () => {
 		expect(listen(new Float32Array(10), 8000)).toBeNull();
 		expect(listen(new Float32Array(40_000).map(() => 0.3 * noise()), 8000)).toBeNull();
 		expect(listen(new Float32Array(40_000).map((_, i) => 0.4 * Math.sin(i / 3)), 8000)).toBeNull();
+	});
+
+	it('takes no voice for Morse code, nor single signals', () => {
+		// A voice has overtones, and its pitch goes up and down with every syllable.
+		let phase = 0;
+		const voice = Float32Array.from({ length: 48_000 }, (_, i) => {
+			const time = i / 8000;
+			phase += (2 * Math.PI * (210 + 28 * Math.sin(4.1 * time) + 14 * Math.sin(13.7 * time))) / 8000;
+			const loud = Math.max(0, Math.sin(2 * Math.PI * 2.1 * time) + 0.5 * Math.sin(2 * Math.PI * 3.4 * time));
+			return 0.2 * loud * (Math.sin(phase) + 0.6 * Math.sin(2 * phase) + 0.4 * Math.sin(3 * phase));
+		});
+		expect(listen(voice, 8000)).toBeNull();
+		for (const text of ['E', 'T', 'TEE', 'ET ET']) expect(listen(render(timeline(encode(text), { letters: 15, overall: 15 }), 600, 8000), 8000), text).toBeNull();
+		for (const text of ['A', 'HI', 'SOS']) expect(hear(render(timeline(encode(text), { letters: 15, overall: 15 }), 600, 8000))?.text, text).toBe(text);
 	});
 
 	it('reads what somebody taps by hand, at any pace', () => {

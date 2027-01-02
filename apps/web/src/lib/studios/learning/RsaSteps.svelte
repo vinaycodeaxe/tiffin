@@ -112,7 +112,7 @@
 		</li>
 		<li>
 			<h3>{tr('Check e')}</h3>
-			<p class="formula" dir="ltr">{`gcd(e, φ(n)) = gcd(${e}, ${phi}) = 1`}</p>
+			<p class="formula" dir="ltr">{`${tr('gcd')}(e, φ(n)) = ${tr('gcd')}(${e}, ${phi}) = 1`}</p>
 			<p>{tr('The greatest common divisor is 1, so there’s a d.')}</p>
 			{#if e > phi}
 				<p>

@@ -13,7 +13,8 @@ export interface Step {
 }
 
 /** What a setting is called: a text in the visitor's language, or a letter in a formula. */
-export type Setting = { id: string } & ({ label: string; name?: undefined } | { name: string; label?: undefined }) & (
+/** `way` is there when only one direction needs it. */
+export type Setting = { id: string; way?: 'encode' | 'decode' } & ({ label: string; name?: undefined } | { name: string; label?: undefined }) & (
 	| { kind: 'number'; start: number; min: number; max: number }
 	| { kind: 'key'; start: string }
 	| { kind: 'switch'; start: boolean }
@@ -186,7 +187,7 @@ export const methods: Method[] = [
 		group: 'cipher',
 		body: uiLabel('The text goes up and down in a zigzag over a few lines. Then it’s read line by line. The letters stay the same, and only their order changes.'),
 		settings: [
-			{ id: 'rails', label: uiLabel('Lines'), kind: 'number', start: 3, min: 2, max: 60 },
+			{ id: 'rails', label: uiLabel('Lines of the zigzag'), kind: 'number', start: 3, min: 2, max: 60 },
 			{ id: 'start', label: uiLabel('Start at step'), kind: 'number', start: 0, min: 0, max: 118 },
 			whole
 		],
@@ -269,8 +270,8 @@ export const methods: Method[] = [
 					{ value: '26', label: uiLabel('26 letters') }
 				]
 			},
-			{ id: 'swapped', label: uiLabel('Swap the two kinds'), kind: 'switch', start: false },
-			{ id: 'cases', label: uiLabel('Read small and capital letters'), kind: 'switch', start: false }
+			{ id: 'swapped', way: 'decode', label: uiLabel('Swap the two kinds'), kind: 'switch', start: false },
+			{ id: 'cases', way: 'decode', label: uiLabel('Read small and capital letters'), kind: 'switch', start: false }
 		],
 		...texts(
 			(text, s) => (s.cases ? signs.fromCases : signs.fromBacon)(text, str(s, 'table') as signs.Bacon, !!s.swapped),
@@ -296,6 +297,13 @@ export const methods: Method[] = [
 		...texts(signs.fromTaps, signs.toTaps)
 	},
 	{
+		id: 'radio',
+		title: uiLabel('Radio alphabet (Alfa, Bravo)'),
+		group: 'code',
+		body: uiLabel('Each letter becomes a word that’s easy to understand over a bad line: A is Alfa, and B is Bravo. Pilots and radio operators all over the world use it.'),
+		...texts(signs.fromRadio, signs.toRadio)
+	},
+	{
 		id: 'a1z26',
 		title: uiLabel('Numbers for letters (A1Z26)'),
 		group: 'code',
@@ -310,7 +318,7 @@ export const methods: Method[] = [
 	based('base45', 'Base45', code.fromBase45, code.toBase45),
 	based('base58', 'Base58', (text) => code.fromLarge(text, code.BASE58), (data) => code.toLarge(data, code.BASE58)),
 	based('base62', 'Base62', (text) => code.fromLarge(text, code.BASE62), (data) => code.toLarge(data, code.BASE62)),
-	{ ...based('base64', 'Base64', code.fromBase64, code.toBase64), ...bytes(code.fromBase64, (data, s) => code.toBase64(data, !!s.links)), settings: [{ id: 'links', label: uiLabel('For web addresses, with - and _'), kind: 'switch', start: false }] },
+	{ ...based('base64', 'Base64', code.fromBase64, code.toBase64), ...bytes(code.fromBase64, (data, s) => code.toBase64(data, !!s.links)), settings: [{ id: 'links', way: 'encode', label: uiLabel('For web addresses, with - and _'), kind: 'switch', start: false }] },
 	{
 		id: 'base85',
 		name: 'Base85',
@@ -340,6 +348,15 @@ export const methods: Method[] = [
 	},
 	{ id: 'quoted', name: 'Quoted-printable', group: 'base', body: ESCAPES, ...bytes(code.fromQuoted, code.toQuoted) },
 	{ id: 'uu', name: 'UUencode', group: 'base', body: BASES, ...bytes(code.fromUu, code.toUu) },
+	{
+		id: 'packed',
+		title: uiLabel('Compression (gzip, zlib)'),
+		group: 'base',
+		body: uiLabel('Programs pack data to make it smaller. The first bytes show how: 1f 8b for gzip, and mostly 78 for zlib. There’s no key, so it hides nothing. This page unpacks up to 1 MB.'),
+		settings: [{ id: 'kind', way: 'encode', label: uiLabel('Format'), kind: 'choice', start: 'gzip', options: [{ value: 'gzip', name: 'gzip' }, { value: 'zlib', name: 'zlib' }] }],
+		decode: (value) => code.unpack(asBytes(value)),
+		encode: (value, s) => code.pack(asBytes(value), str(s, 'kind'))
+	},
 	{ id: 'punycode', name: 'Punycode', group: 'base', body: ESCAPES, ...texts(code.fromPunycode, code.toPunycode) }
 ];
 export const methodFor = (id: string): Method => methods.find((method) => method.id === id)!;

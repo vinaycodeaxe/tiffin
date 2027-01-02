@@ -27,7 +27,8 @@
 	const typed = $state({ p: '', q: '', e: '', n: '', d: '' });
 	let way = $state<'encrypt' | 'decrypt'>('encrypt');
 	let message = $state('');
-	let whole = $state(false);
+	/** The whole text as one number. Until somebody chooses, that's so for long keys, which take a moment for each number. */
+	let whole = $state<boolean>();
 
 	type Field = keyof typeof typed;
 	const fields = $derived<{ name: Field; label: string }[]>(
@@ -48,8 +49,9 @@
 	/** n and φ(n), for which an e can be chosen. */
 	const sizes = $derived(
 		evaluate(() => {
+			if (from !== 'primes') return;
 			const [p, q] = [number('p'), number('q')];
-			return from === 'primes' && p !== undefined && q !== undefined ? modulus(p, q) : undefined;
+			return p !== undefined && q !== undefined ? modulus(p, q) : undefined;
 		})
 	);
 	interface Keys {
@@ -94,8 +96,9 @@
 			numbersOf(message).length > 1 &&
 			numbersOf(message, true)[0]! < keys.result.n
 	);
+	const asOne = $derived(fitsWhole && (whole ?? keys.result!.n > 2n ** 64n));
 	const numbers = $derived(
-		written ?? (way === 'encrypt' && message ? numbersOf(message, whole && fitsWhole) : undefined)
+		written ?? (way === 'encrypt' && message ? numbersOf(message, asOne) : undefined)
 	);
 	const answer = $derived(
 		evaluate(() =>
@@ -121,7 +124,7 @@
 		Object.assign(typed, from === 'primes' ? { p: `${p}`, q: `${q}` } : { n: `${n}`, d: '' }, {
 			e: `${e}`
 		});
-		whole = false;
+		whole = undefined;
 		way = from === 'primes' ? 'encrypt' : 'decrypt';
 		message = way === 'encrypt' ? words : crypt(numbersOf(words), e, n).join(' ');
 	}
@@ -270,13 +273,13 @@
 			{/if}
 			{#if !written && numbers && way === 'encrypt'}
 				<p class="hint">
-					{whole && fitsWhole ? tr('The whole text as a number:') : tr('The text as numbers:')}
+					{asOne ? tr('The whole text as a number:') : tr('The text as numbers:')}
 					<bdi dir="ltr">{numbers.join(' ')}</bdi>
 				</p>
 			{/if}
 			{#if fitsWhole}
 				<label class="check">
-					<input type="checkbox" bind:checked={whole} />
+					<input type="checkbox" bind:checked={() => asOne, (on: boolean) => (whole = on)} />
 					<span>{tr('The whole text as one number')}</span>
 				</label>
 			{/if}

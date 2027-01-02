@@ -1,4 +1,4 @@
-import { fold } from './fold';
+import { fold, turkish } from './fold';
 import { RANDOM, type Model } from './language';
 
 /**
@@ -20,45 +20,43 @@ const SCRIPTS = ['Latin', 'Devanagari', 'Arabic', 'Cyrillic', 'Greek', 'Hebrew',
 );
 /** What no text contains: control characters, and what's left of broken ones. */
 const JUNK = 24;
-/** The marked letters of the four languages. Others are rare in them. */
-const MARKED = /[àâäáçéèêëíîïñóôöúùûüßœæ]/i;
+/** The marked letters of the ten languages. Others are rare in them. */
+const MARKED = /[àâäáãąăçćéèêëęğíîïĩıłñńóôöõơśşúùûüũưýźżßœæđ\u1ea0-\u1ef9]/i;
 
-/** Without a model, all letters are equally likely, as in a random text. */
-export function textBits(text: string, model?: Model): number {
+/** A text in parts: its letters, and what everything else in it costs. That's the same in every language. */
+export interface Parsed {
+	bits: number;
+	letters: number[];
+	/** The words, and where each of them ends. */
+	words: string[];
+	ends: number[];
+}
+export function parse(text: string): Parsed {
 	let bits = 0;
 	let before: Kind = 'start';
-	let group = 0;
-	let letters = 0;
 	let script: RegExp | undefined;
 	let capital = false;
-	/** The word so far, and what its letters cost. A common word is cheaper as a whole. */
-	let word = '';
-	let spelled = 0;
+	const letters: number[] = [];
+	const words: string[] = [];
+	const ends: number[] = [];
 	const endWord = () => {
-		const whole = model?.words.get(word);
-		if (whole !== undefined && whole < spelled) bits -= spelled - whole;
-		word = '';
-		spelled = 0;
+		const from = ends.at(-1) ?? 0;
+		if (letters.length === from) return;
+		words.push(String.fromCharCode(...letters.slice(from, from + 40).map((letter) => 97 + letter)));
+		ends.push(letters.length);
 	};
 	const mixed = /\p{Lu}/u.test(text) && /\p{Ll}/u.test(text);
-	const letter = (code: number) => {
-		const price = !model ? RANDOM : letters > 2 ? model.four[group * 26 + code]! : [model.one, model.two, model.three][letters]![group * 26 + code]!;
-		bits += price;
-		spelled += price;
-		word += String.fromCharCode(97 + code);
-		letters++;
-		group = (letters > 3 ? (group % 676) * 26 : group * 26) + code;
-	};
+	const short = turkish(text);
 	for (const sign of text.replace(/\r\n/g, '\n')) {
 		const ascii = sign.charCodeAt(0);
 		const latin = (ascii > 64 && ascii < 91) || (ascii > 96 && ascii < 123);
-		const plain = latin ? '' : ascii > 127 ? fold(sign) : '';
+		const plain = latin ? '' : ascii > 127 ? fold(sign, short) : '';
 		if (latin || (plain && /^[a-z]+$/.test(plain))) {
 			bits += AFTER[before].letter;
-			if (latin) letter((ascii | 32) - 97);
+			if (latin) letters.push((ascii | 32) - 97);
 			else {
 				bits += MARKED.test(sign) ? 2 : 10;
-				for (const part of plain) letter(part.charCodeAt(0) - 97);
+				for (const part of plain) letters.push(part.charCodeAt(0) - 97);
 			}
 			if (mixed) {
 				const upper = latin ? ascii < 91 : sign !== sign.toLowerCase();
@@ -95,17 +93,39 @@ export function textBits(text: string, model?: Model): number {
 		before = kind;
 	}
 	endWord();
+	return { bits, letters, words, ends };
+}
+/** Without a model, all letters are equally likely, as in a random text. A common word is cheaper as a whole. */
+export function price({ bits, letters, words, ends }: Parsed, model?: Model): number {
+	if (!model) return bits + RANDOM * letters.length;
+	const { one, two, three, four } = model;
+	let group = 0;
+	let at = 0;
+	for (const [i, end] of ends.entries()) {
+		let spelled = 0;
+		for (; at < end; at++) {
+			const next = group * 26 + letters[at]!;
+			spelled += at > 2 ? four[next]! : (at > 1 ? three : at ? two : one)[next]!;
+			group = at > 2 ? next % 17576 : next;
+		}
+		const whole = model.words.get(words[i]!);
+		bits += whole !== undefined && whole < spelled ? whole : spelled;
+	}
 	return bits;
 }
+export const textBits = (text: string, model?: Model): number => price(parse(text), model);
 
 const ALPHABETS = (
 	[[/^[01]+$/, 2], [/^[.-]+$/, 2], [/^[1-5]+$/, 5], [/^[0-7]+$/, 8], [/^\d+$/, 10], [/^[\da-f]+$|^[\dA-F]+$/, 16], [/^[A-Z2-7=]+$/, 32], [/^[\da-z]+$|^[\dA-Z]+$/, 36], [/^[\w+/=-]+$/, 64], [/^[!-~]+$/, 94]] as const
 ).map(([test, size]) => [test, Math.log2(size)] as const);
 
 /** Bits for a text that's nothing but random characters of the kinds in it. Spaces cost the same as in a readable text. */
-export function randomBits(text: string): number {
+export function randomBits(text: string, plain = textBits(text)): number {
 	const signs = text.replace(/\s+/g, '');
 	const gaps = text.trim().match(/\s+/g)?.length ?? 0;
 	const alphabet = ALPHABETS.find(([test]) => test.test(signs));
-	return Math.min(textBits(text), (alphabet?.[1] ?? 8) * signs.length + gaps * 2.6);
+	// Each number in a list can be anything up to the largest. So small ones are no sign of a code yet.
+	const numbers = /^\s*\d+(?:[\s,;:|/.-]+\d+){2,}\s*$/.test(text) ? text.match(/\d+/g)!.map(Number) : undefined;
+	const listed = numbers ? numbers.length * Math.log2(Math.max(...numbers) + 1) + 8 : Infinity;
+	return Math.min(plain, listed, (alphabet?.[1] ?? 8) * signs.length + gaps * 2.6);
 }
