@@ -171,10 +171,12 @@ export interface Cloud {
 	back: number;
 	/** The largest and smallest subnet, as prefixes. */
 	sizes: Record<Family, [largest: number, smallest: number]>;
+	/** AWS only takes every fourth size of IPv6. */
+	step?: number;
 }
 /** From the clouds' own documents, read on 2 January 2027: AWS "Subnet CIDR blocks", Azure "Virtual Network FAQ", Google Cloud "Subnets". */
 export const CLOUDS: Record<string, Cloud> = {
-	aws: { name: 'AWS', front: 4, back: 1, sizes: { 4: [16, 28], 6: [44, 64] } },
+	aws: { name: 'AWS', front: 4, back: 1, sizes: { 4: [16, 28], 6: [44, 64] }, step: 4 },
 	azure: { name: 'Azure', front: 4, back: 1, sizes: { 4: [2, 29], 6: [64, 64] } },
 	google: { name: 'Google Cloud', front: 2, back: 2, sizes: { 4: [4, 29], 6: [64, 64] } }
 };
@@ -212,6 +214,12 @@ export function factsOf(network: Network, cloud?: Cloud): Facts {
 
 /** More parts than this fill no table that anybody reads. */
 export const MOST_PARTS = 65_536;
+/** How often a network can be halved, for parts that the cloud takes as well. */
+export function halvingsOf({ family, prefix }: Network, cloud?: Cloud): number[] {
+	const [largest, smallest] = cloud?.sizes[family] ?? [0, 128];
+	const isTaken = (size: number) => size >= largest && size <= smallest && (family === 4 || size % (cloud?.step ?? 1) === 0);
+	return Array.from({ length: Math.min(Math.log2(MOST_PARTS), bitsOf(family) - prefix) }, (_, i) => i + 1).filter((count) => isTaken(prefix + count));
+}
 /** Equal parts, each with this prefix. */
 export function split({ family, base }: Network, prefix: number, count: number): Network[] {
 	const step = 1n << BigInt(bitsOf(family) - prefix);
@@ -224,11 +232,15 @@ export interface Need {
 }
 /** "50, 20, 10" or "Office 50, Guests: 20", one after the other or one on each line. */
 export function readNeeds(text: string): Need[] {
-	return text.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean).map((item) => {
-		const number = /(?<![\d.])\d{1,9}(?![\d.])/g;
-		const found = [...item.matchAll(number)];
+	// "Office 1,500" has one number in it, but "100,200,300" three.
+	const isPlain = /^[\d,]*$/.test(text.trim());
+	const plain = isPlain ? text : text.replace(/(?<![\d,.])\d{1,3}(?:,\d{2,3})*,\d{3}(?!\d|,\d)/g, (number) => number.replaceAll(',', ''));
+	return plain.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean).map((item) => {
+		// Not the 1 of "1st floor", unless there's nothing else.
+		const numbers = [/(?<![\d.\p{L}])\d{1,9}(?![\d.\p{L}])/gu, /(?<![\d.])\d{1,9}(?![\d.])/g].map((number) => [...item.matchAll(number)]);
+		const found = numbers.find((list) => list.length) ?? [];
 		// "Floor 2: 50" means 50, but in "50 on floor 2", the first number counts.
-		const match = /^\d/.test(item) ? found[0] : found.at(-1);
+		const match = found[0]?.index === 0 ? found[0] : found.at(-1);
 		if (!match || !Number(match[0])) throw new ToolError(phrase('How many devices are there in “{text}”? Write it like this: Office 50.', { text: item.slice(0, 60) }));
 		const name = (item.slice(0, match.index) + item.slice(match.index + match[0].length)).replace(/^[\s:=–-]+|[\s:=–-]+$/g, '');
 		return { name: name.slice(0, 80), devices: Number(match[0]) };
@@ -292,7 +304,8 @@ export interface Item extends Range {
 export const MOST_ITEMS = 5000;
 /** One network, address or range on each line, or with commas between them. */
 export function readList(text: string): Item[] {
-	const lines = text.split(/[\n,;]+/).map((line) => line.trim()).filter(Boolean);
+	// Several networks can stand on one line, with blanks between them.
+	const lines = text.split(/[\n,;]+|(?<=\/\d{1,3})\s+(?=\d{1,3}\.\d|[\da-f]{0,4}:[\da-f:])/i).map((line) => line.trim()).filter(Boolean);
 	if (lines.length > MOST_ITEMS) throw new ToolError(phrase('The list has over {count} lines. Split it up.', { count: MOST_ITEMS }));
 	return lines.map((line) => {
 		const [from = '', to] = line.split(/\s*(?:-|–|\bto\b|\.\.+)\s*(?=[\d:a-f])/i, 2);

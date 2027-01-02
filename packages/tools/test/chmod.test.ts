@@ -37,11 +37,13 @@ describe('chmod', () => {
 		expect(run('g=rx x', 0o2775)).toBe('755');
 	});
 	it('keeps the rest of a command', () => {
-		expect(readCommand('$ sudo  chmod -R --verbose 0750 "My folder" b', 0, false)).toEqual({ mode: 0o750, start: 'sudo chmod -R --verbose', names: '"My folder" b' });
-		expect(readCommand('chmod -x a', 0o755, false)).toEqual({ mode: 0o644, start: 'chmod', names: 'a' });
+		expect(readCommand('$ sudo  chmod -R --verbose 0750 "My folder" b', 0, false)).toEqual({ mode: 0o750, written: '0750', start: 'sudo chmod -R --verbose', names: '"My folder" b', isChange: false });
+		expect(readCommand('u+x', 0o644, false)).toEqual({ mode: 0o744, written: 'u+x', start: 'chmod', names: '', isChange: true });
+		expect(readCommand('a+rX /srv/www', 0o640, true)).toMatchObject({ mode: 0o755, names: '/srv/www' });
+		expect(readCommand('chmod -x a', 0o755, false)).toEqual({ mode: 0o644, written: '-x', start: 'chmod', names: 'a', isChange: true });
 		expect(readCommand('chmod -rw,u+r a', 0o666, false).mode).toBe(0o422);
-		expect(readCommand('chmod -v -- -w a', 0o640, false)).toEqual({ mode: 0o440, start: 'chmod -v --', names: 'a' });
-		expect(readCommand('chmod 644', 0, false)).toEqual({ mode: 0o644, start: 'chmod', names: '' });
+		expect(readCommand('chmod -v -- -w a', 0o640, false)).toEqual({ mode: 0o440, written: '-w', start: 'chmod -v --', names: 'a', isChange: true });
+		expect(readCommand('chmod 644', 0, false)).toEqual({ mode: 0o644, written: '644', start: 'chmod', names: '', isChange: false });
 		for (const wrong of ['', 'chmod', 'ls -l', 'chmod u+y a', 'chmod 999 a', 'chmod u a', 'chmod --reference=a b', 'chmod , a']) expect(() => readCommand(wrong, 0, false), wrong).toThrow();
 		expect([wordsOf(0o755), wordsOf(0o666), wordsOf(0o4750), wordsOf(0o1777), wordsOf(0), wordsOf(0o750, 'X')]).toEqual(['u=rwx,go=rx', 'a=rw', 'u=rwxs,g=rx,o=', 'a=rwx,+t', 'a=', 'u=rwX,g=rX,o=']);
 	});
@@ -56,5 +58,7 @@ describe('chmod', () => {
 		expect(texts(0o744, true)).toContain('only shows the names');
 		expect(texts(0o711, true)).toContain('whoever knows a file’s name');
 		expect(texts(0)).toContain('Nobody');
+		// Without the right to run, nobody can add anything to a folder.
+		expect(texts(0o666, true)).not.toContain('add, rename and delete');
 	});
 });

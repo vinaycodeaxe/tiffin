@@ -30,7 +30,7 @@ export const icons = /* @__PURE__ */ new Set(
 	network logs server radar
 	presentation loader-pinwheel webcam zoom-in zoom-out maximize maximize-2 calendar-check vault pen-tool
 	messages-square expand gallery-vertical-end text-cursor-input panel-top bookmark disc-3
-	package-search mail-search gallery-horizontal-end guitar waves redo-2 minus a-arrow-down a-arrow-up hand-coins globe-lock folder-key file-badge key-square puzzle ethernet-port`.split(
+	package-search mail-search gallery-horizontal-end guitar waves redo-2 minus a-arrow-down a-arrow-up hand-coins globe-lock folder-key file-badge key-square puzzle ethernet-port radical radio-tower`.split(
 		/\s+/
 	)
 );

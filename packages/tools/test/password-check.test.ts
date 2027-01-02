@@ -1,8 +1,11 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderMessage } from '@tiffin/core';
 import { generatePassphrase, generatePassword } from '../src/lib/passwords';
 import { INDIA_WORDS } from '../src/security/india-words';
 import { passwordChecker, type Checker } from '../src/security/password-check';
+
+// Thousands of passwords take a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 let check: Checker;
 beforeAll(async () => {
@@ -31,6 +34,16 @@ describe('password check', () => {
 		expect(madeOf('Tr0ub4dor&3')).toBe('Tr0ub4dor: No pattern found, &: A symbol, 3: A number');
 		expect(madeOf('k9$Vx!2mQp')).toBe('k9$Vx!2mQp: Random');
 		expect(madeOf('नमस्तेजी!')).toBe('नमस्तेजी: No pattern found, !: A symbol');
+	});
+
+	it('knows number plates and PANs, which only look random', () => {
+		for (const password of ['DL8CAF5031', 'MH12AB1234', 'ka 05 mx 7788', '22BH1234AA', 'ABCPK1234F', 'GJ-01-XY-9081']) {
+			expect(check(password).score, password).toBeLessThan(3);
+			expect(madeOf(password), password).toBe(`${password}: A number plate or PAN`);
+		}
+		expect(madeOf('DL8CAF5031@')).toBe('DL8CAF5031: A number plate or PAN, @: A symbol');
+		expect(check('AKPPS6372L!').score).toBeLessThan(3);
+		expect(madeOf('QX8CAF5031')).not.toContain('plate');
 	});
 
 	it('takes random characters for what they are', () => {

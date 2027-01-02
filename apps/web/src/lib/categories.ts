@@ -394,7 +394,7 @@ export const toolGroups: Partial<Record<Category, ToolGroup[]>> = {
 		{
 			id: 'practice',
 			title: 'Puzzles and practice',
-			tools: ['security.practice-lab', 'security.cipher', 'security.privacy-ctf']
+			tools: ['security.practice-lab', 'security.cipher', 'security.rsa', 'security.privacy-ctf']
 		}
 	],
 	calculator: [

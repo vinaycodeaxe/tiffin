@@ -1,7 +1,7 @@
 /** What's behind the links of pasted HTML, which plain text would lose. */
 import { decodeEntities } from './entities';
 
-const BLOCK = /^\/?(?:p|div|br|tr|li|ul|ol|h\d|table|blockquote)\b/i;
+const BLOCK = /^\/?(?:p|div|br|tr|li|ul|ol|h\d|table|blockquote|dl|dt|dd)\b/i;
 /** Links that no address belongs to, which the text shows without one. */
 const NO_ADDRESS = /^(?:mailto|tel|sms|cid):|^#/i;
 /** A mail or part of a page as it's copied, as text in which each link's real address follows its words: "sbi.co.in <http://other.example>". */
@@ -31,7 +31,8 @@ export function textWithLinks(html: string, left = NO_ADDRESS): string {
 			const bare = (text: string) => text.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
 			if (!left.test(link) && bare(out.slice(from)) !== bare(link)) out += ` <${link}> `;
 			link = '';
-		} else if (BLOCK.test(tag)) out += '\n';
+		} else if (/^\/t[dh]$/.test(name)) out += '\t';
+		else if (BLOCK.test(tag)) out += '\n';
 	}
-	return out.replace(/[ \t]*\n\s*/g, '\n').replace(/ {2,}/g, ' ').trim();
+	return out.replace(/[ \t]*\n\s*/g, '\n').replace(/ {2,}/g, ' ').replace(/ ?\t ?/g, '\t').trim();
 }

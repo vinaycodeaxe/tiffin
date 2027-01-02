@@ -1269,9 +1269,12 @@ export const inspect = defineTool({
 	id: 'pdf.inspect',
 	version: 1,
 	title: 'PDF inspector',
-	summary: 'Check page dimensions, fonts, properties and attached file counts.',
+	summary: 'See what a PDF can do by itself, where its links go and what’s inside it. Also fonts and page sizes.',
 	category: 'pdf',
-	keywords: ['pdf info', 'inspect pdf', 'metadata', 'page size', 'crop box', 'rotation', 'embedded fonts', 'attachments', 'document properties'],
+	keywords: [
+		'pdf info', 'inspect pdf', 'metadata', 'page size', 'crop box', 'rotation', 'embedded fonts', 'attachments', 'document properties',
+		'suspicious pdf', 'is this pdf safe', 'check pdf for javascript', 'pdf scripts', 'pdf link checker', 'phishing pdf', 'fake invoice'
+	],
 	icon: 'file-search',
 	kind: 'studio',
 	temporary: true,
@@ -1284,10 +1287,18 @@ export const inspect = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
-		title: 'PDF inspector — page size, fonts and properties',
-		answer: 'Inspect PDF properties, page boxes, rotations, font resources and attachment counts without changing the file or opening attachments.',
-		steps: ['Choose one PDF.', 'Select a page to check its dimensions and rotation.', 'Review document properties, embedded fonts and any unavailable details.'],
-		limits: [reviewLimit, 'This is a read-only inventory, not a safety check or signature verification.']
+		title: 'PDF inspector — check scripts, links, files and fonts',
+		answer: 'See what a PDF could do before you open it: scripts, actions that start by themselves, the real address of every link, and files inside it. Nothing in it runs. It also shows fonts, page sizes and properties.',
+		steps: ['Choose one PDF. If it has a password, type it in.', 'Read what it does by itself, and what it does with a click.', 'Look where each link goes before you click it.', 'For printing, check the page sizes, rotations and fonts.'],
+		limits: [
+			'PDFs of up to 50 MB and 500 pages.',
+			'It isn’t a virus scanner. Without warning signs, a file can still be harmful.',
+			'It notices digital signatures, but doesn’t verify them.'
+		],
+		faq: [
+			{ q: 'Can a PDF harm my computer?', a: 'A PDF can have scripts, open web pages and bring files along. Up-to-date PDF programs block most of that or ask first. So the greater danger is a link to a fake sign-in page.' },
+			{ q: 'I clicked a link in a PDF. What should I do?', a: 'If you typed a password there, change it now on the real website. If something was downloaded, don’t open it.' }
+		]
 	}
 });
 

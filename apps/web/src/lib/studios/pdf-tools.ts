@@ -16,7 +16,11 @@ export const letterheadLimits: PdfLimits = { megabytes: 50, pages: 500 };
 
 /** The tools that start with a PDF, by their `ui`: what PdfDoor.svelte shows before there is one, and where the tool is. */
 export const pdfTools: Record<string, PdfTool> = {
-	'pdf-inspector': { load: () => import('./PdfInspector.svelte') },
+	'pdf-inspector': {
+		load: () => import('./PdfInspector.svelte'),
+		limits: letterheadLimits,
+		example: true
+	},
 	'pdf-layout': { load: () => import('./PdfLayout.svelte') },
 	'pdf-images': { load: () => import('./PdfImages.svelte') },
 	'pdf-reader': { load: () => import('./PdfReader.svelte') },
