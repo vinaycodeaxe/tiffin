@@ -57,8 +57,11 @@ export interface Tag {
 	text: string;
 }
 
-/** The tags with these names, one after another, or all of them. It goes through the file once, so none can keep it busy. */
-export function* tagsIn(xml: string, wanted?: ReadonlySet<string>): Generator<Tag> {
+/**
+ * The tags with these names, one after another, or all of them. It goes through the file once, so none can keep it busy.
+ * Only pictures may have a list of entities.
+ */
+export function* tagsIn(xml: string, wanted?: ReadonlySet<string>, pictures = true): Generator<Tag> {
 	let last: Tag | undefined;
 	let from = 0;
 	/** Where the next piece starts, after something that ends like this. */
@@ -76,7 +79,7 @@ export function* tagsIn(xml: string, wanted?: ReadonlySet<string>): Generator<Ta
 			} else if (xml.startsWith('<!--', at)) from = after('-->', at + 4);
 			else {
 				// A list that gives names to texts. Pictures in SVG can have one. Office refuses it everywhere else.
-				if (!/^<!DOCTYPE\s+svg/i.test(xml.slice(at, at + 40))) throw new Unreadable('A list of entities');
+				if (!pictures || !/^<!DOCTYPE\s+svg/i.test(xml.slice(at, at + 40))) throw new Unreadable('A list of entities');
 				const list = xml.indexOf('[', at);
 				const end = xml.indexOf('>', at);
 				from = list >= 0 && list < end ? after('>', after(']', list)) : after('>', at);

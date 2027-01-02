@@ -60,7 +60,8 @@ export async function makeHash(password: string, { kind, setting, prefix = '$2b$
 			return prefix + (await bcrypt({ password: bytes, salt, costFactor: a, outputType: 'encoded' })).slice(4);
 		}
 		case 'pbkdf2': {
-			const word = form === 'django' ? randomText(salt) : '';
+			// Django's salt is made of letters and digits only. Leaving out the other two keeps all of them equally likely.
+			const word = form === 'django' ? randomLetters(60).replace(/[./]/g, '').slice(0, 22) : '';
 			const key = await pbkdf2(bytes, form === 'django' ? new TextEncoder().encode(word) : salt, a, hash);
 			const name = hash.replace('-', '').toLowerCase();
 			if (form === 'django') return `pbkdf2_${name}$${a}$${word}$${bytesToBase64(key)}`;
@@ -72,8 +73,6 @@ export async function makeHash(password: string, { kind, setting, prefix = '$2b$
 		}
 	}
 }
-/** Django takes letters and digits as its salt. */
-const randomText = (bytes: Uint8Array) => [...bytes, ...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[b % 62]).join('');
 
 export async function pbkdf2(password: Uint8Array, salt: Uint8Array, iterations: number, hash: string, length?: number): Promise<Uint8Array> {
 	const base = await crypto.subtle.importKey('raw', password.slice(), 'PBKDF2', false, ['deriveBits']);

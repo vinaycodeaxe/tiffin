@@ -6,8 +6,9 @@ import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName
 import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
 import { canRun } from '../../lib/email';
 import { hasSealedObjects } from '../../lib/pdf';
-import { decodeStream } from '../../lib/pdf-content';
+import { decodeStream, joinBytes } from '../../lib/pdf-content';
 import { defanged } from '../addresses';
+import { attributes, tagsIn, textOf } from '../macros/xml';
 import { UNSEEN } from '../unseen';
 import { meaning, parts, type Ability, type Meaning } from './scripts';
 
@@ -87,7 +88,7 @@ export interface Report {
 }
 
 /** More than anybody reads, and than any honest PDF has. */
-const MOST = { actions: 3000, links: 5000, places: 500, files: 1000, annotations: 100_000, marks: 100_000, tags: 5000, code: 200_000, name: 300, unpacked: 60_000_000 };
+const MOST = { actions: 3000, links: 5000, places: 500, files: 1000, annotations: 100_000, marks: 100_000, tags: 20_000, code: 200_000, name: 300, form: 20_000_000, library: 2_000_000, unpacked: 60_000_000 };
 const DEEP = 40;
 
 const KINDS = new Map<string, Kind>([['JavaScript', 'script'], ['Rendition', 'script'], ['Launch', 'program'], ['URI', 'web'], ['SubmitForm', 'send'], ['ImportData', 'fill'], ['GoToR', 'file'], ['GoToE', 'inside']]);
@@ -104,6 +105,8 @@ const OF_XFA: [When, RegExp][] = [
 	['click', /^(?:click|mouseDown|mouseUp|(?:pre|post)(?:Submit|Execute|Sign))$/i],
 	['over', /^mouse(?:Enter|Exit)$/i]
 ];
+/** What counts in such a form. */
+const OF_FORM: ReadonlySet<string> = new Set(['event', 'variables', 'calculate', 'validate', 'script', 'submit']);
 /** Nobody has to do anything for these. */
 export const ITSELF: ReadonlySet<When> = new Set<When>(['open', 'page', 'close', 'save', 'print']);
 
@@ -170,6 +173,13 @@ export function inspectActions(doc: PDFDocument, bytes: Uint8Array): Report {
 	let unread = 0;
 	let cut = false;
 
+	/** What a stream holds. All of them together are only unpacked up to a limit. */
+	function unpack(stream: PDFStream): Uint8Array {
+		const result = work < MOST.unpacked ? decodeStream(stream) : undefined;
+		if (result && !result.large) work += result.bytes.length;
+		if (!result || result.large || !result.whole) unread++;
+		return result?.bytes ?? new Uint8Array();
+	}
 	function textIn(value: PDFObject | undefined, most = 5000): string {
 		if (value instanceof PDFName) return value.decodeText();
 		if (value instanceof PDFString || value instanceof PDFHexString) {
@@ -181,11 +191,7 @@ export function inspectActions(doc: PDFDocument, bytes: Uint8Array): Report {
 		if (!(value instanceof PDFStream)) return '';
 		let text = unpacked.get(value);
 		if (text === undefined) {
-			const result = work < MOST.unpacked ? decodeStream(value) : undefined;
-			if (result && !result.large) work += result.bytes.length;
-			if (!result || result.large || !result.whole) unread++;
-			const long = Math.max(most, MOST.code);
-			text = result ? decode(result.bytes.subarray(0, long * 2)).slice(0, long) : '';
+			text = decode(unpack(value).subarray(0, MOST.code * 2)).slice(0, MOST.code);
 			unpacked.set(value, text);
 		}
 		return text.slice(0, most);
@@ -406,30 +412,74 @@ export function inspectActions(doc: PDFDocument, bytes: Uint8Array): Report {
 		if (!known.has(object) && files.length < MOST.files && textIn(look(object.dict, 'Type'), 50) === 'EmbeddedFile' && !/^\s*<[\s\S]*(?:xfa\.org|adobe[.:]|xdp:)/.test(textIn(object, 1000))) files.push({ name: '', size: null, runs: false, page: null });
 	}
 
-	/** Adobe's other kind of form is XML, with scripts of its own. */
+	/** Adobe's other kind of form is XML, with scripts of its own. It can be in pieces, which only make sense together. */
 	function readXfa(value: PDFObject | undefined) {
 		const streams = (value instanceof PDFStream ? [value] : [...each(value)]).filter((item) => item instanceof PDFStream);
-		for (const stream of streams) known.add(stream);
-		const xml = streams.slice(0, 50).map((stream) => textIn(stream, 10_000_000)).join('\n');
+		const own = new Map<PDFStream, Uint8Array>();
+		const pieces: Uint8Array[] = [];
+		let size = 0;
+		for (const stream of streams) {
+			known.add(stream);
+			if (size > MOST.form) continue;
+			const piece = own.get(stream) ?? unpack(stream);
+			own.set(stream, piece);
+			pieces.push(piece);
+			size += piece.length;
+		}
+		if (size > MOST.form) cut = true;
+
 		const place = () => ({ page: null, name: 'XFA' });
-		let when: When = 'type';
+		const script = (code: string, when: When) => {
+			if (code.trim().length > MOST.library) cut = true;
+			if (code.trim()) add('script', when, openly(code.trim().slice(0, MOST.library)), place);
+		};
 		let tags = 0;
-		for (const { 0: tag, 1: kind, 2: attributes = '', index } of xml.matchAll(/<(?:\w{1,50}:)?(event|script|submit|\?xml-stylesheet)\b([^>]{0,2000})>|<\/(?:\w{1,50}:)?event>/g)) {
-			if (tags++ >= MOST.tags) {
-				cut = true;
-				break;
+		let when: When = 'type';
+		let code: string | undefined;
+		let depth = 0;
+		try {
+			const xml = textOf(joinBytes(pieces).subarray(0, MOST.form));
+			const sheet = '<?xml-stylesheet';
+			for (let at = xml.indexOf(sheet), end = 0; at >= 0 && tags < MOST.tags; at = xml.indexOf(sheet, end), tags++) {
+				end = xml.indexOf('?>', at);
+				if (end < 0) break;
+				const { href } = attributes(`<x${xml.slice(at + sheet.length, end)}`);
+				if (href) add('load', 'open', href, place);
 			}
-			const own = (name: string) => unescaped(new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)`, 'i').exec(attributes)?.[1] ?? '');
-			if (!kind) when = 'type';
-			else if (kind === 'event') when = OF_XFA.find(([, activity]) => activity.test(own('activity')))?.[0] ?? 'type';
-			else if (kind === 'submit') own('target') && add('send', when, own('target'), place);
-			else if (kind !== 'script') own('href') && add('load', 'open', own('href'), place);
-			else if (!tag.endsWith('/>')) {
-				const from = index + tag.length;
-				const code = xml.slice(from, from + MOST.code).split('</', 1)[0]!;
-				// Its settings have something of this name, too, with other parts in it.
-				if (code.trim() && !/^\s*<[\w/]/.test(code)) add('script', when, openly(unescaped(code).trim()), place);
+			for (const { name, isEnd, isEmpty, source, text } of tagsIn(xml, undefined, false)) {
+				if (code !== undefined) {
+					// Only what's directly in it is code. The settings have something of this name, too, with other parts in it.
+					depth += isEnd ? -1 : isEmpty ? 0 : 1;
+					if (depth > 0) continue;
+					if (!depth) code += text;
+					else {
+						script(code, when);
+						code = undefined;
+					}
+					continue;
+				}
+				if (!OF_FORM.has(name)) continue;
+				if (!isEnd && tags++ >= MOST.tags) {
+					cut = true;
+					break;
+				}
+				if (name === 'script') {
+					if (isEnd || isEmpty) continue;
+					code = text;
+					depth = 0;
+				} else if (name === 'submit') {
+					const { target } = attributes(source);
+					if (target && !isEnd) add('send', when, target, place);
+				} else if (isEnd || isEmpty) when = 'type';
+				// Adobe calculates and checks as soon as the form is open, and again after each change. What's among the
+				// variables are functions, which anything that runs then can use.
+				else if (name !== 'event') when = 'open';
+				else when = OF_XFA.find(([, activity]) => activity.test(attributes(source).activity ?? 'click'))?.[0] ?? 'type';
 			}
+			if (code !== undefined) script(code, when);
+		} catch {
+			// A list of entities, which can stand for anything, or letters that browsers don't know.
+			cut = true;
 		}
 	}
 
@@ -447,7 +497,6 @@ const ORDER: When[] = ['open', 'page', 'print', 'save', 'close', 'over', 'type',
 export const HALF = 0.5;
 /** The share of a page's side that lies between two edges. */
 const shared = (from: number, to: number, start: number, size: number) => (size > 0 ? Math.max(0, Math.min(to, start + size) - Math.max(from, start)) / size : 0);
-const unescaped = (xml: string) => xml.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&(lt|gt|quot|apos|amp|#\d{1,7}|#x[\da-f]{1,6});/gi, (all, name: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[name.toLowerCase()] ?? safely(() => String.fromCodePoint(name[1] === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1)))) ?? all);
 
 const isWeb = (address: string) => /^(?:https?|ftp):/i.test(address);
 /** On another computer, which can also be one in the same network: \\server\folder */
@@ -482,6 +531,9 @@ function behind(bytes: Uint8Array): string {
 	return kind;
 }
 
+/** How a script in Adobe's forms opens one of Adobe's own pages. */
+const UPDATES = /\b(?:get|launch)URL\s*\(\s*(?:ADBE\.(?:Reader|Viewer)_Value_New_Version_URL\b|(["'])https?:\/\/(?:[\w-]+\.)*adobe\.com(?:[/?#][^"'\\]*)?\1)/g;
+
 /** What harmful PDFs have in common, the most telling first. Honest ones can have some of it, too. */
 function signsOf({ actions, links, files, unread, sealed, cut }: Omit<Report, 'signs'>, bytes: Uint8Array): Sign[] {
 	const signs: Sign[] = [];
@@ -490,10 +542,12 @@ function signsOf({ actions, links, files, unread, sealed, cut }: Omit<Report, 's
 	};
 	const itself = ({ when }: Action) => ITSELF.has(when);
 	const can = (ability: Ability) => actions.filter(({ script }) => script?.can.includes(ability));
-	// Adobe's own forms look for updates of its program.
+	// Adobe's own forms look for updates of its program, at an address that another of its scripts gives them. In all other
+	// cases, any script can have the address. The names of XML formats only look like one.
 	const online = can('net').filter(itself);
-	const addresses = online.length ? actions.filter(itself).flatMap(({ script }) => script?.addresses ?? []) : [];
-	const strange = addresses.filter((address) => !/^https?:\/\/(?:[\w-]+\.)*adobe\.com(?:[/?#]|$)/i.test(address));
+	const others = online.filter(({ text }) => meaning(text.replace(UPDATES, '')).can.includes('net'));
+	const giving = others.length ? [...others, ...actions.filter(itself)] : online.length ? actions.filter((action) => itself(action) && action.text.includes('New_Version_URL')) : [];
+	const strange = giving.flatMap(({ script }) => script?.addresses ?? []).filter((address) => !/^https?:\/\/(?:(?:[\w-]+\.)*adobe\.com|www\.w3\.org|www\.xfa\.org\/schema)(?:[/?#]|$)/i.test(address));
 	const web = actions.find((action) => action.kind === 'web' && itself(action));
 	const server = actions.find((action) => ['program', 'file', 'inside', 'fill', 'load'].includes(action.kind) && itself(action) && isElsewhere(action.text));
 	const sent = actions.find((action) => action.kind === 'send' && itself(action));
@@ -510,7 +564,7 @@ function signsOf({ actions, links, files, unread, sealed, cut }: Omit<Report, 's
 	sign(can('hidden').length, 'hidden', () => uiLabel('A script in it hides what it does: part of its code is encoded.'));
 	sign(after, 'behind', () => phrase('There’s another file behind the end of the PDF, where PDF programs don’t look: {kind}', { kind: after }));
 	if (strange.length) sign(true, 'net', () => phrase('A script runs by itself and can contact the internet: {address}', { address: shown(strange[0]!) }));
-	else sign(online.length && !addresses.length, 'net', () => uiLabel('A script runs by itself and can contact the internet.'));
+	else sign(others.length, 'net', () => uiLabel('A script runs by itself and can contact the internet.'));
 	sign(sent, 'sends', () => phrase('Without a click, it sends what’s filled in: {address}', { address: shown(sent!.text) }));
 	sign(wide, 'cover', () => phrase('One link covers most of page {page}. Wherever somebody clicks there, {host} opens.', { page: wide!.on ?? 1, host: hostIn(wide!.address) }));
 	sign(unread || sealed || cut, 'unseen', () => UNSEEN);
