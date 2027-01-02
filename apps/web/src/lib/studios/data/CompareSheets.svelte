@@ -163,7 +163,7 @@
 		if (files.length > 2) return void (refused = uiLabel('Choose two files at most.'));
 		if (files.length === 2) {
 			const age = ({ blob }: TFile) => (blob instanceof File ? blob.lastModified : 0);
-			const [older, newer] = age(files[0]!) <= age(files[1]!) ? files : files.toReversed();
+			const [older, newer] = age(files[0]!) <= age(files[1]!) ? files : [...files].reverse();
 			if (await open('before', older!)) await open('after', newer!);
 			return;
 		}

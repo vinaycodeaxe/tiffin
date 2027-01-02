@@ -238,7 +238,7 @@ async function read(stored: Stored, crashed: boolean, found: Catalogue): Promise
 
 /** Tasks that were at work do the rest. Their turns are in the same order as before. */
 async function goOn(all: Task[]) {
-	for (const task of all.toSorted((a, b) => a.run!.number - b.run!.number)) {
+	for (const task of [...all].sort((a, b) => a.run!.number - b.run!.number)) {
 		if (!task.running) continue;
 		await new Promise<void>((entered) => {
 			void task.carryOn(entered).finally(entered);

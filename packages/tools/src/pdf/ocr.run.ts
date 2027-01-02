@@ -70,7 +70,9 @@ export const run: RunFn = async (files, params, ctx) => {
 					}
 				}
 				// What a signature shows is text in the copy already, so it isn't read again.
-				const { canvas, ctx: drawn, viewport, page } = await renderPage(pdfjsDoc, n, dpi, { staticOnly: signed });
+				const fields = signed ? await (await pdfjsDoc.getPage(n)).getAnnotations() : [];
+				const without = fields.filter(({ fieldType }) => fieldType === 'Sig').map(({ id }): string => id);
+				const { canvas, ctx: drawn, viewport, page } = await renderPage(pdfjsDoc, n, dpi, without.length ? { without } : {});
 				const picture = await pictureOf(drawn, () => canvasToBlob(canvas, 'image/png'));
 				// It isn't straightened: the words have to stay where they are on the page.
 				const read = readerOf(worker, picture, { dpi, straighten: false });
