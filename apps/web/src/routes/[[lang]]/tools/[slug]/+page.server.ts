@@ -53,15 +53,22 @@ const related: Record<string, string[]> = {
 		'security.privacy-ctf'
 	],
 	'security.practice-lab': [
+		'security.cipher',
 		'security.privacy-ctf',
 		'dev.jwt',
 		'data.sql',
 		'security.certificate',
-		'security.har',
-		'security.password'
+		'security.har'
+	],
+	'security.cipher': [
+		'security.practice-lab',
+		'dev.codec',
+		'security.note',
+		'security.privacy-ctf'
 	],
 	'security.privacy-ctf': [
 		'security.practice-lab',
+		'security.cipher',
 		'image.screenshot',
 		'security.spreadsheet',
 		'security.text-redactor',
