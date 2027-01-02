@@ -24,6 +24,7 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	certificate: () => import('./inspect/Certificate.svelte'),
 	'security-headers': () => import('./website/Headers.svelte'),
 	'secret-scanner': () => import('./website/Secrets.svelte'),
+	'make-certificate': () => import('./website/MakeCertificate.svelte'),
 	'spreadsheet-privacy': () => import('./SpreadsheetPrivacyStudio.svelte'),
 	'mask-data': () => import('./DataMaskerStudio.svelte'),
 	'backup-integrity': () => import('./BackupStudio.svelte'),

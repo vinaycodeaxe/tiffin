@@ -1,8 +1,12 @@
 import { execFileSync } from 'node:child_process';
+import { generateKeyPairSync, X509Certificate } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, get } from 'node:https';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { createSecureContext } from 'node:tls';
 import type { Page } from '@playwright/test';
-import { captureClipboard, downloaded, expect, makeZip, test } from './fixtures';
+import { captureClipboard, downloaded, expect, makeZip, readZip, test } from './fixtures';
 import { baseURL, hostHeaders } from './hosting';
 import { layout, nothingStored } from './layout';
 
@@ -249,5 +253,164 @@ test.describe('secret scanner', () => {
 		await button(page, 'Check the code').click();
 		await expect(page.getByRole('heading', { name: 'No known secrets found' })).toBeVisible();
 		await expect(page.getByText(/That doesn’t prove/)).toBeVisible();
+	});
+});
+
+test.describe('self-signed certificate generator', () => {
+	const names = (page: Page) =>
+		page.getByRole('textbox', { name: 'Names and IP addresses of the server' });
+	const file = (name: string, data: string | Buffer) => ({
+		name,
+		mimeType: 'application/x-pem-file',
+		buffer: Buffer.from(data)
+	});
+	/** Starts a real server with the files, and visits it. */
+	async function visit(files: Record<string, string>, ca: string, servername: string) {
+		const server = createServer({ key: files.key, cert: files.crt }, (_, res) => res.end('hello'));
+		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+		const { port } = server.address() as AddressInfo;
+		try {
+			return await new Promise<string>((done) =>
+				get({ host: '127.0.0.1', port, servername, ca, agent: false }, (res) =>
+					res.on('data', (data) => done(String(data)))
+				).on('error', (error) => done(error.message))
+			);
+		} finally {
+			server.close();
+		}
+	}
+
+	test('makes an authority and certificates that a real server and its visitors accept @smoke', async ({
+		page
+	}) => {
+		await page.goto('tools/self-signed-certificate-generator');
+		await expect(names(page)).toHaveValue('localhost\n127.0.0.1\n::1');
+		await layout(page);
+		await page.getByRole('radio', { name: 'Your own authority' }).check();
+		await names(page).fill('nas.home.arpa\n192.168.1.10');
+		const limits = page.getByRole('textbox', { name: 'Only for these names and networks' });
+		await expect(limits).toHaveValue('home.arpa\n192.168.1.0/24');
+		await page.getByText('More settings').click();
+		await page.getByLabel('Passphrase for the key (optional)').fill('Mango 4711');
+		await page.getByLabel('Organisation').fill('Tea & Söhne');
+		await layout(page);
+		await button(page, 'Make the files').click();
+
+		await expect(page.locator('.result')).toBeFocused();
+		await expect(page.getByText('Keep it secret')).toHaveCount(2);
+		await page.getByLabel('What runs your site').selectOption('Apache');
+		await expect(page.getByText('SSLCertificateFile    /etc/ssl/nas.home.arpa.crt')).toBeVisible();
+		await page.getByLabel('Device').selectOption('Windows');
+		await expect(page.getByText('certutil -addstore -f Root "authority.crt"')).toBeVisible();
+		await layout(page);
+		const [zip] = await Promise.all([
+			page.waitForEvent('download'),
+			button(page, 'Download all as ZIP').click()
+		]);
+		expect(zip.suggestedFilename()).toBe('nas.home.arpa.zip');
+		const files = readZip(await downloaded(zip));
+		expect(Object.keys(files)).toEqual([
+			'nas.home.arpa.crt',
+			'nas.home.arpa.key',
+			'authority.crt',
+			'authority.key'
+		]);
+		const ca = files['authority.crt']!.toString();
+		await expect(page.getByText(new X509Certificate(ca).fingerprint256)).toBeVisible();
+		await page.getByText('One .pfx file for Windows or Java').click();
+		await page.getByLabel('Password for the .pfx file').fill('Papaya 12');
+		const [pfx] = await Promise.all([
+			page.waitForEvent('download'),
+			button(page, 'Download nas.home.arpa.pfx').click()
+		]);
+		const bytes = await downloaded(pfx);
+		expect(() => createSecureContext({ pfx: bytes, passphrase: 'Papaya 12' })).not.toThrow();
+
+		// Later, for the next server.
+		await button(page, 'Clear').click();
+		await expect(names(page)).toBeFocused();
+		await page.getByRole('radio', { name: 'Your own authority' }).check();
+		await names(page).fill('bank.example');
+		await button(page, 'Use an authority that you already have').click();
+		await page
+			.locator('form input[type=file]')
+			.setInputFiles([
+				file('authority.key', files['authority.key']!),
+				file('authority.crt', files['authority.crt']!)
+			]);
+		await expect(page.getByText('This key has a passphrase. Enter it to go on.')).toBeVisible();
+		await page.getByLabel('Passphrase', { exact: true }).fill('Mango 4711');
+		await button(page, 'Open').click();
+		await expect(page.getByText('Uses your authority “Test authority”')).toBeVisible();
+		await button(page, 'Make the files').click();
+		await expect(page.getByRole('alert')).toContainText('bank.example isn’t among the names');
+		await names(page).fill('printer.home.arpa');
+		await button(page, 'Make the files').click();
+		const next = {
+			crt: (await save(page, 'Download printer.home.arpa.crt')).text,
+			key: (await save(page, 'Download printer.home.arpa.key')).text
+		};
+		expect(await visit(next, ca, 'printer.home.arpa')).toBe('hello');
+		expect(await visit(next, ca, 'nas.home.arpa')).toContain('does not match certificate');
+		await nothingStored(page, /home\.arpa|Mango|Papaya|PRIVATE/);
+	});
+
+	test('makes a request, and says what belongs together', async ({ page }) => {
+		await page.goto('tools/self-signed-certificate-generator');
+		await page.getByRole('radio', { name: 'Request for an authority (CSR)' }).check();
+		await button(page, 'Make the files').click();
+		await expect(page.getByRole('alert')).toHaveText('Enter at least one name or IP address.');
+		await names(page).fill('example.com, www.example.com');
+		await button(page, 'Make the files').click();
+		await expect(
+			page.getByRole('heading', { name: 'Send example.com.csr to the authority' })
+		).toBeVisible();
+		await layout(page);
+		const csr = (await save(page, 'Download example.com.csr')).text;
+		const key = (await save(page, 'Download example.com.key')).text;
+		expect(csr).toMatch(/^-----BEGIN CERTIFICATE REQUEST-----\n/);
+
+		await button(page, 'Change the details').click();
+		await expect(names(page)).toHaveValue('example.com, www.example.com');
+		await button(page, 'Try a sample').click();
+		await expect(page.getByText('Only some of them.')).toBeVisible();
+		await expect(page.getByRole('listitem').filter({ hasText: 'old.crt' })).toHaveCount(1);
+		await layout(page);
+		const together = page.getByRole('region', { name: 'Do these belong together?' });
+		await together.getByRole('button', { name: 'Clear' }).click();
+		await together.locator('input[type=file]').setInputFiles([file('a.csr', csr)]);
+		await expect(page.getByText('Add another one to compare it with.')).toBeVisible();
+		await together.getByRole('textbox').fill(key);
+		await expect(page.getByText('Yes. They all belong to the same key.')).toBeVisible();
+		// One from another program, with a passphrase as older ones write it.
+		const other = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({
+			type: 'pkcs1',
+			format: 'pem',
+			cipher: 'aes-256-cbc',
+			passphrase: 'abc'
+		});
+		await together.getByRole('textbox', { name: 'Or paste them' }).fill(String(other));
+		await together.getByLabel('Passphrase', { exact: true }).fill('abc');
+		await together.getByRole('button', { name: 'Open' }).click();
+		await expect(page.getByText('No. Each belongs to another key.')).toBeVisible();
+
+		// A certificate and its key become one file for Windows.
+		await page.getByRole('radio', { name: 'Self-signed certificate' }).check();
+		await button(page, 'Make the files').click();
+		const files = ['example.com.crt', 'example.com.key'];
+		const made: ReturnType<typeof file>[] = [];
+		for (const name of files) made.push(file(name, (await save(page, `Download ${name}`)).text));
+		await page.getByLabel('What runs your site').selectOption('IIS');
+		await expect(page.getByText('Import-PfxCertificate')).toBeVisible();
+		await button(page, 'Change the details').click();
+		await together.locator('input[type=file]').setInputFiles(made);
+		await together.getByText('One .pfx file for Windows or Java').click();
+		await together.getByLabel('Password for the .pfx file').fill('Papaya 12');
+		const [pfx] = await Promise.all([
+			page.waitForEvent('download'),
+			button(page, 'Download example.com.pfx').click()
+		]);
+		const bytes = await downloaded(pfx);
+		expect(() => createSecureContext({ pfx: bytes, passphrase: 'Papaya 12' })).not.toThrow();
 	});
 });

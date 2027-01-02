@@ -52,3 +52,28 @@ export const secrets = defineTool({
 		]
 	}
 });
+
+export const makeCertificate = defineTool({
+	...studio,
+	id: 'security.make-certificate',
+	title: 'Self-signed certificate generator',
+	summary: 'Make a certificate for your own server, a small authority for your network, or a signing request. The private key is made on your device.',
+	keywords: ['self signed certificate', 'csr generator', 'certificate signing request', 'create ssl certificate', 'localhost https', 'localhost certificate', 'mkcert', 'openssl req', 'certificate authority', 'root ca', 'homelab ssl', 'san certificate', 'ip address certificate', 'wildcard certificate', 'pfx', 'pkcs12', 'private key matches certificate', 'certificate key matcher', 'nginx ssl', 'iis certificate'],
+	icon: 'file-badge',
+	accepts: ['application/x-pem-file', 'application/pkix-cert', 'application/x-x509-ca-cert', 'application/pkcs10'],
+	maxFiles: 20,
+	produces: ['application/x-pem-file', 'application/x-x509-ca-cert', 'application/pkcs10', 'application/x-pkcs12'],
+	params: [],
+	ui: 'make-certificate',
+	seo: {
+		title: 'Self-signed certificate and CSR generator',
+		answer: 'Type the names and IP addresses of your server, and get a private key with a self-signed certificate, a certificate from your own small authority, or a signing request (CSR). The key is made on your device, so no server ever has it.',
+		steps: ['Choose what you need, and type the names and addresses of your server.', 'Make the files and save them. They’re gone when you leave the page.', 'Put them on your server, and follow the steps for your devices.'],
+		limits: ['Only devices that you set up yourself trust these certificates. For a public site, send the request to a certificate authority.', 'Ed25519 is there only in newer browsers, and browsers don’t accept such certificates from a site.', 'It can’t cancel a certificate. If a key is stolen, remove the certificate or the authority from your devices.'],
+		faq: [
+			{ q: 'Why does my browser still show a warning?', a: 'Because nobody that your device trusts has signed the certificate. Install it, or your authority, on the device as the steps show, then start the browser again. The address must also be one of the names in the certificate.' },
+			{ q: 'Self-signed certificate or an authority of my own?', a: 'For one server and one computer, a self-signed certificate is enough. With several servers or with phones, make an authority: each device trusts it once, and accepts every certificate that you make with it.' },
+			{ q: 'Is it safe to make a private key in a browser?', a: 'The browser makes it with the random numbers of your system, and it never leaves your device. You can switch the network off first, or use the OpenSSL commands that are shown with the result.' }
+		]
+	}
+});

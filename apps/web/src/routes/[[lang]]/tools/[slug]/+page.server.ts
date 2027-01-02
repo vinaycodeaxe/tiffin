@@ -69,6 +69,7 @@ const related: Record<string, string[]> = {
 		'security.mask'
 	],
 	'security.certificate': [
+		'security.make-certificate',
 		'security.headers',
 		'security.checksum',
 		'security.file-type',
@@ -76,7 +77,19 @@ const related: Record<string, string[]> = {
 		'dev.base64'
 	],
 	'security.secrets': ['dev.gitignore', 'security.har', 'security.headers', 'dev.jwt'],
-	'security.headers': ['security.certificate', 'security.har', 'dev.curl', 'dev.jwt'],
+	'security.headers': [
+		'security.make-certificate',
+		'security.certificate',
+		'security.har',
+		'dev.curl',
+		'dev.jwt'
+	],
+	'security.make-certificate': [
+		'security.certificate',
+		'security.headers',
+		'security.password',
+		'security.note'
+	],
 	'dev.curl': ['security.headers', 'security.har', 'dev.query', 'dev.format', 'dev.jwt', 'dev.url'],
 	'text.notepad': ['security.note', 'text.grammar', 'text.markdown', 'text.count'],
 	'text.grammar': ['text.count', 'text.repetition', 'text.clean', 'text.notepad'],
