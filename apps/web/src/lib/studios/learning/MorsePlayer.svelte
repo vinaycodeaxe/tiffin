@@ -112,7 +112,7 @@
 			blob: new Blob([bytes], { type: 'audio/wav' })
 		});
 	}
-	const number = (value: number) => value.toLocaleString(language.current);
+	const number = (value: number) => value.toLocaleString(language.intl);
 </script>
 
 <svelte:window onpagehide={stop} />
