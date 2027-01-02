@@ -81,7 +81,9 @@ const related: Record<string, string[]> = {
 		'security.yara',
 		'security.scrub',
 		'security.spreadsheet',
-		'image.exif'
+		'image.exif',
+		'security.apk',
+		'security.macros'
 	],
 	'security.text-redactor': [
 		'security.mask',
@@ -144,6 +146,30 @@ const related: Record<string, string[]> = {
 		'security.checksum'
 	],
 	'security.decrypt': ['security.encrypt', 'security.note', 'archive.unzip', 'pdf.unlock'],
+	'security.email-headers': [
+		'archive.email',
+		'security.macros',
+		'security.apk',
+		'security.clean-link',
+		'security.certificate'
+	],
+	'security.apk': [
+		'security.macros',
+		'security.email-headers',
+		'security.file-type',
+		'security.checksum',
+		'security.certificate',
+		'archive.unzip'
+	],
+	'security.macros': [
+		'security.apk',
+		'security.email-headers',
+		'security.file-type',
+		'security.checksum',
+		'security.spreadsheet',
+		'office.excel-to-pdf',
+		'office.word-to-pdf'
+	],
 	'security.note': ['security.encrypt', 'security.decrypt', 'text.notepad', 'archive.zip-encrypt'],
 	'pdf.split': ['pdf.pages', 'pdf.merge', 'pdf.compress', 'pdf.crop', 'pdf.layout'],
 	'pdf.to-powerpoint': [
@@ -262,6 +288,7 @@ const related: Record<string, string[]> = {
 		'data.merge-sheets'
 	],
 	'archive.email': [
+		'security.email-headers',
 		'data.contacts',
 		'utility.calendar',
 		'utility.email-signature',

@@ -4,6 +4,7 @@ import { createToolWorker } from './executor.js';
 import type { StopMessage, WorkMessage, WorkReply } from './work.js';
 
 interface Groups {
+	apk: typeof import('./jobs/apk.js');
 	calendar: typeof import('./jobs/calendar.js');
 	capture: typeof import('./jobs/capture.js');
 	contacts: typeof import('./jobs/contacts.js');
@@ -13,6 +14,8 @@ interface Groups {
 	hex: typeof import('./jobs/hex.js');
 	krutidev: typeof import('./jobs/krutidev.js');
 	logs: typeof import('./jobs/logs.js');
+	macros: typeof import('./jobs/macros.js');
+	'mail-headers': typeof import('./jobs/mail-headers.js');
 	parquet: typeof import('./jobs/parquet.js');
 	scans: typeof import('./jobs/scans.js');
 	sheets: typeof import('./jobs/sheets.js');

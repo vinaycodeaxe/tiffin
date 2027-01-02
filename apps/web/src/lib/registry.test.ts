@@ -396,6 +396,59 @@ it('finds everyday, inspection and conversion tools by the words people use', ()
 		expect(suggest(mimeFromName(name)).tools, name).toContain('security.certificate');
 });
 
+it('finds the tools for files and mails that somebody isn’t sure about', () => {
+	for (const [id, queries] of [
+		[
+			'security.apk',
+			[
+				'apk',
+				'check apk file online',
+				'apk checker safe or not',
+				'apk permission checker',
+				'fake apk',
+				'xapk',
+				'traffic challan apk'
+			]
+		],
+		[
+			'security.macros',
+			[
+				'macro viewer',
+				'excel macro viewer online',
+				'extract vba code from excel without opening',
+				'vba viewer',
+				'remove macros from excel',
+				'xlsm viewer',
+				'docm viewer'
+			]
+		],
+		[
+			'security.email-headers',
+			[
+				'email header analyzer',
+				'email header analyser',
+				'message header analyzer',
+				'who sent this email',
+				'spf dkim dmarc check',
+				'fake email checker'
+			]
+		]
+	] as const)
+		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+	for (const name of ['app.apk', 'app.xapk', 'app.apks', 'app.apkm'])
+		expect(suggest(mimeFromName(name)).tools[0], name).toBe('security.apk');
+	for (const name of ['a.xlsm', 'a.xlam', 'a.docm', 'a.dotm', 'a.pptm', 'a.ppsm'])
+		expect(suggest(mimeFromName(name)).tools[0], name).toBe('security.macros');
+	for (const name of ['a.eml', 'a.msg'])
+		expect(suggest(mimeFromName(name)).tools.slice(0, 2), name).toEqual([
+			'archive.email',
+			'security.email-headers'
+		]);
+	for (const name of ['a.xls', 'a.xlsb', 'a.doc', 'a.ppt', 'a.docx']) {
+		expect(suggest(mimeFromName(name)).tools.indexOf('security.macros'), name).toBeGreaterThan(0);
+	}
+});
+
 it('tells a minimum size in KB from a maximum', () => {
 	for (const [id, queries] of [
 		[
