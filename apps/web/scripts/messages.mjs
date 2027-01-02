@@ -250,7 +250,9 @@ try {
 		const extra = placeholderTools(Number(process.env.BUDGET_EXTRA_TOOLS) || 0);
 		const metadata = catalogueTools([...tools, ...extra]);
 		const { packDownloads } = await server.ssrLoadModule('@tiffin/tools/catalogue');
+		const steps = metadata.filter(({ kind }) => kind === 'transform');
 		mkdirSync(output, { recursive: true });
+		writeFileSync(`${output}/steps.json`, JSON.stringify({ tools: steps, CATEGORIES }));
 		writeFileSync(
 			`${output}/catalogue.json`,
 			JSON.stringify({ tools: metadata, CATEGORIES, starterRecipes, packDownloads })
