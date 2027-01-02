@@ -54,6 +54,20 @@ const related: Record<string, string[]> = {
 		'security.note',
 		'image.compare'
 	],
+	'security.hash-kind': [
+		'dev.hash',
+		'security.checksum',
+		'security.password',
+		'dev.jwt',
+		'security.hex'
+	],
+	'dev.hash': [
+		'security.hash-kind',
+		'security.checksum',
+		'security.password',
+		'dev.base64',
+		'dev.jwt'
+	],
 	'security.yara': [
 		'security.hex',
 		'security.file-type',
@@ -64,6 +78,7 @@ const related: Record<string, string[]> = {
 	'security.file-type': [
 		'security.checksum',
 		'security.hex',
+		'security.yara',
 		'security.scrub',
 		'security.spreadsheet',
 		'image.exif'
@@ -112,6 +127,7 @@ const related: Record<string, string[]> = {
 	'security.checksum': [
 		'security.backup',
 		'security.file-type',
+		'security.hash-kind',
 		'security.encrypt',
 		'security.certificate',
 		'archive.zip'

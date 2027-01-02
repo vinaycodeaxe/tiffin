@@ -108,3 +108,39 @@ export const yaraTester = defineTool({
 		]
 	}
 });
+
+export const hashIdentifier = defineTool({
+	id: 'security.hash-kind',
+	version: 1,
+	title: 'Hash identifier',
+	summary: 'See what kind a hash may be, where it’s used, and whether it still keeps passwords well.',
+	category: 'security',
+	keywords: ['hash type', 'hash analyzer', 'identify hash', 'what hash is this', 'hash checker', 'hashid', 'bcrypt', 'ntlm', 'md5 or sha1', 'shadow file', 'htpasswd', 'ctf'],
+	icon: 'hash',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'hash-kind',
+	temporary: true,
+	maxFiles: 0,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Hash identifier online: what type of hash is this?',
+		answer: 'Paste a hash or a list of them. See what kind each may be and why, and whether it’s still a good choice for passwords. Nothing is sent or looked up.',
+		steps: ['Paste a hash, or a list with one on each line. Lines of /etc/shadow, .htpasswd and checksum files work as well.', 'Read which kind it is. If several fit, the most common one comes first.', 'Look at its settings, such as the rounds, and at what OWASP advises today.'],
+		limits: [
+			'Many kinds have the same length. Then it’s a guess, and where you found the hash tells you more.',
+			'It doesn’t look for the text or password behind a hash.',
+			'Up to 5,000 lines at once.'
+		],
+		faq: [
+			{ q: 'How can I tell MD5 from NTLM?', a: 'Not by looking, as both have 32 hexadecimal digits. MD5 mostly comes from websites and checksums, and NTLM from Windows.' },
+			{ q: 'Can a hash be turned back into the text?', a: 'No. It can only be compared with the hash of a guess. That’s why a fast hash doesn’t protect short or common passwords.' },
+			{ q: 'Which hash should I use for passwords?', a: 'OWASP advises Argon2id, then scrypt, and bcrypt or PBKDF2 where those are missing. MD5, SHA-1 and SHA-256 are too fast for passwords.' },
+			{ q: 'What does $2b$12$ mean?', a: '2b is the version of bcrypt, and 12 is the cost, so it took 4,096 rounds. The next 22 letters are the salt, and the rest is the hash.' }
+		]
+	}
+});

@@ -292,3 +292,35 @@ test('yara rule tester: a ZIP with a password, and a rule without an end', async
 	await rules(page).press('ControlOrMeta+Enter');
 	await expect(match(page, 'menus.zip/menus/sunday.txt')).toContainText('quick');
 });
+
+test('hash identifier: names one or many, and says how well they keep passwords', async ({
+	page
+}) => {
+	await page.goto('tools/hash-identifier');
+	await layout(page);
+	const field = page.getByRole('textbox', { name: 'Hashes, one on each line' });
+	const card = (name: string) =>
+		page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
+	// htpasswd -nbB of Apache, with its usual cost.
+	await field.fill('canary:$2y$05$H2N7uMsXi6.o3eMzG8jYZ.yF5x.hwR3z4QKCXjokK8UV.ie3wCLwi');
+	await expect(card('bcrypt')).toContainText('It starts with $2y$.');
+	await expect(card('bcrypt')).toContainText('OWASP advises: a cost factor of 10');
+	await field.fill('6d0412ab6feb77b9b87dae2c8512cbc0');
+	await expect(card('MD5')).toContainText('so this is a guess');
+	await expect(card('MD5')).toContainText('NTLM');
+	await nothingStored(page, /canary|6d0412ab/);
+
+	await button(page, 'Clear').click();
+	await expect(field).toBeFocused();
+	await button(page, 'Try a sample').click();
+	await expect(card('Argon2id')).toContainText('A good choice today.');
+	await expect(card('UUID')).toContainText('This isn’t a hash.');
+	await layout(page);
+	const [csv] = await Promise.all([
+		page.waitForEvent('download'),
+		button(page, 'Save as CSV').click()
+	]);
+	const lines = (await downloaded(csv)).toString().split('\r\n');
+	expect(lines).toHaveLength(9);
+	expect(lines[2]).toMatch(/^2,\$2y\$05\$.+,bcrypt,yes,$/);
+});

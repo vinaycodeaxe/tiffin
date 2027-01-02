@@ -61,6 +61,7 @@
 	"gst-calculator": [1549, 763],
 	"har-cleaner": [266, 357],
 	"hash-generator": [825, 567],
+	"hash-identifier": [294, 278],
 	"hex-editor": [284, 350],
 	"html-entity-encoder": [496, 389],
 	"ignore-file-builder": [1301, 602],

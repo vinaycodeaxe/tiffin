@@ -2,7 +2,7 @@
 
 [Tiffin](https://tiffin.tools/) is a free, open-source collection of [file tools](https://tiffin.tools/tools) that run in your browser. Resize photos, trim audio or convert CSV to JSON without uploading your files.
 
-The catalogue has 258 tasks: 83 file transformations and 175 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
+The catalogue has 259 tasks: 83 file transformations and 176 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
 
 Use **Search** (Ctrl/⌘ K) or [All tools](https://tiffin.tools/tools) to describe a job such as “photo under 100 KB” or “clean CSV to JSON”. Each category has a page of its own, such as [PDF tools](https://tiffin.tools/tools/pdf). **Recipes** also lets you filter by task and search starter or saved recipes by name or step. Search runs locally without saving queries. When you drop files on Home, the suggested tasks use the file types and count, not the names or contents.
 
@@ -25,7 +25,7 @@ Tiffin follows your device's light or dark setting. The sun or moon button switc
 These interactive tools work offline after first use. They are not recipe steps. They keep inputs and results off the shelf, even if you keep the shelf between visits. Files already on your shelf stay there.
 
 - **Privacy and integrity:** inspect file types, redact text, clean tracking links, review hidden XLSX content by count, mask CSV or JSON fields, clean network recordings, read SSL certificates, and check backups against a SHA-256 manifest. Keep manifests private: they contain names and checksums. These checks cannot guarantee safety or anonymity.
-- **Inside files:** see, search and change the bytes of a file of any size in the hex editor, save pictures or archives that are hidden in it, and compare two files byte by byte. Hide a text in a picture, or look for what somebody hid in one. Write YARA rules and run them on files, a folder or a ZIP.
+- **Inside files:** see, search and change the bytes of a file of any size in the hex editor, save pictures or archives that are hidden in it, and compare two files byte by byte. Hide a text in a picture, or look for what somebody hid in one. Write YARA rules and run them on files, a folder or a ZIP. See what kind of hash something is, and whether it still keeps passwords well.
 - **Files and PDFs:** rename copies, find duplicates, review folder storage, inspect or present PDFs, fit pages to paper, extract embedded pictures, interleave duplex scans, annotate a copy or turn an exported WhatsApp chat into a PDF. Select folders directly in the tool to keep subfolder paths. Annotations do not redact text.
 - **Building and mending documents:** repair a damaged PDF, add fillable fields, put pages on a letterhead or edit bookmarks. Compare two Word documents word by word and save a report. A repaired PDF holds only what was still in the file, and the page says what is missing.
 - **Forms that become documents:** make a resume or CV, or a marriage biodata in English or Hindi. Choose a design, check each page as you type and save a PDF or an editable Word file; a biodata also saves as a picture. Nothing is kept unless you save your work as a file or turn on a draft, which you can erase in the Privacy center.

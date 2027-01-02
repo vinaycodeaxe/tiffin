@@ -23,6 +23,7 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	hex: () => import('./hex/HexStudio.svelte'),
 	stego: () => import('./stego/StegoStudio.svelte'),
 	yara: () => import('./yara/YaraStudio.svelte'),
+	'hash-kind': () => import('./hash/HashStudio.svelte'),
 	har: () => import('./inspect/Har.svelte'),
 	certificate: () => import('./inspect/Certificate.svelte'),
 	'spreadsheet-privacy': () => import('./SpreadsheetPrivacyStudio.svelte'),
