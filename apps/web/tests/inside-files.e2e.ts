@@ -122,3 +122,86 @@ test('hex editor: a file from other programs, its text, and a second one to comp
 	await button(page, 'Close').click();
 	await expect(button(page, 'Try a sample')).toBeVisible();
 });
+
+const stego = (name: string) =>
+	readFileSync(new URL(`../../../packages/tools/test/fixtures/stego/${name}`, import.meta.url));
+
+test('image steganography: a text goes in with a passphrase, and comes out with it only', async ({
+	page
+}) => {
+	await page.goto('tools/image-steganography');
+	await layout(page);
+	const panel = page.getByRole('region', { name: 'Image steganography' });
+	await button(page, 'Try a sample').click();
+	await expect(panel.getByText('Room for 47.4 KB')).toBeVisible();
+	await page.getByRole('textbox', { name: 'Text to hide' }).fill('The canary sings at nine. नमस्ते');
+	await page.getByRole('checkbox', { name: 'Encrypt it with a passphrase' }).check();
+	await page.getByLabel('Passphrase', { exact: true }).fill('correct horse battery');
+	await button(page, 'Hide it in the picture').click();
+	await expect(button(page, /^Save PNG/)).toBeFocused();
+	await layout(page);
+	const [saved] = await Promise.all([
+		page.waitForEvent('download'),
+		button(page, /^Save PNG/).click()
+	]);
+	expect(saved.suggestedFilename()).toBe('evening.png');
+
+	await page.getByRole('radio', { name: 'Look for something' }).click();
+	await panel
+		.locator('input[type=file]')
+		.last()
+		.setInputFiles({ name: 'evening.png', mimeType: 'image/png', buffer: await downloaded(saved) });
+	await expect(panel.getByText('Found: 1')).toBeVisible();
+	const passphrase = panel.getByRole('listitem').locator('input');
+	await passphrase.fill('correct horse');
+	await button(page, 'Open').click();
+	await expect(panel.getByRole('alert')).toContainText('This passphrase doesn’t open it.');
+	await passphrase.fill('correct horse battery');
+	await button(page, 'Open').click();
+	await expect(panel.getByText('The canary sings at nine. नमस्ते')).toBeVisible();
+	await nothingStored(page, /canary|correct horse/);
+	await button(page, 'Clear').click();
+	await expect(panel.getByText('The canary sings')).toHaveCount(0);
+});
+
+test('image steganography: finds what a sample and other programs hide', async ({ page }) => {
+	await page.goto('tools/image-steganography');
+	await page.getByRole('radio', { name: 'Look for something' }).click();
+	await button(page, 'Try a sample').click();
+	const panel = page.getByRole('region', { name: 'Image steganography' });
+	await expect(panel.getByText('Found: 4')).toBeVisible();
+	await expect(
+		panel.getByText('Its header says 480 × 270, but the file holds 480 × 340.')
+	).toBeVisible();
+	await page.getByRole('combobox', { name: 'Bit planes' }).selectOption('Red 0');
+	await expect
+		.poll(() =>
+			panel
+				.locator('canvas')
+				.evaluate((canvas: HTMLCanvasElement) => [
+					...new Set(canvas.getContext('2d')!.getImageData(0, 0, 480, 340).data)
+				])
+		)
+		.toHaveLength(2);
+	await layout(page);
+
+	const open = (name: string) =>
+		panel
+			.locator('input[type=file]')
+			.last()
+			.setInputFiles({ name, mimeType: '', buffer: stego(name) });
+	await open('stegano.png');
+	await expect(panel.locator('pre')).toHaveText('16:Meet me at nine.');
+	await expect(panel.getByText('b1,rgb,lsb,xy')).toBeVisible();
+	await open('behind.jpg');
+	await expect(panel.locator('pre')).toHaveText('Look behind the picture');
+	const [archive] = await Promise.all([
+		page.waitForEvent('download'),
+		panel.getByRole('button', { name: 'Save', exact: true }).first().click()
+	]);
+	expect(archive.suggestedFilename()).toBe('behind-hidden.zip');
+	expect((await downloaded(archive)).subarray(0, 2).toString()).toBe('PK');
+
+	await button(page, 'Look at its bytes in the hex editor').click();
+	await expect(page.getByRole('application', { name: 'Bytes of behind.jpg' })).toBeVisible();
+});

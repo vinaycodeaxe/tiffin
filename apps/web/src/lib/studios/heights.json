@@ -65,6 +65,7 @@
 	"html-entity-encoder": [496, 389],
 	"ignore-file-builder": [1301, 602],
 	"image-comparison": [297, 366],
+	"image-steganography": [359, 398],
 	"image-tile-splitter": [143, 350],
 	"image-to-text-art": [143, 350],
 	"images-to-gif": [180, 387],

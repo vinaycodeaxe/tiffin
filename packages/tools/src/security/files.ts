@@ -36,3 +36,38 @@ export const hexEditor = defineTool({
 		]
 	}
 });
+
+export const steganography = defineTool({
+	id: 'security.stego',
+	version: 1,
+	title: 'Image steganography',
+	summary: 'Hide a text or a small file in a picture, or look for what somebody hid in one.',
+	category: 'security',
+	keywords: ['hide text in image', 'steganography decoder', 'secret message', 'hidden data', 'lsb', 'bit planes', 'zsteg', 'stegsolve', 'png repair', 'ctf'],
+	icon: 'layers',
+	kind: 'studio',
+	accepts: ['image/*'],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'stego',
+	temporary: true,
+	maxFiles: 1,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Steganography online: hide text in an image or decode it',
+		answer: 'Hide a text or a small file in a picture, encrypted if you like, or look for hidden data in one. Your pictures stay on your device.',
+		steps: ['Choose “Hide something” or “Look for something”, and add a picture.', 'To hide: enter a text or add a file, and set a passphrase if it’s private. Then save the PNG.', 'To look: read what was found, and go through the bit planes of each colour.'],
+		limits: [
+			'Send the picture as a file. WhatsApp, social networks and photo editors compress pictures, and that destroys what’s hidden.',
+			'Steghide, F5 and OutGuess hide data in the compression of a JPEG. That can’t be seen or opened here.',
+			'Finding nothing is no proof: encrypted data looks like noise.'
+		],
+		faq: [
+			{ q: 'How much fits in a picture?', a: 'Three bits in each pixel. A picture of 1,000 by 1,000 pixels has room for about 375 KB, as much as a short novel.' },
+			{ q: 'Can somebody tell that a picture holds something?', a: 'Not by looking, as no colour changes by more than one step of 255. Programs made for it can, so use a passphrase for anything private.' },
+			{ q: 'How do I solve a steganography puzzle?', a: 'Open the picture under “Look for something”. Check data after its end, text beside it and the size in its header first, then the bit planes.' }
+		]
+	}
+});

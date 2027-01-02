@@ -40,10 +40,18 @@ export const entries: EntryGenerator = () =>
 const related: Record<string, string[]> = {
 	'security.hex': [
 		'security.file-type',
+		'security.stego',
 		'security.checksum',
 		'archive.extract',
 		'image.exif',
 		'security.privacy-ctf'
+	],
+	'security.stego': [
+		'security.hex',
+		'image.exif',
+		'security.encrypt',
+		'security.note',
+		'image.compare'
 	],
 	'security.file-type': [
 		'security.checksum',

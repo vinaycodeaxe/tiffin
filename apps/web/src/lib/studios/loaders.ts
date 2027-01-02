@@ -21,6 +21,7 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	'privacy-ctf': () => import('./competition/PrivacyPractice.svelte'),
 	'clean-link': () => import('./LinkCleanerStudio.svelte'),
 	hex: () => import('./hex/HexStudio.svelte'),
+	stego: () => import('./stego/StegoStudio.svelte'),
 	har: () => import('./inspect/Har.svelte'),
 	certificate: () => import('./inspect/Certificate.svelte'),
 	'spreadsheet-privacy': () => import('./SpreadsheetPrivacyStudio.svelte'),
