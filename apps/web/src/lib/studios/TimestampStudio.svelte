@@ -204,7 +204,7 @@
 						<div>
 							<dt>{tr(o.label)}</dt>
 							<dd>
-								<code>{o.value}</code>
+								<code dir="auto">{o.value}</code>
 								<CopyButton
 									text={o.value}
 									variant="ghost"
