@@ -14,7 +14,7 @@ export function readTable(file: Uint8Array, size: number, found: Map<string, Uin
 	const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
 	const head = file[4] === 1 ? 24 : 28;
 	const end = file.length - head - 44;
-	if (end < head || view.getUint32(0) !== MAGIC || view.getUint32(end) !== MAGIC) throw new Error('reftable');
+	if (end < head || view.getUint32(0) !== MAGIC || view.getUint32(end) !== MAGIC) throw new Error('index');
 
 	type Take = (length: number) => Uint8Array;
 	function records(bytes: Uint8Array, from: number, each: (name: string, type: number, number: () => number, take: Take) => void): void {
@@ -58,7 +58,7 @@ export function readTable(file: Uint8Array, size: number, found: Map<string, Uin
 		const length = lengthAt(at);
 		if (file[at] === INDEX) records(file.subarray(at, at + length), 4, (_, __, number) => logs(number()));
 		if (file[at] !== LOG) return;
-		if ((unpacked += length) > MOST) throw new Error('reftable');
+		if ((unpacked += length) > MOST) throw new Error('large');
 		records(inflateSync(file.subarray(at + 6, end), { out: new Uint8Array(length - 4) }), 0, (name, type, number, take) => {
 			if (!type) return keep(name, []);
 			take(size);

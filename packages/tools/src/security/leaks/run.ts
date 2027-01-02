@@ -242,7 +242,7 @@ async function unpack(data: Blob, size: number): Promise<Data | null> {
 	let left = size;
 	const limit = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
 		transform(part, to) {
-			if ((left -= part.length) < 0) to.error(new Error('size'));
+			if ((left -= part.length) < 0) to.error(new Error('large'));
 			else to.enqueue(part);
 		}
 	});
