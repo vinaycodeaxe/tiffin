@@ -104,7 +104,7 @@
 	async function draw() {
 		if (!seen?.channels) return;
 		const wanted = plane;
-		await drawing.run(uiLabel('Drawing…'), async () => {
+		await drawing.run(uiLabel('Drawing the picture…'), async () => {
 			const bitmap = await worker.run('plane', {
 				channel: wanted.slice(0, 1),
 				bit: Number(wanted.slice(1))

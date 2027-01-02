@@ -111,7 +111,7 @@
 			<textarea
 				bind:this={field}
 				bind:value
-				aria-label={tr('Rules')}
+				aria-label={tr('YARA rules')}
 				aria-describedby={about}
 				aria-invalid={problems.some(({ severity }) => severity === 'error')}
 				placeholder={tr('Paste rules here, or start with an example.')}

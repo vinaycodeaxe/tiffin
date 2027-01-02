@@ -282,7 +282,7 @@
 <div class="desk">
 	<section class="card" aria-labelledby="yara-rules">
 		<div class="head">
-			<h2 id="yara-rules">{tr('Rules')}</h2>
+			<h2 id="yara-rules">{tr('YARA rules')}</h2>
 			<Button size="sm" icon="folder-open" onclick={() => rulesFile?.click()}>{tr('Open')}</Button>
 			<Button size="sm" icon="download" disabled={!source.trim()} onclick={saveRules}>
 				{tr('Save')}

@@ -46,7 +46,7 @@
 
 <div class="fields">
 	<label>
-		{tr('From')}
+		{tr('First byte')}
 		<input
 			class="input mono"
 			autocomplete="off"
@@ -56,7 +56,7 @@
 		/>
 	</label>
 	<label>
-		{tr('To')}
+		{tr('Last byte')}
 		<input
 			class="input mono"
 			autocomplete="off"
@@ -67,7 +67,7 @@
 	</label>
 </div>
 <div class="actions">
-	<select class="input" aria-label={tr('Format')} bind:value={format}>
+	<select class="input" aria-label={tr('Notation')} bind:value={format}>
 		{#each byteFormats as name (name)}
 			<option value={name}>{name === 'text' ? tr('Text') : FORMATS[name]}</option>
 		{/each}

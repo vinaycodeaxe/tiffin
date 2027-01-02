@@ -320,7 +320,7 @@
 						bind:this={goField}
 						oninput={() => (lost = false)}
 					/>
-					<Button type="submit">{tr('Go')}</Button>
+					<Button type="submit">{tr('Jump')}</Button>
 				</form>
 				<div class="touch">
 					<Button

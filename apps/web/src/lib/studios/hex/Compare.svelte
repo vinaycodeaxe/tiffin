@@ -43,7 +43,7 @@
 		if (!second) return;
 		const [first, other, { shift }] = [editor.doc.blob(), second.file.blob, second];
 		current = -1;
-		void scan.run(uiLabel('Comparing…'), editor.version, (worker, progress) =>
+		void scan.run(uiLabel('Comparing the files…'), editor.version, (worker, progress) =>
 			worker.run('compare', { first, second: other, shift }, { progress })
 		);
 	}

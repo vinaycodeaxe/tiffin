@@ -46,7 +46,7 @@ test('hex editor: what bytes mean, files inside, search, changes and a saved cop
 	await expect(page.getByRole('row', { name: /^uint8/ })).toContainText('0');
 	await go('100-10F');
 	await expect(chosen).toContainText('Chosen: 16 bytes');
-	await page.getByRole('combobox', { name: 'Format' }).selectOption('text');
+	await page.getByRole('combobox', { name: 'Notation' }).selectOption('text');
 	await button(page, 'Copy').click();
 	await expect.poll(clipboard).toBe('This is an examp');
 
@@ -206,7 +206,7 @@ test('image steganography: finds what a sample and other programs hide', async (
 	await expect(page.getByRole('application', { name: 'Bytes of behind.jpg' })).toBeVisible();
 });
 
-const rules = (page: Page) => page.getByRole('textbox', { name: 'Rules' });
+const rules = (page: Page) => page.getByRole('textbox', { name: 'YARA rules' });
 const match = (page: Page, file: string) =>
 	page
 		.getByRole('region', { name: 'Results' })
