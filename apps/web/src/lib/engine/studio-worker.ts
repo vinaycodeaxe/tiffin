@@ -4,6 +4,7 @@ import { createToolWorker } from './executor.js';
 import type { WorkMessage, WorkReply } from './work.js';
 
 interface Groups {
+	apk: typeof import('./jobs/apk.js');
 	calendar: typeof import('./jobs/calendar.js');
 	contacts: typeof import('./jobs/contacts.js');
 	database: typeof import('./jobs/database.js');

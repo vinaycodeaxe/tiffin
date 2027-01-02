@@ -17,7 +17,8 @@ const ARCHIVE_TYPES = [
 	'application/vnd.ms-cab-compressed',
 	'application/x-lzh-compressed',
 	'application/x-cpio',
-	'application/zip'
+	'application/zip',
+	'application/vnd.android.package-archive'
 ];
 
 export const zip = defineTool({
@@ -67,7 +68,7 @@ export const unzip = defineTool({
 	keywords: ['unzip', 'extract', 'open zip', 'decompress', 'archive', 'password zip', 'encrypted zip', 'aes zip', 'unlock zip', 'list zip', 'browse zip', 'select files'],
 	icon: 'folder-open',
 	kind: 'transform',
-	accepts: ['application/zip'],
+	accepts: ['application/zip', 'application/vnd.android.package-archive'],
 	produces: ['*/*'],
 	batch: 'map',
 	env: 'worker',

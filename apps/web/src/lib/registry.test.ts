@@ -374,6 +374,26 @@ it('finds everyday, inspection and conversion tools by the words people use', ()
 		expect(suggest(mimeFromName(name)).tools, name).toContain('security.certificate');
 });
 
+it('finds the tools for files and mails that somebody isn’t sure about', () => {
+	for (const [id, queries] of [
+		[
+			'security.apk',
+			[
+				'apk',
+				'check apk file online',
+				'apk checker safe or not',
+				'apk permission checker',
+				'fake apk',
+				'xapk',
+				'traffic challan apk'
+			]
+		]
+	] as const)
+		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+	for (const name of ['app.apk', 'app.xapk', 'app.apks', 'app.apkm'])
+		expect(suggest(mimeFromName(name)).tools[0], name).toBe('security.apk');
+});
+
 it('tells a minimum size in KB from a maximum', () => {
 	for (const [id, queries] of [
 		[

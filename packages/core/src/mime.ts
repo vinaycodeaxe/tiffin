@@ -33,11 +33,16 @@ export const OFFICE_TYPES = {
 	otp: 'application/vnd.oasis.opendocument.presentation-template'
 } as const;
 
+/** Android apps: one file, or a ZIP with the files of one app. */
+const APP_TYPE = 'application/vnd.android.package-archive';
+const APP_EXTS = ['apk', 'xapk', 'apks', 'apkm'];
+
 /** Extensions of Office files stored as an OLE compound file (legacy binary formats). */
 const CFB_EXTS = new Set(['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot']);
 
 const EXT_TO_MIME: Record<string, string> = {
 	...OFFICE_TYPES,
+	...Object.fromEntries(APP_EXTS.map((ext) => [ext, APP_TYPE])),
 	pdf: 'application/pdf',
 	png: 'image/png',
 	jpg: 'image/jpeg',
@@ -153,6 +158,7 @@ const MIME_TO_EXT: Record<string, string> = {
 	'text/vtt': 'vtt',
 	'application/yaml': 'yaml',
 	'application/zip': 'zip',
+	[APP_TYPE]: 'apk',
 	'application/vnd.rar': 'rar',
 	'application/x-7z-compressed': '7z',
 	'application/x-tar': 'tar',
@@ -302,7 +308,7 @@ export function sniffMime(head: Uint8Array, name = ''): string {
 			const odf = ascii(head, 38, 38 + 80).match(/^application\/vnd\.oasis\.opendocument\.[a-z-]+/)?.[0];
 			if (odf) return odf;
 		}
-		if (ext in OFFICE_TYPES && !CFB_EXTS.has(ext)) return EXT_TO_MIME[ext]!;
+		if ((ext in OFFICE_TYPES && !CFB_EXTS.has(ext)) || APP_EXTS.includes(ext)) return EXT_TO_MIME[ext]!;
 		return 'application/zip';
 	}
 	// OLE compound files: legacy Office documents, Outlook messages, and password-protected OOXML files.
@@ -381,6 +387,6 @@ export function kindOf(
 		return 'document';
 	}
 	if (mime.startsWith('text/')) return 'text';
-	if (/^application\/(zip|x-age-encrypted|vnd\.rar|x-7z-compressed|x-tar|gzip|x-bzip2|x-xz|zstd|vnd\.ms-cab-compressed)$/.test(mime)) return 'archive';
+	if (/^application\/(zip|vnd\.android\.package-archive|x-age-encrypted|vnd\.rar|x-7z-compressed|x-tar|gzip|x-bzip2|x-xz|zstd|vnd\.ms-cab-compressed)$/.test(mime)) return 'archive';
 	return 'other';
 }

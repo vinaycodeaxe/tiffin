@@ -314,6 +314,8 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = 
 		if (t.accepts.includes('*/*')) return 200;
 		// Calendars and contacts are text too, but a tool made for them is a better match.
 		if (t.accepts.includes('text/*') && !files.every((f) => t.accepts.includes(f.type))) return 150;
+		// An app can be unpacked like a ZIP, but what people want to know is whether to install it.
+		if (t.id === 'security.apk') return 49;
 		// A ZIP is more often opened than turned from a chat into a PDF.
 		const popular = popularTools[t.category].indexOf(t.id);
 		return popular === -1 ? 100 : 50 + popular;

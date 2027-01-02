@@ -29,6 +29,7 @@ describe('sniffMime', () => {
 			'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 		);
 		expect(sniffMime(bytes('PK', 3, 4), 'old.doc')).toBe('application/zip');
+		for (const name of ['app.apk', 'App.XAPK', 'app.apks', 'app.apkm']) expect(sniffMime(bytes('PK', 3, 4), name)).toBe('application/vnd.android.package-archive');
 		const cfb = bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
 		expect(sniffMime(cfb, 'letter.doc')).toBe('application/msword');
 		expect(sniffMime(cfb, 'budget.XLS')).toBe('application/vnd.ms-excel');
