@@ -97,8 +97,32 @@ const related: Record<string, string[]> = {
 		'security.password',
 		'security.note'
 	],
+	'security.password': [
+		'security.password-hash',
+		'security.note',
+		'security.totp',
+		'security.encrypt',
+		'security.ssh-key',
+		'dev.uuid'
+	],
+	'security.password-hash': [
+		'security.password',
+		'dev.hash',
+		'security.ssh-key',
+		'security.headers',
+		'security.secrets'
+	],
+	'dev.hash': [
+		'security.password-hash',
+		'security.checksum',
+		'dev.codec',
+		'dev.uuid',
+		'dev.base64',
+		'dev.jwt'
+	],
 	'security.ssh-key': [
 		'security.make-certificate',
+		'security.password-hash',
 		'security.secrets',
 		'security.password',
 		'security.note'

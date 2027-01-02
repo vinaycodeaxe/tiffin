@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync, X509Certificate } from 'node:crypto';
+import { generateKeyPairSync, pbkdf2Sync, X509Certificate } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get } from 'node:https';
 import type { AddressInfo } from 'node:net';
@@ -490,5 +490,84 @@ test.describe('SSH key generator', () => {
 		const back = await save(page, 'Download nas');
 		writeFileSync(join(folder, 'back'), back.text, { mode: 0o600 });
 		expect(keygen(folder, '-y', '-P', 'Guava 9', '-f', 'back')).toBe(open);
+	});
+});
+
+test.describe('password hash generator', () => {
+	const WORD = 'Grüße 4711';
+	const check = (page: Page) =>
+		page.getByRole('form', { name: 'Does this password fit this hash?' });
+	const password = (page: Page) => page.getByLabel('Password', { exact: true });
+	const made = (page: Page) => page.getByRole('region', { name: 'Password hash', exact: true });
+
+	test('makes hashes that other programs accept, and checks them @smoke', async ({ page }) => {
+		await page.goto('tools/password-hash-generator');
+		await layout(page);
+		await button(page, 'Try a sample').click();
+		await expect(made(page)).toHaveText(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$\S{22}\$\S{43}$/);
+		await expect(page.getByText('PASSWORD_ARGON2ID')).toBeVisible();
+		await page.getByText('Python', { exact: true }).click();
+		await expect(page.getByText('PasswordHasher(memory_cost=19456')).toBeVisible();
+		await layout(page);
+
+		// Django's form, worked out again with OpenSSL.
+		await page.getByLabel('Hash method').selectOption('PBKDF2');
+		await password(page).fill(WORD);
+		await button(page, 'Make the hash').click();
+		await expect(made(page)).toHaveText(/^pbkdf2_sha256\$600000\$/);
+		const hash = await made(page).innerText();
+		const [, rounds, salt, sum] = hash.trim().split('$');
+		expect(pbkdf2Sync(WORD, salt!, Number(rounds), 32, 'sha256').toString('base64')).toBe(sum);
+		await button(page, 'Use the new hash').click();
+		await check(page).getByLabel('Password to check').fill(WORD);
+		await button(page, 'Check the password').click();
+		await expect(check(page).getByText('Yes. The password fits this hash.')).toBeVisible();
+		await layout(page);
+
+		// From Python's bcrypt, and with the wrong password.
+		await check(page)
+			.getByLabel('Password hash')
+			.fill('$2b$04$v8N.lqIxo3C4DNaQWg.lrOdZQfmOdx5tz.Tj3sXqBFWOP85Y2Qzgq');
+		await button(page, 'Check the password').click();
+		await expect(check(page)).toContainText('bcrypt, cost 4');
+		await expect(check(page)).toContainText('Yes. The password fits this hash.');
+		await expect(check(page)).toContainText('No longer good enough');
+		await check(page).getByLabel('Password to check').fill('Mango');
+		await button(page, 'Check the password').click();
+		await expect(check(page).getByText('No. The password doesn’t fit this hash.')).toBeVisible();
+		await check(page).getByLabel('Password hash').fill('hello');
+		await button(page, 'Check the password').click();
+		await expect(check(page).getByRole('alert')).toContainText('isn’t a password hash');
+		await nothingStored(page, /4711|pbkdf2|Mango/);
+	});
+
+	test('writes a password file for several people, and measures', async ({ page }) => {
+		await page.goto('tools/password-hash-generator');
+		await page.getByRole('radio', { name: 'A password file for a web server' }).check();
+		await password(page).fill('Mango');
+		await button(page, 'Make the hash').click();
+		await expect(page.getByRole('alert')).toContainText('Enter a username');
+		for (const name of ['anna', 'bob']) {
+			await page.getByLabel('Username').fill(name);
+			await button(page, 'Make the hash').click();
+			await expect(page.getByRole('region', { name: '.htpasswd' })).toContainText(
+				`${name}:$2y$10$`
+			);
+		}
+		await expect(page.getByText('Your .htpasswd file, people: 2')).toBeVisible();
+		await layout(page);
+		const file = await save(page, 'Download .htpasswd');
+		expect(file.text).toMatch(/^anna:\$2y\$10\$\S{53}\nbob:\$2y\$10\$\S{53}\n$/);
+		await page.getByText('Caddy', { exact: true }).click();
+		await expect(page.getByText('basic_auth {')).toBeVisible();
+
+		await page.getByRole('radio', { name: 'An account on Linux' }).check();
+		await button(page, 'Make the hash').click();
+		await expect(page.getByText(/^echo 'bob:\$6\$/)).toBeVisible();
+		await page.getByRole('radio', { name: 'Your own app or website' }).check();
+		await page.getByText('How long does each setting take here?').click();
+		await button(page, 'Measure on this device').click();
+		await expect(page.getByText(/^\d+ ms$/)).toHaveCount(5);
+		await layout(page);
 	});
 });

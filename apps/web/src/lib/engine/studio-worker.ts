@@ -11,6 +11,7 @@ interface Groups {
 	headers: typeof import('./jobs/headers.js');
 	krutidev: typeof import('./jobs/krutidev.js');
 	parquet: typeof import('./jobs/parquet.js');
+	passwords: typeof import('./jobs/passwords.js');
 	sheets: typeof import('./jobs/sheets.js');
 }
 type Job = (input: never, ctx: never) => unknown;
