@@ -147,6 +147,8 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = 
 		// Of the tools for any file, several files need this one most.
 		if (t.id === 'archive.zip' && files.length > 1) return 199;
 		if (t.accepts.includes('*/*')) return 200;
+		// Any text can be a log or have a password in it, but most texts are something else.
+		if (t.id === 'security.server-log' || t.id === 'security.secrets') return 199.5;
 		// Calendars and contacts are text too, but a tool made for them is a better match.
 		if (t.accepts.includes('text/*') && !files.every((f) => t.accepts.includes(f.type))) return 150;
 		// An app can be unpacked like a ZIP, but what people want to know is whether to install it.

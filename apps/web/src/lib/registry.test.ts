@@ -589,6 +589,8 @@ describe('file suggestions', () => {
 			expect(suggest(type).tools.slice(0, 4)).toContain('office.compress');
 		}
 		expect(suggest('application/pdf').tools.slice(0, 9)).toContain('pdf.split');
+		// Home shows nine, and tools for logs and code come behind what's made for several texts.
+		expect(suggest('text/plain', 'text/plain').tools.slice(0, 9)).toContain('archive.zip');
 	});
 
 	it('keeps generic checks available after specific tools and excludes incomplete folder handoffs', () => {
