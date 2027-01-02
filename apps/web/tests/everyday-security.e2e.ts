@@ -197,3 +197,56 @@ test('Subnet calculator merges ranges and lists, and finds overlaps', async ({ p
 	await expect(page.getByText('Yes, in 2001:db8:8000::/33.')).toBeVisible();
 	await layout(page);
 });
+
+test('CVSS calculator scores an answer at a time, and reads vectors back @smoke', async ({
+	page
+}) => {
+	await page.goto('tools/cvss-calculator');
+	await layout(page);
+	const clipboard = await captureClipboard(page);
+	const score = page.locator('.score');
+	const vector = page.getByRole('textbox', { name: 'Vector' });
+	await expect(score).toContainText('0.0');
+	await page
+		.getByRole('group', { name: 'Can the attacker read data? Confidentiality (VC)' })
+		.getByRole('radio', { name: /^High/ })
+		.check();
+	await expect(score).toContainText(/8\.7\s*High\s*CVSS-B/);
+	await expect(vector).toHaveValue(
+		'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N'
+	);
+	// With the keyboard, and in a part that's closed at first.
+	await page.getByRole('heading', { name: 'What’s known today' }).click();
+	await page.getByRole('radio', { name: /^Attacked/ }).focus();
+	await page.keyboard.press('ArrowDown');
+	await expect(score).toContainText(/CVSS-BT/);
+	await expect(vector).toHaveValue(/\/E:P$/);
+	await button(page, 'Copy score and vector').click();
+	expect(await clipboard()).toMatch(/^CVSS 4\.0: \d\.\d \(\w+\)\nCVSS:4\.0\/AV:N.*\/E:P$/);
+	await layout(page);
+
+	// Pasting another version switches to it.
+	await vector.fill('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N/E:F/RL:O/RC:C');
+	await expect(page.getByRole('radio', { name: 'CVSS 3.1' })).toBeChecked();
+	await expect(score).toContainText('7.0');
+	await expect(score).toContainText('Base Score 7.5 · Temporal Score 7.0');
+	await expect(page.locator('pre')).toContainText(
+		'- Can the attacker read data? Everything, or what matters most.'
+	);
+	await layout(page);
+	await vector.fill('CVSS:3.1/AV:N');
+	await expect(page.getByRole('alert')).toHaveText(
+		'The vector isn’t complete. Missing: AC, PR, UI, S, C, I, A'
+	);
+	await expect(score).toContainText('7.0');
+
+	await expect(page).toHaveURL(/vector=CVSS%3A3\.1%2FAV%3AN/);
+	await page.reload();
+	await expect(score).toContainText('7.0');
+	await button(page, 'Reset').click();
+	await expect(score).toContainText('0.0');
+	await button(page, 'Try a sample').click();
+	await expect(
+		page.getByText('This is Heartbleed (CVE-2014-0160), as FIRST scores it.')
+	).toBeVisible();
+});

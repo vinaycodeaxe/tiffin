@@ -212,6 +212,12 @@
 			license: 'Unicode-3.0',
 			use: 'Phishing link checker'
 		},
+		{
+			name: 'CVSS v4.0 calculator',
+			by: 'FIRST.Org, Inc., Red Hat & contributors',
+			license: 'BSD-2-Clause',
+			use: 'CVSS calculator'
+		},
 		{ name: 'Geist & Geist Mono', by: 'Vercel', license: 'OFL-1.1', use: 'Interface type' },
 		{
 			name: 'Atkinson Hyperlegible Next',

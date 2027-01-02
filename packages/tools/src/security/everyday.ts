@@ -98,3 +98,32 @@ export const subnet = defineTool({
 		]
 	}
 });
+
+export const cvss = defineTool({
+	id: 'security.cvss',
+	version: 1,
+	title: 'CVSS calculator',
+	summary: 'Score how serious a software weakness is, with every choice in plain words.',
+	category: 'security',
+	keywords: ['cvss calculator', 'cvss 4.0 calculator', 'cvss 3.1 calculator', 'cvss score', 'cvss vector', 'vulnerability score', 'vulnerability severity', 'severity rating', 'cve score', 'base score', 'environmental score', 'security report', 'pentest report'],
+	icon: 'thermometer',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'cvss',
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'CVSS 4.0 and 3.1 calculator — score, severity and vector',
+		answer: 'Answer a few questions in plain words, and get the score, the severity and the vector of CVSS 4.0 or 3.1. Or paste a vector to see what it means. The scores are the same as those of FIRST, which looks after CVSS.',
+		steps: ['Choose the version, and answer the questions about the attack and the harm.', 'If you like, add what’s known today and what’s special in your own systems.', 'Copy the score with its vector, or the text for a report.'],
+		limits: ['A score says how serious a weakness is, not how likely an attack on you is.', 'Version 2 isn’t supported. Vectors of version 3.0 are scored as 3.1.'],
+		faq: [
+			{ q: 'What does a CVSS score mean?', a: 'It goes from 0 to 10. Up to 3.9 is low, up to 6.9 medium, up to 8.9 high, and from 9.0 on critical. Two weaknesses with the same score can still need very different things from you.' },
+			{ q: 'Should I use CVSS 4.0 or 3.1?', a: 'Use 4.0 for new reports, as it separates the harm to the weak system from the harm to others. Use 3.1 where your customer or a list asks for it. The two scores can’t be converted into each other.' },
+			{ q: 'Which value do I choose if I’m not sure?', a: 'Assume an attacker who knows the system well, and the worst that can reasonably happen. That’s how FIRST describes the base score.' }
+		]
+	}
+});
