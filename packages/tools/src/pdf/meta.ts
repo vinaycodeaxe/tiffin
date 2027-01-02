@@ -45,7 +45,7 @@ export const layout = defineTool({
 	seo: {
 		title: 'Change PDF page size to A4, A3 or Letter, or add margins',
 		answer: 'Fit each page proportionally to A3, A4, A5, US Letter or US Legal, or keep its paper size and make space for binding.',
-		steps: ['Choose an unsigned PDF.', 'Set the margins and binding edge. Portrait and landscape pages keep their orientation.', 'Preview all pages from the reopened print copy, then download.'],
+		steps: ['Choose a PDF.', 'Set the margins and binding edge. Portrait and landscape pages keep their orientation.', 'Preview all pages from the reopened print copy, then download.'],
 		limits: [reviewLimit, 'Print copy only. Comments and interactive features are not included. This is not redaction.']
 	}
 });
@@ -61,7 +61,7 @@ export const embeddedImages = defineTool({
 	ui: 'pdf-images',
 	seo: {
 		title: 'Extract images from a PDF at their original size',
-		answer: 'Save supported image objects from an unsigned PDF at their embedded pixel dimensions. JPEG streams stay intact; raw or Flate samples become PNGs.',
+		answer: 'Save supported image objects from a PDF at their embedded pixel dimensions. JPEG streams stay intact; raw or Flate samples become PNGs.',
 		steps: ['Open a PDF and choose a total size limit.', 'Extract images, then review dimensions, referenced pages and any skipped objects.', 'Download the pictures you want.'],
 		limits: [reviewLimit, '8-bit DeviceRGB or DeviceGray image objects only. Inline images and masks are not extracted. Images may contain hidden areas or original metadata.']
 	}
@@ -196,7 +196,7 @@ export const pages = defineTool({
 			help: 'Enter page numbers, ranges, “odd” or “even”. For reorder, list the new order, e.g. 3,1,2. Repeated numbers count once.',
 			showIf: { param: 'operation', equals: ['rotate', 'delete', 'extract', 'reorder', 'duplicate'] }
 		},
-		{ id: 'copies', label: 'Extra copies per selected page', type: 'number', default: 1, min: 1, max: 10, showIf: { param: 'operation', equals: 'duplicate' }, help: 'Copies follow each selected page. Use an unlocked, unsigned PDF up to 25 MB and 100 pages.' },
+		{ id: 'copies', label: 'Extra copies per selected page', type: 'number', default: 1, min: 1, max: 10, showIf: { param: 'operation', equals: 'duplicate' }, help: 'Copies follow each selected page. Use an unlocked PDF up to 25 MB and 100 pages.' },
 		{
 			id: 'angle',
 			label: 'Rotate by',
@@ -332,7 +332,7 @@ export const split = defineTool({
 		limits: [
 			'Pages stay whole. If one page alone is over the size limit, it becomes a file of its own and the results say so.',
 			'Links within a file keep working. Bookmarks, fillable form fields and attachments aren’t carried over.',
-			'Use an unsigned PDF. Files split from a password-protected PDF are saved without its password.',
+			'Files split from a password-protected PDF are saved without its password.',
 			'Up to 1,000 files at a time.'
 		],
 		faq: [
@@ -540,7 +540,7 @@ export const stamp = defineTool({
 		},
 		{ id: 'start', label: 'Start at', type: 'number', default: 1, min: 0, max: 100000, advanced: true },
 		{ id: 'watermark', label: 'Watermark text', type: 'text', default: '', placeholder: 'e.g. CONFIDENTIAL' },
-		{ id: 'header', label: 'Page header', type: 'text', default: '', placeholder: 'e.g. Report · {date}', help: 'One line. Use {date}, {page}, {pages}, {seq} or {bates}. Custom fields need an unsigned, unlocked PDF up to 25 MB and 100 pages.' },
+		{ id: 'header', label: 'Page header', type: 'text', default: '', placeholder: 'e.g. Report · {date}', help: 'One line. Use {date}, {page}, {pages}, {seq} or {bates}. Custom fields need an unlocked PDF up to 25 MB and 100 pages.' },
 		{ id: 'footer', label: 'Page footer', type: 'text', default: '', placeholder: 'e.g. CASE-{bates}', help: 'Sequence and Bates numbers use Start at. Set the date and padding in More options.' },
 		{ id: 'date', label: 'Date for {date}', type: 'text', default: '', placeholder: 'YYYY-MM-DD', advanced: true, help: 'Blank uses the local date when run.' },
 		{ id: 'digits', label: 'Minimum Bates digits', type: 'number', default: 6, min: 1, max: 12, advanced: true },
@@ -551,7 +551,7 @@ export const stamp = defineTool({
 	seo: {
 		title: 'Add page numbers and watermarks to a PDF',
 		answer: 'Choose where PDF page numbers appear and which number to start with. Add a diagonal text watermark or put dates and Bates numbers in headers and footers.',
-		steps: ['Drop an unsigned PDF.', 'Choose the number style or watermark. Optionally add a header or footer such as “Record {bates} · {date}”.', 'Press “{tool}” and save the result.'],
+		steps: ['Drop a PDF.', 'Choose the number style or watermark. Optionally add a header or footer such as “Record {bates} · {date}”.', 'Press “{tool}” and save the result.'],
 		limits: ['Watermarks in Latin and India’s scripts (Hindi, Marathi, Bengali, Tamil, Telugu and more); the first in a script downloads its font once, then it works offline. Emoji aren’t supported.']
 	}
 });
@@ -668,12 +668,18 @@ export const compress = defineTool({
 		lead: 'Choose 100 KB, 200 KB, 500 KB or 1 MB, or type your own limit. Keep signed originals.',
 		answer: 'Set a target like 200 KB or 2 MB for a scanned certificate or photo-heavy PDF. Check the final size: the compressed copy may still exceed your limit.',
 		steps: [
-			'Choose an unsigned PDF. Keep digitally signed originals: rewriting a PDF can invalidate its signature.',
+			'Choose a PDF. If it’s digitally signed, keep the original, too: in a smaller copy, the signature can’t be verified any more.',
 			'Choose 100 KB, 200 KB, 500 KB or 1 MB. For another limit, choose “Fit a target size (KB)” under Compression and type it.',
 			'Select “Compress PDF”. Check the final size and zoom in on small print before submitting the copy.'
 		],
 		limits: ['Mostly text? There may be little to shrink. For a large scan, try scanning at a lower resolution if the form allows it.'],
-		faq: [{ q: 'Will text stay selectable?', a: 'Existing text stays selectable. A picture of text is still a picture; use OCR PDF to make a scan searchable.' }]
+		faq: [
+			{
+				q: 'Can I compress a digitally signed PDF?',
+				a: 'Yes. The smaller copy looks the same. But a digital signature fits only the exact original file, so it can’t be verified in the copy any more. If somebody has to check the signature, give them the original.'
+			},
+			{ q: 'Will text stay selectable?', a: 'Existing text stays selectable. A picture of text is still a picture; use OCR PDF to make a scan searchable.' }
+		]
 	}
 });
 
@@ -1308,7 +1314,7 @@ export const duplex = defineTool({
 		title: 'Merge front and back scans — interleave two PDFs',
 		answer: 'Reassemble a two-sided scan from separate front and back PDFs. Preview the order and reverse the backs if the scanner read them last page first.',
 		steps: ['Choose the fronts PDF and the backs PDF.', 'Check the alternating pages. If the stacks differ, decide what to do with unpaired pages.', 'Download a new PDF with the page order checked.'],
-		limits: [reviewLimit, 'Use unsigned scans. Document-level bookmarks, forms and attachments may not carry over.']
+		limits: [reviewLimit, 'Document-level bookmarks, forms and attachments may not carry over.']
 	}
 });
 
@@ -1334,7 +1340,7 @@ export const annotate = defineTool({
 		title: 'Annotate a PDF — highlight, draw and write on it',
 		answer: 'Mark up PDF pages with highlights, freehand strokes and text notes. Undo mistakes and review the marked copy before downloading it.',
 		steps: ['Choose a PDF and a page.', 'Drag to highlight or draw. For a note, type a line and choose its position.', 'Select Review PDF, check the reopened copy and download it.'],
-		limits: [reviewLimit, 'Signed PDFs are check-only. Marks are painted onto the copy, not editable comments or redactions. Underlying text remains.', 'Up to 200 marks. Notes support Latin and Indian scripts; the first use of a script loads its local font files.']
+		limits: [reviewLimit, 'Marks are painted onto the copy, not editable comments or redactions. Underlying text remains.', 'Up to 200 marks. Notes support Latin and Indian scripts; the first use of a script loads its local font files.']
 	}
 });
 
@@ -1376,7 +1382,7 @@ export const formMaker = defineTool({
 	seo: {
 		title: 'Create a fillable PDF form',
 		answer: 'Turn a flat PDF into a form people can fill in. Place text boxes, long answers, tick boxes, single choices and drop-downs, name them, mark the required ones and set the order of the Tab key.',
-		steps: ['Choose an unsigned PDF, such as a printed form saved from Word.', 'Let Tiffin find the empty boxes and lines, or place fields yourself by mouse, touch or keyboard.', 'Name each field, check the order and make the form.', 'Download it and try it once in your PDF reader.'],
+		steps: ['Choose a PDF, such as a printed form saved from Word.', 'Let Tiffin find the empty boxes and lines, or place fields yourself by mouse, touch or keyboard.', 'Name each field, check the order and make the form.', 'Download it and try it once in your PDF reader.'],
 		limits: [
 			reviewLimit,
 			'Up to 400 fields. Calculations, scripts, buttons and signature fields aren’t included.',
@@ -1433,7 +1439,7 @@ export const printColours = defineTool({
 		limits: [
 			'Colours are changed inside the PDF, not painted over, so text stays text. A scan stays a picture.',
 			'Black and white leaves text and lines in black and large areas white with an outline. Pictures become grey.',
-			'Signed PDFs can’t be changed without breaking the signature. Rare colour effects may keep their colours; the result says how many.'
+			'Rare colour effects may keep their colours; the result says how many.'
 		],
 		faq: [{ q: 'Is a greyscale copy cheaper to print?', a: 'Many print shops charge colour prices for every page with any colour on it. With “Keep photos in colour” off, a greyscale copy uses only shades of grey.' }]
 	}
@@ -1453,7 +1459,7 @@ export const letterhead = defineTool({
 		answer: 'Place the pages of a PDF on a letterhead from another PDF or a picture. Put it behind or in front of the content, use a plainer sheet from page two on, and see every page before you download.',
 		steps: ['Choose the letter or invoice as a PDF.', 'Choose your letterhead: a PDF, PNG, JPEG or WebP.', 'Set where it goes and what the following pages get, check the preview and download.'],
 		limits: [
-			'Unlocked, unsigned PDFs up to 50 MB and 500 pages. The letterhead can be up to 25 MB.',
+			'Unlocked PDFs up to 50 MB and 500 pages. The letterhead can be up to 25 MB.',
 			'The letterhead is fitted to each page without stretching it. The page’s own text, links, form fields and bookmarks stay as they are.',
 			'If a page is a scan, a letterhead behind it can’t be seen. Put it in front or let white areas show through.'
 		]
@@ -1472,9 +1478,9 @@ export const bookmarks = defineTool({
 	seo: {
 		title: 'Add and edit PDF bookmarks',
 		answer: 'Give a long PDF a list of contents that readers show beside the pages. Add, rename, move, nest and delete bookmarks, paste an indented list with page numbers, or start from the document’s own headings.',
-		steps: ['Choose an unsigned PDF.', 'Edit the list with the buttons or the keyboard, or paste your own.', 'Check where each bookmark leads and download the copy.'],
+		steps: ['Choose a PDF.', 'Edit the list with the buttons or the keyboard, or paste your own.', 'Check where each bookmark leads and download the copy.'],
 		limits: [
-			'Unlocked, unsigned PDFs up to 100 MB and 3,000 pages, with up to 5,000 bookmarks.',
+			'Unlocked PDFs up to 100 MB and 3,000 pages, with up to 5,000 bookmarks.',
 			'Bookmarks you don’t change keep the exact place, colour and style they had. New ones lead to the top of a page.',
 			'Headings are found by their size, so check the suggestions. Scanned pages have no text to find; run OCR PDF first.'
 		],

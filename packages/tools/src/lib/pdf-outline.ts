@@ -7,7 +7,8 @@ import { phrase, ToolError, type TFile } from '@tiffin/core';
 import { loadUnlockedPdf, PDF_MIME, savePdf } from './pdf';
 import { displayToPdf, visiblePage } from './pdf-edit';
 import { textRuns, type PageText } from './pdf-form';
-import { requireEditable, type ReviewPdf } from './pdf-review';
+import type { ReviewPdf } from './pdf-review';
+import { flattenSignatures } from './pdf-signatures';
 import { bytesOf, makeFile, throwIfAborted, u8Part } from './util';
 
 const n = PDFName.of;
@@ -359,9 +360,9 @@ export function settleBookmarks(list: readonly Bookmark[], untitled: string): Bo
 
 /** Writes to a fresh copy, then reads the result again to make sure every bookmark is there and leads where it should. */
 export async function saveBookmarks(pdf: ReviewPdf, list: readonly Bookmark[], show: boolean, name: string, signal: AbortSignal): Promise<TFile> {
-	requireEditable(pdf);
 	const doc = await loadUnlockedPdf(await bytesOf(pdf.file), pdf.file.name);
 	throwIfAborted(signal);
+	await flattenSignatures(doc);
 	const pages = doc.getPageCount();
 	writeBookmarks(doc, list, show);
 	const bytes = await savePdf(doc);

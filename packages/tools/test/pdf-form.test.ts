@@ -138,13 +138,10 @@ describe('PDF form maker', () => {
 		expect(fieldProblems(typing.map((f) => (f.group === 'b' ? { ...f, name: 'Q10' } : f))).size).toBe(0);
 	});
 
-	it('refuses signed and XFA forms, empty lists and cancelled work', async () => {
+	it('refuses XFA forms, empty lists and cancelled work', async () => {
 		const xfa = await blankDoc();
 		xfa.catalog.set(n('AcroForm'), xfa.context.obj({ Fields: [], XFA: PDFString.of('<xdp/>') }));
 		await expect(build(xfa, [field('text', 'Name')])).rejects.toThrow(/XFA/);
-		const signed = await blankDoc();
-		signed.context.register(signed.context.obj({ Type: 'Sig', ByteRange: [0, 1, 3, 8] }));
-		await expect(build(signed, [field('text', 'Name')])).rejects.toThrow(/signed/);
 		await expect(build(await blankDoc(), [])).rejects.toThrow(/at least one/);
 		await expect(makeForm(await open(await blankDoc()), [field('text', 'Name')], true, 'x.pdf', AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
 	});

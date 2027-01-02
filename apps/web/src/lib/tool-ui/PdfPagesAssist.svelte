@@ -106,8 +106,8 @@
 		void (async () => {
 			try {
 				if (review) {
-					const { reviewPdf, requireEditable } = await import('@tiffin/tools/lib/pdf-review');
-					requireEditable(await reviewPdf(f, controller.signal));
+					const { reviewPdf } = await import('@tiffin/tools/lib/pdf-review');
+					await reviewPdf(f, controller.signal);
 				}
 				doc = await openPdfjs(
 					new Uint8Array(await f.blob.arrayBuffer()),

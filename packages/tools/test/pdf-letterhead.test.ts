@@ -217,15 +217,13 @@ describe('PDF letterhead', () => {
 		expect(latin(doc.getPage(0))).toMatch(/400 0 0 200 0 200 cm/);
 	});
 
-	it('explains empty choices, bad ranges, signed files and missing pages', async () => {
+	it('explains empty choices, bad ranges and missing pages', async () => {
 		const { letterhead, letter } = await pair();
 		const stationery = { source: { pdf: letterhead, page: 0 }, spot: 'page' } as const;
 		await expect(put(letter, { first: null, next: null })).rejects.toThrow(/Choose a letterhead/);
 		await expect(put(letter, { first: null, next: stationery })).rejects.toThrow(/None of these pages/);
 		await expect(put(letter, { first: stationery, next: null, pages: '9' })).rejects.toThrow();
 		await expect(put(letter, { first: { source: { pdf: letterhead, page: 4 }, spot: 'page' }, next: null })).rejects.toThrow(/doesn’t have that page/);
-		letter.context.register(letter.context.obj({ Type: 'Sig', ByteRange: [0, 1, 3, 8] }));
-		await expect(put(letter, { first: stationery, next: null })).rejects.toThrow(/signed/);
 	});
 });
 

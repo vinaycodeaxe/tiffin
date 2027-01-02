@@ -2,6 +2,7 @@ import { phrase, renameFile, ToolError, uiLabel, type RunFn } from '@tiffin/core
 import { PDF_MIME } from '../lib/pdf';
 import type { PrintMode } from '../lib/pdf-colours';
 import { printColours } from '../lib/pdf-print-colours';
+import { SIGNED_COPY } from '../lib/pdf-review';
 import { bool, bytesOf, explained, makeFile, str, u8Part } from '../lib/util';
 
 export function printOptions(params: Record<string, unknown>) {
@@ -33,5 +34,6 @@ export const run: RunFn = async (files, params, ctx) => {
 	if (report.kept.length) ctx.log(phrase('{count} page(s) couldn’t be read well enough to change and stay as they were', { count: report.kept.length }));
 	if (report.photos) ctx.log(phrase('{count} photo(s) kept as they were', { count: report.photos }));
 	if (report.unchanged) ctx.log(phrase('{count} picture(s) or effect(s) couldn’t be changed and keep their colours', { count: report.unchanged }));
+	if (report.signed) ctx.log(SIGNED_COPY, true);
 	return [makeFile(renameFile(file.name, { suffix: 'print' }), PDF_MIME, u8Part(bytes))];
 };

@@ -9,7 +9,7 @@ export interface JobHooks {
 	signal: AbortSignal;
 	/** As in RunContext. */
 	onProgress: (fraction: number, message?: UiMessage, stage?: 'prepare') => void;
-	onLog: (message: UiMessage) => void;
+	onLog: (message: UiMessage, important?: boolean) => void;
 	/** Something to look at while waiting. Whoever gets a picture closes it. */
 	onShow?: (look: Look) => void;
 	/** The job has to wait for its turn, as others are at work. */
@@ -78,7 +78,7 @@ export interface PipelineEvents {
 	 */
 	onStep?: (stepIndex: number, phase: 'start' | 'done' | 'skipped' | 'failed', tool: ToolMeta) => void;
 	onProgress?: (progress: StepProgress) => void;
-	onLog?: (message: UiMessage) => void;
+	onLog?: (message: UiMessage, important?: boolean) => void;
 	/**
 	 * A step didn't run on files that came to it. It may have been there to protect them, so that has to show. A newer
 	 * warning with the same `id` replaces it.
@@ -349,7 +349,7 @@ export async function runPipeline(
 					if (!stage) done = Math.min(1, fraction);
 					tick(message, stage && fraction);
 				},
-				onLog: (m) => events.onLog?.(m),
+				onLog: (...line) => events.onLog?.(...line),
 				onShow: events.onShow
 			});
 			done = 1;
@@ -464,7 +464,7 @@ export async function runPipeline(
 								tell();
 								tick(k, message);
 							},
-							onLog: (m) => events.onLog?.(m),
+							onLog: (...line) => events.onLog?.(...line),
 							onShow: events.onShow
 						});
 						out.push(...made);

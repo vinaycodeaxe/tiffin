@@ -2,8 +2,8 @@
  * PDF streams and the operators inside page content. Operators come with their place in the stream, so a tool
  * can change the few it cares about and copy every other byte as it was.
  */
-import { decodePDFRawStream, PDFArray, PDFDict, PDFName, PDFNumber, PDFObjectParser, PDFStream, type PDFContext, type PDFObject } from '@cantoo/pdf-lib';
-import { inflateSync, Unzlib, unzlibSync } from 'fflate';
+import { decodePDFRawStream, PDFArray, PDFDict, PDFName, PDFNumber, PDFObjectParser, PDFRawStream, PDFStream, type PDFContext, type PDFObject, type PDFPageLeaf, type PDFRef } from '@cantoo/pdf-lib';
+import { inflateSync, Unzlib, unzlibSync, zlibSync } from 'fflate';
 import { unpredict } from './pdf-pixels';
 
 const n = PDFName.of;
@@ -510,6 +510,25 @@ export function isolateContent(bytes: Uint8Array): Uint8Array | undefined {
 	// Some files restore more often than they save, which would undo ours.
 	return joinBytes([new TextEncoder().encode('q\n'.repeat(1 - lowest)), closeContent(bytes), new TextEncoder().encode('Q\n')]);
 }
+
+/** A new stream with these bytes. */
+export const pack = (context: PDFContext, bytes: Uint8Array): PDFRef =>
+	context.register(PDFRawStream.of(context.obj({ Filter: 'FlateDecode' }), zlibSync(bytes, { level: 6 })));
+
+/** Draws on top of a page, in the state that pages begin with, whatever its own content leaves behind. */
+export function drawOver(page: PDFPageLeaf, drawing: Uint8Array): void {
+	const { context } = page;
+	const original = page.Contents();
+	const { bytes, whole, missing } = joinContents(original);
+	const apart = whole && !missing ? isolateContent(bytes) : undefined;
+	const own = original instanceof PDFArray ? original.asArray() : original ? [page.get(PDFName.Contents)!] : [];
+	const line = (text: string) => new TextEncoder().encode(text);
+	const contents = apart ? [pack(context, joinBytes([apart, drawing]))] : [pack(context, line('q\n')), ...own, pack(context, joinBytes([line('\nQ\n'), drawing]))];
+	page.set(PDFName.Contents, context.obj(contents as never));
+}
+
+/** A dictionary to change, as pages and forms can share theirs. Empty if there is none. */
+export const copyOf = (dict: PDFObject | undefined, context: PDFContext): PDFDict => PDFDict.fromMapWithContext(new Map(dict instanceof PDFDict ? dict.entries() : []), context);
 
 /** Where the names that go with an operator are looked up. */
 const GROUPS: Record<string, string> = { Do: 'XObject', Tf: 'Font', cs: 'ColorSpace', CS: 'ColorSpace', scn: 'Pattern', SCN: 'Pattern', sh: 'Shading', gs: 'ExtGState', BDC: 'Properties', DP: 'Properties' };
