@@ -139,8 +139,117 @@ it('finds lines, and makes lists of addresses that don’t lock anybody out', as
 	expect((await find('', 'attempts')).lines).toHaveLength(3);
 	// The stranger signed in, so a list for a firewall can't know that it wasn't the owner.
 	expect(logs.blockList({ from: 'attempts', least: 1, as: 'nginx' })).toEqual({ text: 'deny 203.0.113.99;\n', count: 1, left: 1 });
-	expect(logs.blockList({ from: 'failures', least: 20, as: 'ufw' }).text.split('\n')[0]).toMatch(/^ufw insert 1 deny from 198\.51\.100\.21\d$/);
+	expect(logs.blockList({ from: 'failures', least: 20, as: 'ufw' }).text.split('\n')[0]).toMatch(/^ufw prepend deny from 198\.51\.100\.21\d$/);
 	expect(logs.blockList({ from: 'failures', least: 1000, as: 'plain' })).toEqual({ text: '', count: 0, left: 0 });
+});
+
+/** Lines of a web server, each from an address, at a minute of a day, with a request, an answer and a browser. */
+const asked = (from: string, minute: number, request: string, status: number, agent = 'Mozilla/5.0 Firefox/144.0', size = 5000 + (minute % 97)) => {
+	const time = new Date(Date.UTC(2026, 0, 2) + minute * 60_000);
+	return `${from} - - [${String(time.getUTCDate()).padStart(2, '0')}/Jan/2026:${time.toISOString().slice(11, 19)} +0000] "${request} HTTP/1.1" ${status} ${size} "-" "${agent}"`;
+};
+const many = (count: number, line: (i: number) => string) => Array.from({ length: count }, (_, i) => line(i));
+
+it('blocks who guesses passwords, and not the owner, visitors and search engines', async () => {
+	const ordinary = [
+		// The owner signs in and writes. The editor saves the draft again and again.
+		asked('203.0.113.10', 1, 'POST /wp-login.php', 302),
+		...many(40, (i) => asked('203.0.113.10', 2 + i, 'POST /wp-admin/admin-ajax.php', 200)),
+		// Visitors: a theme that counts, with an answer for those who may not.
+		...many(12, (i) => asked('203.0.113.11', i, 'POST /wp-admin/admin-ajax.php', i % 2 ? 400 : 403)),
+		...many(30, (day) => asked('203.0.113.12', day * 1440, 'POST /wp-login.php', 302)),
+		...many(12, (i) => asked('203.0.113.13', i, 'POST /admin/articles/save', 200)),
+		...many(6, (i) => asked('66.249.66.1', i, 'GET /wp-admin/admin-ajax.php', 200, 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)')),
+		// A search engine follows links to what an intruder once put there.
+		...many(9, (i) => asked('66.249.66.2', i, `GET /wp-content/uploads/${i}.php`, 404, 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)')),
+		// A mailbox at work: signed out, and the admin page while the server was down.
+		...many(20, (i) => asked('203.0.113.14', i, 'GET /owa/service.svc', i % 2 ? 440 : 401)),
+		...many(8, (i) => asked('203.0.113.15', i, 'GET /wp-admin/', 502))
+	];
+	// An office with 15 people who sign in each morning.
+	const office = many(15, (i) => asked('203.0.113.16', i * 20, 'POST /login', 302)).concat(many(400, (i) => asked('203.0.113.16', i, `GET /orders/${i}`, 200)));
+	const guessers: [from: string, request: string, status: number][] = [
+		['198.51.100.1', 'POST /wp-login.php', 200],
+		['198.51.100.2', 'POST /xmlrpc.php', 200],
+		['198.51.100.3', 'POST /login', 401],
+		['198.51.100.4', 'POST /administrator/index.php', 303],
+		['198.51.100.5', 'POST /phpmyadmin/index.php?route=/', 200],
+		['198.51.100.6', 'POST /webmail/?_task=login', 401],
+		['198.51.100.7', 'POST /owa/auth.owa', 302],
+		['198.51.100.8', 'POST /remote/logincheck', 200],
+		['198.51.100.9', 'POST /login_check', 302],
+		['198.51.100.10', 'POST /admin/index.php?route=common/login', 200],
+		['198.51.100.11', 'POST /%77p-login.php', 200],
+		['198.51.100.12', 'GET /wp-login.php', 404]
+	];
+	// From 23:55 to 0:07, so that no day has ten of them.
+	const logs = await open(file('access.log', [...ordinary, ...office, ...guessers.flatMap(([from, request, status]) => many(12, (i) => asked(from, 1435 + i, request, status)))].join('\n')));
+	expect(logs.blockList({ from: 'attempts', least: 5, as: 'plain' }).text.trim().split('\n').sort()).toEqual(guessers.map(([from]) => from).sort());
+	// The office is worth a look, but nothing for a firewall.
+	expect((finding(logs, 'posts') as { list: unknown[]; count: number }).count).toBe(guessers.length);
+	expect(rows(logs, 'attempts', 'attempts').filter(({ guessing }) => guessing).map(({ from }) => from)).toContain('203.0.113.16');
+	for (const quiet of [10, 11, 12, 13, 14, 15]) expect(rows(logs, 'attempts', 'attempts', `203.0.113.${quiet}`), String(quiet)).toEqual([]);
+	// Calling itself Googlebot once doesn't help.
+	const mixed = await open(file('access.log', many(9, (i) => asked('198.51.100.20', i, `GET /${i}/.env`, 404, i ? 'curl/8' : 'Googlebot/2.1')).join('\n')));
+	expect(mixed.blockList({ from: 'attempts', least: 8, as: 'plain' })).toEqual({ text: '198.51.100.20\n', count: 1, left: 0 });
+	expect((await mixed.find({ text: '', only: 'attempts' }, 1, {})).count).toBe(9);
+});
+
+it('writes rules that Nginx and ufw take, also for addresses in the newer form', async () => {
+	const logs = await open(file('access.log', ['::ffff:203.0.113.5', '2001:db8::5'].flatMap((from) => many(8, (i) => asked(from, i, 'GET /.env', 404))).join('\n')));
+	expect(logs.blockList({ from: 'attempts', least: 5, as: 'nginx' }).text).toBe('deny 203.0.113.5;\ndeny 2001:db8::5;\n');
+	expect(logs.blockList({ from: 'attempts', least: 5, as: 'ufw' }).text).toBe('ufw prepend deny from 203.0.113.5\nufw prepend deny from 2001:db8::5\n');
+});
+
+it('takes the address that the SSH server wrote, and not one that a stranger put into his name', async () => {
+	const trick = 'x from 192.0.2.77 port 22 ssh2';
+	const key = 'RSA SHA256:abc';
+	const blocked = async (...messages: string[]) => {
+		const logs = await open(file('auth.log', messages.flatMap((message) => many(8, (i) => `Jan  2 12:00:${String(i).padStart(2, '0')} web1 sshd[${i}]: ${message.replaceAll('#', String(4000 + i))}`)).join('\n')));
+		return [logs.blockList({ from: 'failures', least: 5, as: 'plain' }).text, logs.overview.ssh!.failed];
+	};
+	const real = ['203.0.113.5\n', 8];
+	expect(await blocked(`Failed password for invalid user ${trick} from 203.0.113.5 port # ssh2`)).toEqual(real);
+	expect(await blocked(`Failed publickey for invalid user ${trick}: ${key} from 203.0.113.5 port # ssh2: ${key}`)).toEqual(real);
+	expect(await blocked(`Invalid user ${trick} from 203.0.113.5 port #`, `Connection closed by invalid user ${trick} 203.0.113.5 port # [preauth]`)).toEqual(real);
+	for (const key of ['RSA-CERT SHA256:abc ID', 'RSA-CERT ID']) expect(await blocked(`Failed publickey for root from 203.0.113.5 port # ssh2: ${key} anna (serial 0) CA RSA SHA256:def`)).toEqual(real);
+	// A certificate's name comes after the address. With a second one in it, neither is sure.
+	expect(await blocked(`Failed publickey for root from 203.0.113.5 port # ssh2: RSA-CERT SHA256:abc ID ${trick} (serial 0) CA RSA SHA256:def`)).toEqual(['', 8]);
+});
+
+it('reads sign-ins on routers, whose small SSH server has words of its own', async () => {
+	const at = (i: number, message: string) => `Jan  2 12:${String(i).padStart(2, '0')}:00 router dropbear[${i}]: ${message}`;
+	const logs = await open(file('messages', [...many(30, (i) => at(i, `Login attempt for nonexistent user from 203.0.113.8:${5000 + i}`)), at(31, "Pubkey auth succeeded for 'root' with ssh-ed25519 key SHA256:abc from 198.51.100.4:5001"), at(32, "Pubkey auth succeeded for 'anna' with key sha1!! ab:cd from 198.51.100.5:5002")].join('\n')));
+	expect(logs.blockList({ from: 'failures', least: 5, as: 'plain' }).text).toBe('203.0.113.8\n');
+	expect(rows(logs, 'users', 'failed')).toMatchObject([{ failed: 30, unknown: true }]);
+	expect(rows(logs, 'signIns', 'time')).toMatchObject([{ user: 'anna', how: 'pubkey', key: 'ab:cd' }, { user: 'root', key: 'SHA256:abc' }]);
+});
+
+it('compares only sizes that are known, and never calls a find nothing without them', async () => {
+	const paths = ['/web.config.bak', '/backup.zip', '/.git/config', '/uploads/shell.aspx', '/db.sql'];
+	const iis = ['#Fields: date time cs-method cs-uri-stem c-ip sc-status', ...paths.map((path, i) => `2026-01-02 11:00:0${i} GET ${path} 203.0.113.5 200`)];
+	const kinds = (logs: ServerLogs) => logs.overview.findings.map(({ kind, count }) => [kind, count]);
+	const logs = await open(file('u_ex.log', iis.join('\n')));
+	expect(kinds(logs)).toEqual([['answered', 5], ['attempts', 5]]);
+	expect((finding(logs, 'answered') as { list: { size: number }[] }).list[0]!.size).toBe(-1);
+	expect((await logs.lists.answered.table({ search: '/.git', sort: '', down: true }, true).text()).split('\r\n')[1]).toContain(',200,,');
+	expect(kinds(await open(file('access.log', paths.map((path, i) => asked('203.0.113.5', i, `HEAD ${path}`, 200, '-', 0)).join('\n'))))).toEqual([['answered', 5], ['attempts', 5]]);
+	// The same file in four folders has the same size because it's there four times.
+	expect(kinds(await open(file('access.log', ['', '/blog', '/shop', '/wiki'].map((folder, i) => asked('203.0.113.5', i, `GET ${folder}/.git/HEAD`, 200, '-', 23)).join('\n'))))).toEqual([['answered', 4], ['attempts', 4]]);
+	// A page that's run and says nothing gave nothing away.
+	expect(kinds(await open(file('access.log', asked('203.0.113.5', 1, 'GET /wp-config.php', 200, '-', 0))))).toEqual([['attempts', 1]]);
+});
+
+it('reads requests by people with odd names, and lines with impossible times', async () => {
+	const line = (user: string, path: string) => `203.0.113.5 - ${user} [02/Jan/2026:12:01:00 +0100] "GET ${path} HTTP/1.1" 200 1234 "-" "x"`;
+	const logs = await open(file('access.log', [line('[', '/.env'), line('[ab/', '/db.sql'), line('[01/Jan/2020:00:00:00 +0000] \\"', '/backup.zip')].join('\n')));
+	expect(finding(logs, 'answered')).toMatchObject({ count: 3 });
+	expect(logs.overview).toMatchObject({ strange: [], start: Date.UTC(2026, 0, 2, 12, 1) });
+	// One broken time used to end everything, or to make the log 2,000 years long.
+	const real = '{"status":200,"uri":"/","ts":"2026-01-02T12:00:00Z"}';
+	for (const ts of ['1e999', '-1e300', '"0001-01-01T00:00:00Z"']) expect((await open(file('a.json', [real, real, `{"status":200,"uri":"/","ts":${ts}}`].join('\n')))).overview, ts).toMatchObject({ start: Date.UTC(2026, 0, 2, 12), end: Date.UTC(2026, 0, 2, 12), web: { timeline: { all: [2] } } });
+	const journal = (time: string) => JSON.stringify({ __REALTIME_TIMESTAMP: time, SYSLOG_IDENTIFIER: 'sshd', MESSAGE: 'Failed password for root from 203.0.113.5 port 5 ssh2' });
+	expect((await open(file('j.json', [journal('1767355200000000'), journal('1767355200000000'), journal('x')].join('\n')))).overview).toMatchObject({ ssh: { failed: 2 }, end: 1_767_355_200_000, strange: [journal('x')] });
 });
 
 it('reads packed, joined and two-byte files, and names those that aren’t logs', async () => {
@@ -151,6 +260,12 @@ it('reads packed, joined and two-byte files, and names those that aren’t logs'
 	expect(logs.overview.web!.count).toBe(9);
 	expect(left).toMatchObject([{ values: { name: 'letter.txt' } }]);
 	await expect(open(file('letter.txt', 'Dear Anna,'))).rejects.toThrow('isn’t a log that this page knows');
+	// JSON whose requests are somewhere else isn't a log without warning signs.
+	const other = file('app.json', `${'{"req":{"method":"GET","url":"/.env"},"res":{"statusCode":200}}\n'.repeat(3)}{"req`);
+	await expect(open(other)).rejects.toThrow('isn’t a log that this page knows');
+	const two = await ServerLogs.open([other, file('access.log', line.repeat(2))], {});
+	expect([two.logs.overview.web!.count, two.logs.overview.files.length, two.logs.overview.strange.length, two.left.length]).toEqual([2, 1, 0, 1]);
+	expect((await two.logs.find({ text: '', only: '' }, 5, {})).count).toBe(2);
 	await expect(open(file('empty.log', ''))).rejects.toThrow('nothing in “empty.log”');
 });
 
@@ -200,8 +315,23 @@ it('copes with endless lines, a flood of names and nonsense', async () => {
 	// Patterns have to stay quick for an address made to slow them down.
 	const before = performance.now();
 	for (const nasty of ["'".repeat(8000), ' or '.repeat(3000), '../'.repeat(3000), 'a.'.repeat(4000), '%27%20'.repeat(3000), `/wp-content/uploads/${'a/'.repeat(4000)}`, 'select '.repeat(2000)]) aimOf(`/?q=${nasty}`);
+	aimOf('/a'.repeat(32_000), 'POST');
 	expect(performance.now() - before).toBeLessThan(2000);
 });
+
+it('stays quick with lines that somebody broke on purpose', async () => {
+	const quick = async (name: string, ...lines: string[]) => {
+		const before = performance.now();
+		await open(file(name, lines.join('\n')));
+		expect(performance.now() - before, name).toBeLessThan(3000);
+	};
+	const good = 'Jan  2 12:00:01 web1 sshd[1]: Failed password for root from 203.0.113.5 port 5 ssh2';
+	await quick('auth.log', ...many(200, () => good), ...many(20_000, () => 'Jan  2 12:00:01 host x'));
+	const web = asked('203.0.113.5', 1, 'GET /', 200);
+	await quick('no-end.log', ...many(200, () => web), ...many(20_000, () => '203.0.113.5 - - [02/Jan/2026:12:00:01 +0100] "GET /'));
+	await quick('agents.log', ...many(12, (i) => asked('203.0.113.5', i, 'GET /', 200, `${'a'.repeat(16_000)}${i}`)));
+	for (const part of ['/a', '/*a']) await quick('paths.log', ...many(4, (i) => asked('203.0.113.5', i, `POST /${part.repeat(70_000 / part.length)}${i}`, 200)));
+}, 20_000);
 
 it('tells the story of a guessed password in any log', () => {
 	const tries = (count: number, from = 'a') => Array.from({ length: count }, (_, i) => ({ time: i * 1000, user: 'anna', from, worked: false }));

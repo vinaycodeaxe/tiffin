@@ -3,11 +3,12 @@ import { phrase, ToolError, type UiMessage } from '@tiffin/core';
 import { parseAddress, scopeOf } from '../pcap/addresses';
 import { Listing, sourceOf } from '../listing';
 import { guessed, type Guessed } from '../tries';
-import { aimOf, AIMS, answerOf, isScanner, type Aim } from './attempts';
+import { aimOf, AIMS, aimWith, answerOf, isScanner, type Aim } from './attempts';
 import { detect, NOT, READ, Reader, type Format } from './formats';
 import { eachLine, isGzip, own, type Hooks } from './lines';
 import { SshStats, type SshTry } from './ssh';
 import { Tally, WebStats, type Answered, type Visitor } from './web';
+import { isoTime } from '../when';
 
 export interface LogFile {
 	name: string;
@@ -133,8 +134,8 @@ export interface Lists {
 }
 export type ListKind = keyof Lists;
 
-/** So many things sent to a sign-in page from one address are more than a mistyped password. */
-const GUESSING = 10;
+/** So many failures with SSH are worth telling. */
+const FAILURES = 10;
 const EXAMPLES = 20;
 
 /** Logs of Linux leave out the year. Their first line can't be from the future. */
@@ -167,7 +168,7 @@ function timeline(minutes: ReadonlyMap<number, [all: number, bad: number]>): Tim
 	return { start: first * 60_000, step: step * 60_000, all, bad };
 }
 
-const iso = (ms: number) => (Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 19).replace('T', ' ') : '');
+const iso = (ms: number) => isoTime(ms).slice(0, 19).replace('T', ' ');
 /** Longest first, and a few of the smallest left out. */
 const aimText = (aims: VisitorRow['aims']) =>
 	(Object.entries(aims) as [Aim, number][])
@@ -210,11 +211,12 @@ export class ServerLogs {
 		if (!head.length) throw new ToolError(phrase('There’s nothing in “{name}”.', { name }));
 		const year = yearOf(blob, head);
 		const id = detect(head, year);
-		if (!id)
-			throw new ToolError(
+		const unknown = () =>
+			new ToolError(
 				phrase('“{name}” isn’t a log that this page knows.', { name }),
 				'It reads access logs of Apache, Nginx, IIS and many others, also as JSON, and sign-ins with SSH from auth.log, secure or journalctl.'
 			);
+		if (!id) throw unknown();
 		const source: Source = { blob, packed, format: id, year };
 		const number = this.sources.push(source) - 1;
 		const reader = new Reader(year);
@@ -222,22 +224,33 @@ export class ServerLogs {
 		const file: LogFile = { name, size: blob.size, format: format.name, lines: 0, other: 0, strange: 0 };
 		this.files.push(file);
 		const { web, ssh, strange } = this;
+		const puzzles = strange.length;
+		let understood = false;
 		await eachLine(
 			blob,
 			packed,
 			(text, from, to) => {
 				file.lines++;
-				const what = format.read(text, from, to);
+				// On its own, so that nothing looks for the end of a broken line in all that comes after it.
+				const line = text.slice(from, to);
+				const what = format.read(line, 0, line.length);
 				if (what === READ) {
-					if (reader.line.kind === 'web') web.add(reader.line, number, () => text.slice(from, to));
+					understood = true;
+					if (reader.line.kind === 'web') web.add(reader.line, number, () => line);
 					else ssh.add(reader.line);
 				} else if (what === NOT) {
 					file.strange++;
-					if (strange.length < EXAMPLES) strange.push(own(text.slice(from, Math.min(to, from + 500))));
+					if (strange.length < EXAMPLES) strange.push(own(line.slice(0, 500)));
 				} else file.other++;
 			},
 			hooks
 		);
+		// Every program can write JSON. Without one request in it, this is another one's, and nothing can be said about it.
+		if (id !== 'json' || understood) return;
+		this.files.pop();
+		this.sources.pop();
+		strange.length = puzzles;
+		throw unknown();
 	}
 
 	private finish(): void {
@@ -248,7 +261,7 @@ export class ServerLogs {
 		const pages = web.pages.top().map(([path, page]) => ({ path, ...page }));
 		const errors = web.errors.top().map(([key, { count }]) => ({ status: Number(key.slice(0, 3)), path: key.slice(4), count }));
 		const visitors = web.visitors.top().map(([from, one]) => ({ from, ...one }));
-		const attempts = visitors.filter((one) => one.attempts || one.posts >= GUESSING).sort((a, b) => b.answered - a.answered || b.attempts + b.posts - a.attempts - a.posts);
+		const attempts = visitors.filter((one) => one.attempts || one.guessing).sort((a, b) => b.answered - a.answered || b.attempts + b.posts - a.attempts - a.posts);
 		const named = (tally: WebStats['browsers']) => tally.top().map(([name, { count }]) => ({ name, count }));
 		const { knocks, users, signIns } = signInLists(ssh.tries, stories);
 		// What opens a door comes before what only might.
@@ -259,7 +272,7 @@ export class ServerLogs {
 		const visitorKey = (one: VisitorRow, sort: string) => (sort === 'answered' ? one.answered * 1e9 + one.attempts + one.posts : sort === 'attempts' ? one.attempts + one.posts : sort === 'bytes' ? one.bytes : sort === 'last' ? one.last : one.count);
 		const names = (list: NameRow[], head: string) => new Listing(sourceOf(list, (one) => one.name, (one) => one.count), [head, 'Requests'], (one) => [one.name, one.count]);
 		this.lists = {
-			answered: new Listing(sourceOf(answered, (one) => one.line, (one, sort) => (sort === 'time' ? one.time : -answered.indexOf(one))), ['Time', 'Address', 'Method', 'Path', 'Status', 'Bytes', 'What for', 'Line'], (one) => [iso(one.time), one.from, one.method, one.path, one.status, one.size, AIMS[one.aim], one.line]),
+			answered: new Listing(sourceOf(answered, (one) => one.line, (one, sort) => (sort === 'time' ? one.time : -answered.indexOf(one))), ['Time', 'Address', 'Method', 'Path', 'Status', 'Bytes', 'What for', 'Line'], (one) => [iso(one.time), one.from, one.method, one.path, one.status, one.size < 0 ? '' : one.size, AIMS[one.aim], one.line]),
 			attempts: new Listing(sourceOf(attempts, visitorText, visitorKey), ['Address', 'Attempts', 'Answered with success', 'Sent to sign-in pages', 'What for', 'First', 'Last'], (one) => [one.from, one.attempts, one.answered, one.posts, aimText(one.aims), iso(one.first), iso(one.last)]),
 			pages: new Listing(sourceOf(pages, (one) => one.path, (one, sort) => (sort === 'bytes' ? one.bytes : sort === 'bad' ? one.bad : one.count)), ['Path', 'Requests', 'Bytes', 'Errors'], (one) => [one.path, one.count, one.bytes, one.bad]),
 			errors: new Listing(sourceOf(errors, (one) => `${one.status} ${one.path}`, (one, sort) => (sort === 'status' ? one.status : one.count)), ['Status', 'Path', 'Requests'], (one) => [one.status, one.path, one.count]),
@@ -290,7 +303,7 @@ export class ServerLogs {
 		if (stories.length) found.push({ kind: 'guessed', list: [...stories].sort((a, b) => b.failures - a.failures).slice(0, 5), count: stories.length });
 		const root = signIns.filter(({ user, how }) => user === 'root' && /password|keyboard/.test(how));
 		if (root.length) found.push({ kind: 'root', list: root.slice(0, 5), count: root.reduce((sum, one) => sum + one.times, 0) });
-		const posts = attempts.filter((one) => one.posts >= GUESSING).sort((a, b) => b.posts - a.posts);
+		const posts = attempts.filter((one) => one.guessing).sort((a, b) => b.posts - a.posts);
 		if (posts.length) found.push({ kind: 'posts', list: posts.slice(0, 5).map(({ from, posts: n, page }) => ({ from, posts: n, page })), count: posts.length });
 		const broken = errors.filter(({ status }) => status >= 500);
 		const brokenCount = broken.reduce((sum, one) => sum + one.count, 0);
@@ -302,7 +315,7 @@ export class ServerLogs {
 			for (const one of tried) for (const [aim, n] of Object.entries(one.aims) as [Aim, number][]) aims.set(aim, (aims.get(aim) ?? 0) + n);
 			found.push({ kind: 'attempts', aims: [...aims].sort((a, b) => b[1] - a[1]), count: tried.reduce((sum, one) => sum + one.attempts, 0), from: tried.length });
 		}
-		if (failed >= GUESSING) found.push({ kind: 'failures', list: knocks.slice(0, 5), count: failed });
+		if (failed >= FAILURES) found.push({ kind: 'failures', list: knocks.slice(0, 5), count: failed });
 		const scanners = web.scanners.top(10);
 		if (scanners.length) found.push({ kind: 'scanners', list: scanners.map(([name, { count }]) => `${name} × ${count}`), count: scanners.reduce((sum, [, { count }]) => sum + count, 0) });
 		return found;
@@ -331,12 +344,11 @@ export class ServerLogs {
 						const low = line.toLowerCase();
 						if (!words.every((word) => low.includes(word))) {
 							// The names of the columns are needed for what comes after them.
-							if (id === 'w3c' && block.charCodeAt(from) === 35) read(block, from, to);
+							if (id === 'w3c' && block.charCodeAt(from) === 35) read(line, 0, line.length);
 							return;
 						}
 					}
-					const what = read(block, from, to);
-					const found = describe(what, reader, line);
+					const found = describe(read(line, 0, line.length), reader);
 					if (only && !found.is.includes(only)) return;
 					count++;
 					if (lines.length < most) lines.push({ file, number, text: own(line.slice(0, 2000)), status: found.status, aim: found.aim });
@@ -348,16 +360,25 @@ export class ServerLogs {
 		return { lines, count };
 	}
 
-	/** Addresses to block. Those at home and those that somebody signs in from aren't in it, so that nobody locks himself out. */
+	/**
+	 * Addresses to block. A list for a firewall is better one too short than one too long. So it leaves out those at home,
+	 * those that somebody signs in from, search engines, and whoever mostly asked for ordinary pages: that can be the
+	 * owner, or an office with one stranger in it.
+	 */
 	blockList({ from, least, as }: { from: 'attempts' | 'failures'; least: number; as: 'plain' | 'nginx' | 'ufw' }): { text: string; count: number; left: number } {
 		const trusted = new Set(this.ssh.tries.filter((one) => one.worked).map((one) => one.from));
-		const all = (from === 'attempts' ? [...this.web.visitors.all].map(([address, one]) => [address, one.attempts + (one.posts >= GUESSING ? one.posts : 0)] as const) : [...tally(this.ssh.tries)].map(([address, n]) => [address, n] as const)).filter(([, n]) => n >= least).sort((a, b) => b[1] - a[1]);
-		const good = all.filter(([address]) => {
+		const all: [address: string, all: number, hostile: number, asked: number][] =
+			from === 'attempts'
+				? [...this.web.visitors.all].map(([address, { attempts, posts, guessing, hostile, count }]) => [address, attempts + (guessing ? posts : 0), hostile[0] + (guessing ? hostile[1] : 0), count])
+				: [...tally(this.ssh.tries)].map(([address, n]) => [address, n, n, n]);
+		const many = all.filter(([, n]) => n >= least).sort((a, b) => b[1] - a[1]);
+		const good = many.filter(([address, , hostile, asked]) => {
 			const key = parseAddress(address);
-			return key !== undefined && scopeOf(key) === 'public' && !trusted.has(address);
+			return key !== undefined && scopeOf(key) === 'public' && !trusted.has(address) && hostile >= least && hostile * 10 >= asked;
 		});
-		const line = { plain: (address: string) => address, nginx: (address: string) => `deny ${address};`, ufw: (address: string) => `ufw insert 1 deny from ${address}` }[as];
-		return { text: good.map(([address]) => `${line(address)}\n`).join(''), count: good.length, left: all.length - good.length };
+		// "prepend" also puts a rule for IPv6 first. "insert 1" refuses that when there are rules for IPv4.
+		const line = { plain: (address: string) => address, nginx: (address: string) => `deny ${address};`, ufw: (address: string) => `ufw prepend deny from ${address}` }[as];
+		return { text: good.map(([address]) => `${line(address)}\n`).join(''), count: good.length, left: many.length - good.length };
 	}
 }
 
@@ -374,14 +395,14 @@ export interface FoundLine {
 	status: number;
 	aim?: Aim;
 }
-function describe(what: number, reader: Reader, line: string): { is: string[]; status: number; aim?: Aim } {
+function describe(what: number, reader: Reader): { is: string[]; status: number; aim?: Aim } {
 	if (what === NOT) return { is: ['strange'], status: 0 };
 	if (what !== READ) return { is: [], status: 0 };
 	if (reader.line.kind === 'ssh') return { is: /^Accepted | auth succeeded for /.test(reader.line.message) ? ['worked'] : /^(?:message repeated \d+ times: \[ ?)?(?:Failed |Invalid user|Bad password|Login attempt for nonexistent)|(?:invalid|authenticating) user /.test(reader.line.message) ? ['failed'] : [], status: 0 };
 	const { path, method, agent, status } = reader.line;
-	const aim = aimOf(path, method) ?? (isScanner(agent) ? 'program' : undefined);
-	void line;
-	return { is: [aim ? 'attempts' : '', aim && aim !== 'signIn' && aim !== 'program' && answerOf(status) === 'yes' ? 'answered' : '', status >= 400 ? 'errors' : '', status >= 500 ? 'broken' : ''], status, aim };
+	const aim = aimWith(aimOf(path, method), method, path, status) ?? (isScanner(agent) ? 'program' : undefined);
+	const attempt = aim && aim !== 'password';
+	return { is: [attempt ? 'attempts' : '', attempt && aim !== 'signIn' && aim !== 'program' && answerOf(status) === 'yes' ? 'answered' : '', status >= 400 ? 'errors' : '', status >= 500 ? 'broken' : ''], status, aim: aim === 'password' ? 'signIn' : aim };
 }
 
 /** Failures by address. */

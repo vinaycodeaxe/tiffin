@@ -11,6 +11,7 @@ import { StudioWorker } from '#lib/engine/studio-worker.js';
 import { Task } from '../data/task.svelte.js';
 import { studioDownloads } from '../downloads';
 import type { Found, Listing } from './records.js';
+import { together } from './together.js';
 
 export type ServerRow<K extends ListKind> = Lists[K] extends Rows<infer T> ? T : never;
 export type View = 'overview' | 'lines' | 'block';
@@ -41,10 +42,7 @@ export class ServerDesk {
 
 	/** Opens files together with those that are open. */
 	async open(more: TFile[]): Promise<void> {
-		const files = [...this.files, ...more].filter(
-			(file, i, all) =>
-				all.findIndex(({ name, blob }) => name === file.name && blob.size === file.blob.size) === i
-		);
+		const files = await together(this.files, more);
 		this.close();
 		const name = files.length === 1 ? files[0]!.name : '';
 		await this.opening.run(
@@ -115,13 +113,10 @@ export class ServerDesk {
 				return found as Found<ServerRow<K>>;
 			},
 			save: (query) =>
-				this.save(async () =>
-					this.put(
-						await this.worker.run('saveList', { ...query, kind, safe: this.safe }),
-						`-${kind === 'signIns' ? 'sign-ins' : kind}`,
-						'csv'
-					)
-				)
+				this.save(async (_progress, signal) => {
+					const blob = await this.worker.run('saveList', { ...query, kind, safe: this.safe });
+					if (!signal.aborted) this.put(blob, `-${kind === 'signIns' ? 'sign-ins' : kind}`, 'csv');
+				})
 		};
 	}
 	put(blob: Blob, part: string, extension: string): void {

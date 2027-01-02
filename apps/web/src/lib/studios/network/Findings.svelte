@@ -2,11 +2,12 @@
 	import type { UiMessage } from '@tiffin/core';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
-	import type { Told } from './told.js';
+	import { endOf, type Told } from './told.js';
 
 	let {
 		id,
 		told,
+		unseen = false,
 		leads,
 		icon = 'list',
 		onopen
@@ -14,6 +15,8 @@
 		/** Of the heading, so that the keyboard can be sent there. */
 		id: string;
 		told: Told[];
+		/** Something couldn't be read, so it isn't called harmless. */
+		unseen?: boolean | UiMessage;
 		/** Where the button under each of them leads. */
 		leads: UiMessage;
 		icon?: string;
@@ -44,9 +47,8 @@
 				</li>
 			{/each}
 		</ul>
-	{:else}
-		<p>{tr('No warning signs found. That doesn’t prove that everything is fine.')}</p>
 	{/if}
+	{#if unseen || !told.length}<p class:warning={!!unseen}>{tr(endOf(unseen))}</p>{/if}
 </section>
 
 <style>

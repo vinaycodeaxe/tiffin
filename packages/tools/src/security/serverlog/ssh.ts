@@ -2,6 +2,7 @@
 import type { Try } from '../tries';
 import type { Said } from './formats';
 import { own } from './lines';
+import { sane } from '../when';
 
 export interface SshTry extends Try {
 	times: number;
@@ -16,13 +17,20 @@ export interface SshTry extends Try {
 /** Tries that are kept one by one. After that, those of one minute, account and address are put together. */
 const MOST = 1_000_000;
 
-const FAILED = /^Failed (\S+) for (invalid user )?(.*?) from (\S+) port (\d+)/;
-const ACCEPTED = /^Accepted (\S+) for (.*?) from (\S+) port (\d+)(?: ssh2)?(?:: (.*))?/;
-const INVALID = /^Invalid user (.*?) from (\S+)(?: port (\d+))?/;
-const ENDED = /^(?:Connection (?:closed|reset)|Disconnected) (?:by|from) (invalid|authenticating) user (.*?) (\S+) port (\d+)/;
+/*
+ * Strangers choose the name, and can put an address into it: "x from 192.0.2.77 port 22 ssh2". So nothing but the server's
+ * own words may come after the real one. Those are a key's kind and fingerprint.
+ */
+const FAILED = /^Failed (\S+) for (invalid user )?(.*) from (\S+) port (\d+)(?: ssh\d)?(?:: \S+ \S+)?(?: \[preauth\])?$/;
+/** With a certificate or for a whole computer, the server adds names, which the stranger chose as well. */
+const FAILED_LONGER = /^Failed (\S+) for (invalid user )?(.*?) from (\S+) port (\d+) ssh\d: (.*)$/;
+// Here the name is that of an account on the server.
+const ACCEPTED = /^Accepted (\S+) for (.*?) from (\S+) port (\d+)(?: ssh\d)?(?:: (.*))?/;
+const INVALID = /^Invalid user (.*) from (\S+?)(?: port (\d+))?(?: \[preauth\])?$/;
+const ENDED = /^(?:Connection (?:closed|reset)|Disconnected) (?:by|from) (invalid|authenticating) user (.*) (\S+) port (\d+)(?: \[preauth\])?$/;
 const REPEATED = /^message repeated (\d+) times?: \[ ?(.*?)\]?$/;
-const DROPBEAR_BAD = /^(?:Bad (?:PAM )?password attempt|Login attempt) for (nonexistent user)?(?:'(.*?)' )?(?:from )(\S+?):(\d+)$/;
-const DROPBEAR_GOOD = /^(\S+) auth succeeded for '(.*?)'(?: with key (?:\S+ )?(\S+))? from (\S+?):(\d+)$/;
+const DROPBEAR_BAD = /^(?:Bad (?:PAM )?password attempt|Login attempt) for (nonexistent user )?(?:'(.*)' )?from (\S+):(\d+)$/;
+const DROPBEAR_GOOD = /^(?:PAM )?(\S+) auth succeeded for '(.*?)'(?: with (?:key (?:\S+ )?|\S+ key )(\S+))? from (\S+):(\d+)$/;
 
 export class SshStats {
 	/** In the order of the log. */
@@ -41,16 +49,20 @@ export class SshStats {
 
 	add({ time, message }: Said): void {
 		this.lines++;
-		if (time < this.start) this.start = time;
-		if (time > this.end) this.end = time;
+		if (sane(time)) {
+			if (time < this.start) this.start = time;
+			if (time > this.end) this.end = time;
+		}
 		let times = 1;
 		const repeated = REPEATED.exec(message);
 		if (repeated) [times, message] = [Number(repeated[1]), repeated[2]!];
 		const first = message.charCodeAt(0);
 		let match: RegExpExecArray | null;
 		// F, A, I, C or D
-		if (first === 70 && (match = FAILED.exec(message))) {
-			const [, how, unknown, user, from, port] = match;
+		if (first === 70 && (match = FAILED.exec(message) ?? FAILED_LONGER.exec(message))) {
+			const [, how, unknown, user, address, port, more] = match;
+			// With a second address in there, nobody can tell which one the server wrote.
+			const from = more && / from \S+ port \d/.test(more) ? '–' : address;
 			// Asking which ways there are to sign in isn't a try.
 			if (how === 'none') return;
 			const key = `${from}:${port}`;
@@ -95,13 +107,15 @@ export class SshStats {
 	}
 	private put(one: SshTry): void {
 		const minute = Math.floor(one.time / 60_000);
-		const now = this.minutes.get(minute);
-		const bad = one.worked ? 0 : one.times;
-		if (now) {
-			now[0] += one.times;
-			now[1] += bad;
-		} else this.minutes.set(minute, [one.times, bad]);
-		if (!one.worked) this.hours[new Date(one.time).getUTCHours()]! += one.times;
+		if (sane(one.time)) {
+			const now = this.minutes.get(minute);
+			const bad = one.worked ? 0 : one.times;
+			if (now) {
+				now[0] += one.times;
+				now[1] += bad;
+			} else this.minutes.set(minute, [one.times, bad]);
+			if (!one.worked) this.hours[new Date(one.time).getUTCHours()]! += one.times;
+		}
 		const user = own(one.user.slice(0, 200));
 		if (this.tries.length >= MOST) {
 			if (one.worked) return void this.tries.push({ ...one, user, from: own(one.from), key: own(one.key) });

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+	import { formatBytes, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -13,9 +13,10 @@
 	import TaskStatus from '../data/TaskStatus.svelte';
 	import BlockList from './BlockList.svelte';
 	import { ServerDesk, type View } from './server-desk.svelte.js';
-	import { span, tellServer } from './server-findings.js';
+	import { puzzling, span, tellServer } from './server-findings.js';
 	import ServerLines from './ServerLines.svelte';
 	import ServerOverview from './ServerOverview.svelte';
+	import { endOf } from './told.js';
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 	const desk = new ServerDesk();
@@ -36,7 +37,7 @@
 		await focusOn('log-files');
 	}
 	const overview = $derived(desk.overview);
-	const strange = $derived(overview?.files.reduce((sum, file) => sum + file.strange, 0) ?? 0);
+	const strange = $derived(overview ? puzzling(overview.files) : false);
 	let shown = $state<View>('overview');
 	$effect(() => {
 		if (desk.view === shown) return;
@@ -62,9 +63,7 @@
 				const { title, evidence } = tellServer(one);
 				return `- ${[tr(title), ...evidence].join('\n  ')}`;
 			}),
-			...(findings.length
-				? []
-				: [tr('No warning signs found. That doesn’t prove that everything is fine.')])
+			...(strange || !findings.length ? [tr(endOf(strange))] : [])
 		].join('\n');
 	}
 </script>
@@ -121,11 +120,7 @@
 				{tr('Times are as the server wrote them.')}
 				{#if strange}
 					<button type="button" class="link" onclick={() => desk.show('', 'strange')}>
-						{tr(
-							phrase('Lines that weren’t understood: {count}', {
-								count: strange.toLocaleString(language.intl)
-							})
-						)}
+						{tr(strange)}
 					</button>
 				{/if}
 			</p>

@@ -73,23 +73,35 @@ const PATTERNS: [Aim, RegExp][] = [
 		'/(?:php·info|info|test|i|pi|p)\\.php(?:$|\\?)|/server-(?:status|info)|/actuator|/(?:debug|telescope|_profiler)(?:$|[/?.])|/(?:elmah\\.axd|trace\\.axd|web\\.config|appsettings|composer\\.(?:json|lock)|package-lock|docker-compose|dockerfile|jenkinsfile|\\.travis|swagger|api-docs|graphql\\?|v2/_catalog|_cat/indices|heapdump)'
 	)],
 	['signIn', pattern(
-		'/wp-log·in|/xml·rpc\\.php|/wp-ad·min(?:/|$)',
+		// Pages for visitors ask for these two of WordPress as well.
+		'/wp-log·in|/xml·rpc\\.php|/wp-ad·min(?:/(?!admin-(?:ajax|post)\\.php)|$)',
 		'/(?:php·my·admin|pma|my·admin|adm·iner|mysql·admin|db·admin|phppg·admin)',
-		'/(?:administr·ator|admin|manager/(?:html|text)|cpanel|webmail|roundcube|owa|ecp|remote/log·in|dana-na|global-protect|vpn|sslvpn|\\+cscoe\\+|geoserver|portal|webadmin|siteadmin|backend|(?:\\w+/)*(?:log[-_]?·in|sign[-_]?·in|sessions?|authenticate)(?:\\.\\w+)?)(?:/|$|\\?|\\.)'
+		'/(?:administr·ator|admin|manager/(?:html|text)|cpanel|webmail|roundcube|owa|ecp|remote/log·in(?:check)?|dana-na|global-protect|vpn|sslvpn|[ +]cscoe[ +]|geoserver|portal|webadmin|siteadmin|backend|(?:log[-_]?·in(?:_?check)?|sign[-_]?·in|sessions?|authenticate|j_security_check)(?:\\.\\w+)?)(?:/|$|\\?|\\.)'
 	)]
 ];
 /** Programs that say openly that they look for weak spots. */
-const PROGRAMS = pattern('sql·map|nik·to|nm·ap|mass·can|zg·rab|nuc·lei|gob·uster|dirb·uster|dir·search|ff·uf|feroxb·uster|wps·can|joom·scan|acu·netix|net·sparker|nes·sus|open·vas|qual·ys|w3·af|arach·ni|wf·uzz|zmeu|mor·feus|jaeles|burp·suite|owasp·|ly·nx/scan|l9ex·plore|libredtail|censys|shodan|internet-measurement|expanse|palo ?alto|netsystems|odin|leakix');
+const PROGRAMS = pattern('sql·map|nik·to|nm·ap|mass·can|zg·rab|nuc·lei|gob·uster|dirb·uster|dir·search|ff·uf|feroxb·uster|wps·can|joom·scan|acu·netix|net·sparker|nes·sus|open·vas|qual·ys|w3·af|arach·ni|wf·uzz|zmeu|mor·feus|jaeles|burp·suite|owasp·|ly·nx/scan|l9ex·plore|libredtail|censys|shodan|internet-measurement|expanse|palo ?alto|netsystems|getodin|leakix');
 
 /** Whether an address needs a closer look at all. Nearly all of them don't, and that saves most of the time. */
 const PLAIN = /^\/[a-z0-9/_-]*(?:\.(?:html?|css|js|mjs|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|map|txt|xml|mp4|webm|pdf))?$/i;
 const PLAIN_QUERY = /^[a-z0-9_=&.-]*$/i;
 
+/** Databases allow remarks anywhere, which breaks up the telling words. */
+const withoutRemarks = (text: string): string => {
+	let out = '', at = 0;
+	for (;;) {
+		const from = text.indexOf('/*', at);
+		const to = from < 0 ? -1 : text.indexOf('*/', from + 2);
+		if (to < 0) return out + text.slice(at);
+		out += `${text.slice(at, from)} `;
+		at = to + 2;
+	}
+};
 const decoded = (text: string): string => {
 	let now = text;
 	// Some are encoded twice, to get past a first look.
 	for (let i = 0; i < 2 && /%[0-9a-f]{2}|\\x[0-9a-f]{2}/i.test(now); i++) now = now.replace(/%([0-9a-f]{2})|\\x([0-9a-f]{2})/gi, (_, a: string | undefined, b: string | undefined) => String.fromCharCode(parseInt((a ?? b)!, 16)));
-	return now.replace(/\+/g, ' ').replace(/\/\*.*?\*\//g, ' ').replace(/[ \t]+/g, ' ').toLowerCase();
+	return withoutRemarks(now.replace(/\+/g, ' ')).replace(/[ \t]+/g, ' ').toLowerCase();
 };
 
 /** What somebody was after, or undefined when it looks like a normal request. */
@@ -108,10 +120,32 @@ export function aimOf(path: string, method = 'GET'): Aim | undefined {
 	return undefined;
 }
 /** Sign-in pages of programs that most sites don't have, so looking for them already says enough. */
-const WELL_KNOWN = pattern('/wp-log·in|/xml·rpc|/wp-ad·min|my·admin|/pma|adm·iner|manager/|cpanel|dana-na|cscoe|geoserver|/administr·ator|remote/log·in|/ecp|/owa');
-/** What may be somebody's own sign-in page. One or two people who mistype a password are no attempt. */
-export const isOwnSignIn = (path: string): boolean => !WELL_KNOWN.test(path);
+const WELL_KNOWN = pattern('/wp-log·in|/xml·rpc|/wp-ad·min|my·admin|/pma|adm·iner|/manager/(?:html|text)|cpanel|dana-na|cscoe|geoserver|/administr·ator|remote/log·in|/ecp|/owa');
+/** Where names and passwords are sent. Whatever else is sent to pages below is the work of somebody who's already in. */
+const SENDS = pattern(
+	'/[\\w-]{0,40}(?:log[-_]?[io]·n\\w{0,40}|sign[-_]?·in|auth(?!or)\\w{0,40}|sessions?|xml·rpc|security_check)(?:\\.\\w+)?/?(?:$|[?&])',
+	// These programs take them on their start page.
+	'/(?:administr·ator|php·my·admin|pma|webmail|roundcube)/(?:index\\.php)?(?:\\?(?:route=/|_task=log·in)(?:&.*)?)?$',
+	'/adm·iner[\\w.-]{0,40}\\.php$'
+);
+/** The server has no such page, or not for this visitor. 444 is how Nginx hangs up. */
+const CLOSED = new Set([403, 404, 405, 410, 444]);
+/**
+ * What a request was for, once its answer is known. Sign-in pages that are there are there for somebody: the owner, an
+ * editor, or a search engine that follows a link. Only asking for one that isn't says something, and sending passwords does.
+ */
+export function aimWith(aim: Aim | undefined, method: string, path: string, status: number): Aim | 'password' | undefined {
+	if (aim !== 'signIn') return aim;
+	const text = decoded(path);
+	const mark = text.indexOf('?');
+	const page = mark < 0 ? text : text.slice(0, mark);
+	const closed = CLOSED.has(status);
+	if (method === 'POST' && (!closed || status === 403) && SENDS.test(page.slice(-200) + (mark < 0 ? '' : text.slice(mark, mark + 300)))) return 'password';
+	return closed && WELL_KNOWN.test(page) ? 'signIn' : undefined;
+}
 export const isScanner = (agent: string): boolean => PROGRAMS.test(agent);
+/** Search engines and WordPress' own services and apps, by what they call themselves. Blocking a real one harms the site. */
+export const isHelper = (agent: string): boolean => /googlebot|google-inspection|googleother|adsbot-google|mediapartners-google|bingbot|bingpreview|duckduckbot|yandex\w*bot|baiduspider|applebot|yahoo! slurp|seznambot|qwant|^jetpack by |^wp-(?:android|iphone)\//i.test(agent);
 
 /** What a server's answer means for somebody who tries to get in. */
 export type Answer = 'yes' | 'moved' | 'refused' | 'missing' | 'failed';

@@ -6,7 +6,7 @@
 	import Findings from './Findings.svelte';
 	import Records from './Records.svelte';
 	import type { ServerDesk, ServerRow } from './server-desk.svelte.js';
-	import { linesBehind, stamp, tellServer } from './server-findings.js';
+	import { linesBehind, puzzling, stamp, tellServer } from './server-findings.js';
 	import Shares from './Shares.svelte';
 	import Timeline from './Timeline.svelte';
 
@@ -81,6 +81,7 @@
 <Findings
 	id="log-look"
 	{told}
+	unseen={!told.length && puzzling(overview.files)}
 	leads={uiLabel('Log lines')}
 	onopen={(i: number) => desk.show(...linesBehind(overview.findings[i]!))}
 />
