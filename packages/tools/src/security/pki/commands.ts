@@ -43,13 +43,15 @@ function limits(names: Name[]): string {
 export function commands(o: Order): string {
 	const line = (...parts: (string | false)[]) => parts.filter(Boolean).join(' \\\n  ');
 	const open = o.locked ? '' : '-nodes ';
-	const name = (o.names.find((n) => n.kind === 'dns') ?? o.names[0])?.value ?? '';
+	const name = (o.names.find((n) => n.kind === 'dns') ?? (o.way === 'authority' ? undefined : o.names[0]))?.value ?? '';
+	const who = subject(name, o.owner);
+	const names = `subjectAltName=${who === "'/'" ? 'critical,' : ''}${list(o.names)}`;
 	const files = (key: string, out: string) => `-keyout ${quoted(key)} -out ${quoted(out)}`;
 	const extra = (...lines: string[]) => lines.map((l) => `-addext ${quoted(l)}`);
-	const server = ['basicConstraints=critical,CA:FALSE', `subjectAltName=${list(o.names)}`, 'extendedKeyUsage=serverAuth', 'subjectKeyIdentifier=hash'];
-	const ask = line(`openssl req -new -utf8 ${open}${KEYS[o.kind]}`, files(`${o.file}.key`, `${o.file}.csr`), `-subj ${subject(name, o.owner)}`, ...extra(`subjectAltName=${list(o.names)}`));
+	const server = ['basicConstraints=critical,CA:FALSE', names, 'extendedKeyUsage=serverAuth', 'subjectKeyIdentifier=hash'];
+	const ask = line(`openssl req -new -utf8 ${open}${KEYS[o.kind]}`, files(`${o.file}.key`, `${o.file}.csr`), `-subj ${who}`, ...extra(names));
 	if (o.way === 'request') return `${ask}\n`;
-	if (o.way === 'self') return `${line(`openssl req -x509 -utf8 ${open}${KEYS[o.kind]} -days ${o.days}`, files(`${o.file}.key`, `${o.file}.crt`), `-subj ${subject(name, o.owner)}`, ...extra(...server))}\n`;
+	if (o.way === 'self') return `${line(`openssl req -x509 -utf8 ${open}${KEYS[o.kind]} -days ${o.days}`, files(`${o.file}.key`, `${o.file}.crt`), `-subj ${who}`, ...extra(...server))}\n`;
 	const usage = `keyUsage=critical,digitalSignature${o.kind.startsWith('rsa') ? ',keyEncipherment' : ''}`;
 	return [
 		...(o.authority.again ? [] : [

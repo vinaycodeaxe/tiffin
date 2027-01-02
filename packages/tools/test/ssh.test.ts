@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
+import { createHmac, createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -94,6 +94,28 @@ describe('private keys in the forms of other programs', () => {
 		expect(await said(() => readPpk(file.replace('bob', 'eve'), 'Mango 4711'))).toBe(WRONG);
 		expect(await said(() => readPpk(file, 'x'))).toBe(WRONG);
 	});
+	/** A file as PuTTY writes it, without a passphrase. */
+	function ppk(seed: Uint8Array, open: Uint8Array, comment: Uint8Array): Uint8Array {
+		const [type, blob, secret] = ['ssh-ed25519', concat(put.string('ssh-ed25519'), put.string(open)), put.string(seed)];
+		const lines = (data: Uint8Array) => `1\n${bytesToBase64(data)}`;
+		const proof = createHmac('sha256', '').update(concat(...[type, 'none', comment, blob, secret].map((part) => put.string(part)))).digest('hex');
+		return concat(utf8(PUTTY(3, 'Encryption: none\nComment: ')), comment, utf8(`\nPublic-Lines: ${lines(blob)}\nPrivate-Lines: ${lines(secret)}\nPrivate-MAC: ${proof}\n`));
+	}
+	it('fills up a number that an older PuTTY has written without the zeros at its end', async () => {
+		for (const zeros of [1, 3]) {
+			const seed = new Uint8Array(32).fill(7).fill(0, 32 - zeros);
+			const open = await ed25519Public(seed);
+			const { key } = (await look(ppk(seed.slice(0, 32 - zeros), open, utf8('x'))))[0]!;
+			expect(key).toEqual({ secret: { kind: 'ed25519', seed, open }, comment: 'x' });
+			expect(createPublicKey(createPrivateKey(await pemFile(key!))).export({ format: 'jwk' }).x).toBe(Buffer.from(open).toString('base64url'));
+		}
+		expect(notes((await look(ppk(new Uint8Array(40).fill(1), new Uint8Array(32), utf8('x'))))[0]!)).toEqual(['This key is damaged or cut short. Copy the whole key again.']);
+	});
+	it('reads a file with one byte for each letter of its comment', async () => {
+		const seed = new Uint8Array(32).fill(9);
+		const [entry] = await look(ppk(seed, await ed25519Public(seed), Uint8Array.from('jörg@büro', (c) => c.charCodeAt(0))));
+		expect([entry!.title, !!entry!.key]).toEqual(['jörg@büro', true]);
+	});
 	it('ends for damaged and hostile files', async () => {
 		const key: SshKey = { secret: await makeSecret('p256'), comment: 'x' };
 		const whole = await opensshFile(key);
@@ -110,6 +132,9 @@ describe('private keys in the forms of other programs', () => {
 		const slow = concat(utf8('openssh-key-v1\0'), put.string('aes256-ctr'), put.string('bcrypt'), put.string(options), put.number(1), put.string(publicBlob(key.secret)), put.string(new Uint8Array(160)));
 		expect(await said(() => readOpenssh(file(slow), 'x'))).toMatch(/^This key is damaged/);
 		const ppk = await ppkFile({ secret: await makeSecret('ed25519'), comment: '' }, 'x');
+		expect(await said(() => readPpk(ppk.replace('Argon2id', 'constructor'), 'x'))).toMatch(/^This kind of private key/);
+		// More work than a page could do while somebody waits.
+		expect(await said(() => readPpk(ppk.replace(/Argon2-Memory: \d+/, 'Argon2-Memory: 1000000').replace(/Argon2-Passes: \d+/, 'Argon2-Passes: 16'), 'x'))).toMatch(/^This key is damaged/);
 		for (const change of [/Argon2-Memory: \d+/, /Argon2-Passes: \d+/, /Argon2-Parallelism: \d+/, /Private-Lines: \d+/]) expect(await said(() => readPpk(ppk.replace(change, (line) => `${line}00000000`), 'x'))).toMatch(/^This key is damaged/);
 	});
 });
@@ -207,6 +232,21 @@ describe('looking at keys', () => {
 		const one = await line('ed25519');
 		const { entries, more, unread } = await readKeys([{ file: '', data: `hello\n${`${one}\n`.repeat(20_500)}` }]);
 		expect([entries.length, more, unread]).toEqual([20_000, true, 1]);
+	});
+	it('only calls keys double inside of one file', async () => {
+		const own = await line('ed25519', 'anna');
+		const { entries } = await readKeys([{ file: 'id_ed25519.pub', data: own }, { file: 'authorized_keys', data: `${await line('p256')}\n${own}\n` }]);
+		expect(entries.flatMap(notes)).toEqual([]);
+	});
+	it('stays quick with text that’s made to take long', async () => {
+		const starts = ['-----BEGIN PRIVATE KEY-----', '-----BEGIN PUBLIC KEY-----', '---- BEGIN SSH2 PUBLIC KEY ----', `PuTTY-User-Key-${'File'}-3: x`];
+		for (const start of starts) expect((await readKeys([{ file: '', data: `${start}\n`.repeat(4_900_000 / (start.length + 1)) }])).entries).toEqual([]);
+		// Very many whole ones are another matter.
+		const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+		const open = publicKey.export({ type: 'spki', format: 'pem' }) as string;
+		expect((await readKeys([{ file: '', data: open.repeat(3000) }])).entries).toHaveLength(3000);
+		const { entries, more } = await readKeys([{ file: '', data: `${(privateKey.export({ type: 'pkcs8', format: 'pem' }) as string).repeat(60)}${await line('p256')}` }]);
+		expect([entries.length, more]).toEqual([51, true]);
 	});
 	it('has a sample with something of each kind', async () => {
 		expect((await look(await sampleKeys())).map(weightOf)).toEqual([2, 0, 3, 2, 3]);

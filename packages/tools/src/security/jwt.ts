@@ -2,7 +2,7 @@
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { base64ToBytes, base64ToUtf8, bytesToBase64, decodeJwt, type JwtParts } from '../lib/codec';
 import { write } from './der';
-import { keyFile, makeKey, named, pem, PRIVATE_BLOCK, readKey, type KeyKind } from './pki/keys';
+import { keyFile, makeKey, named, pem, privateBlocks, readKey, type KeyKind } from './pki/keys';
 
 export type Claims = Record<string, unknown>;
 interface How {
@@ -73,7 +73,7 @@ async function openKeys(text: string, kid: unknown): Promise<Key[]> {
 		// What a key is meant for would only get in the way of an import.
 		return (own.length ? own : list).map(({ kty, n, e, crv, x, y }) => ({ jwk: JSON.parse(JSON.stringify({ kty, n, e, crv, x, y })) as JsonWebKey }));
 	}
-	if (PRIVATE_BLOCK.test(text)) return [{ spki: (await readKey(text)).public }];
+	if (privateBlocks(text).length) return [{ spki: (await readKey(text)).public }];
 	if (/BEGIN CERTIFICATE/.test(text)) {
 		// A large reader that few need here.
 		const { readCertificates } = await import('./certificate');

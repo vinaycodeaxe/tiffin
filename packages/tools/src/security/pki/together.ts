@@ -2,7 +2,7 @@
 import { ToolError, type UiMessage } from '@tiffin/core';
 import { certificateError, readCertificates, titleOf, type Certificate } from '../certificate';
 import { hex, inside, readNode, SEQUENCE } from '../der';
-import { Locked, named, PRIVATE_BLOCK, readKey, type KeyPair } from './keys';
+import { Locked, named, privateBlocks, readKey, without, type KeyPair } from './keys';
 
 export interface Piece {
 	kind: 'key' | 'request' | 'certificate';
@@ -22,7 +22,6 @@ export interface Piece {
 	der?: Uint8Array;
 }
 
-const KEYS = new RegExp(PRIVATE_BLOCK, 'g');
 const MOST = 50;
 
 export async function readPieces(inputs: { file: string; data: string | Uint8Array }[], passphrase: string): Promise<Piece[]> {
@@ -38,13 +37,13 @@ export async function readPieces(inputs: { file: string; data: string | Uint8Arr
 	};
 	for (const { file, data } of inputs) {
 		const text = typeof data === 'string' ? data : new TextDecoder('latin1').decode(data);
-		const keys = [...text.matchAll(KEYS)].slice(0, MOST);
-		for (const [block] of keys) await secret(file, block);
+		const keys = privateBlocks(text);
+		for (const block of keys.slice(0, MOST)) await secret(file, block.text);
 		if (!keys.length && typeof data !== 'string' && isKey(data)) {
 			await secret(file, data);
 			continue;
 		}
-		const rest = text.replace(KEYS, '');
+		const rest = without(text, keys);
 		if (keys.length && !rest.includes('-----BEGIN')) continue;
 		for (const item of readCertificates(typeof data === 'string' || keys.length ? rest : data).items.slice(0, MOST)) pieces.push(piece(item, file));
 	}

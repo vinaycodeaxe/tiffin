@@ -171,7 +171,7 @@
 	</div>
 	{#if entries.length}
 		<ul bind:this={list}>
-			{#each entries.slice(0, pages * PAGE) as e, i (i)}
+			{#each entries.slice(0, pages * PAGE) as e (e)}
 				<li tabindex="-1">
 					<div class="head">
 						<Icon

@@ -5,7 +5,7 @@
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { base64ToBytes, bytesToBase64 } from '../../lib/codec';
 import { bits, BITS, concat, expect, inside, INTEGER, oid, readNode, SEQUENCE, type Bytes } from '../der';
-import { named, PRIVATE_BLOCK } from '../pki/keys';
+import { blocks, named, privateBlocks, without } from '../pki/keys';
 import { Locked, publicBlob, readOpenssh, readPem, sha256Print, type Opened, type SshKey } from './keys';
 import { readPpk } from './ppk';
 import { damaged, plain, put, Reader } from './wire';
@@ -185,15 +185,29 @@ function oneLine(text: string): Omit<Entry, 'line' | 'file' | 'fingerprint'> | n
 // ── Files ────────────────────────────────────────────────────────────────
 
 /** What PuTTYgen's "Save public key" writes (RFC 4716). Servers don't take it in authorized_keys. */
-const SSH2 = /---- BEGIN SSH2 PUBLIC KEY ----\r?\n([\s\S]*?)---- END SSH2 PUBLIC KEY ----/g;
-const PUBLIC_PEM = /-----BEGIN (RSA )?PUBLIC KEY-----([\s\S]*?)-----END \1PUBLIC KEY-----/g;
-const PPK = /^PuTTY-User-Key-File-\d[\s\S]*?^Private-(?:MAC|Hash): [\da-f]+/gim;
+const SSH2 = /---- BEGIN SSH2 PUBLIC KEY ----\r?\n/;
+const PUBLIC_PEM = /-----BEGIN (RSA )?PUBLIC KEY-----/;
+const PPK = /^PuTTY-User-Key-File-\d/im;
+/** Opening one can take a second when it has a passphrase. */
+const MOST_PRIVATE = 50;
+
+/** Programs on Windows used to write one byte for each letter. */
+function textOf(data: Uint8Array): string {
+	try {
+		return new TextDecoder('utf-8', { fatal: true }).decode(data);
+	} catch {
+		let text = '';
+		for (let i = 0; i < data.length; i += 10_000) text += String.fromCharCode(...data.subarray(i, i + 10_000));
+		return text;
+	}
+}
 
 export async function readKeys(inputs: { file: string; data: string | Uint8Array }[], passphrase = ''): Promise<{ entries: Entry[]; unread: number; more: boolean }> {
 	const entries: Entry[] = [];
 	let unread = 0;
+	let more = false;
 	for (const { file, data } of inputs) {
-		const whole = typeof data === 'string' ? data : new TextDecoder().decode(data);
+		const whole = typeof data === 'string' ? data : textOf(data);
 		const lineAt = lineCounter(whole);
 		const add = async (at: number, entry: Omit<Entry, 'line' | 'file' | 'fingerprint'>) => {
 			const fingerprint = entry.publicLine ? await sha256Print(describe(base64ToBytes(entry.publicLine.split(' ')[1]!)).own) : '';
@@ -232,19 +246,27 @@ export async function readKeys(inputs: { file: string; data: string | Uint8Array
 			const comment = first.key?.comment ?? '';
 			await add(at, { ...base, title: comment, type: name, publicLine: [type, bytesToBase64(first.blob), comment].filter(Boolean).join(' '), locked: first.locked && !first.key, key: first.key, notes });
 		};
-		const found: [at: number, length: number, read: () => Promise<void>][] = [];
-		const each = (pattern: RegExp, read: (match: RegExpExecArray) => Promise<void>) => {
-			for (const m of whole.matchAll(pattern)) found.push([m.index, m[0].length, () => read(m)]);
-		};
-		each(new RegExp(PRIVATE_BLOCK, 'g'), (m) => secret(m.index, (word) => (m[1] === 'OPENSSH PRIVATE KEY' ? readOpenssh(m[0], word) : readPem(m[0], word))));
-		if (/PuTTY-User-Key-File/.test(whole)) each(PPK, (m) => secret(m.index, (word) => readPpk(m[0], word)));
-		each(SSH2, (m) => add(m.index, fromSsh2(m[1]!)));
-		each(PUBLIC_PEM, (m) => add(m.index, fromPem(m[2]!, !!m[1])));
-		found.sort((a, b) => a[0] - b[0]);
-		for (const [, , read] of found) await read();
+		const secrets = [
+			...privateBlocks(whole).map((block) => ({ block, open: (word: string) => (block.start[1] === 'OPENSSH PRIVATE KEY' ? readOpenssh(block.text, word) : readPem(block.text, word)) })),
+			...blocks(whole, PPK, () => '^Private-(?:MAC|Hash): [\\da-f]+').map((block) => ({ block, open: (word: string) => readPpk(block.text, word) }))
+		];
+		const found = [
+			...secrets.map(({ block, open }, i) => ({
+				block,
+				async read() {
+					if (i >= MOST_PRIVATE) return void (more = true);
+					await secret(block.at, open);
+					// Lets the page breathe, since each can take a moment.
+					await new Promise((next) => setTimeout(next, 0));
+				}
+			})),
+			...blocks(whole, SSH2, () => '---- END SSH2 PUBLIC KEY ----').map((block) => ({ block, read: () => add(block.at, fromSsh2(block.body)) })),
+			...blocks(whole, PUBLIC_PEM, ([, rsa = '']) => `-----END ${rsa}PUBLIC KEY-----`).map((block) => ({ block, read: () => add(block.at, fromPem(block.body, !!block.start[1])) }))
+		].sort((a, b) => a.block.at - b.block.at);
+		for (const { read } of found.slice(0, MOST_KEYS)) await read();
+		if (found.length > MOST_KEYS) more = true;
 		// What's left are single lines.
-		let rest = whole;
-		for (const [at, length] of found) rest = rest.slice(0, at) + rest.slice(at, at + length).replace(/[^\n]/g, ' ') + rest.slice(at + length);
+		const rest = without(whole, found.map(({ block }) => block), (block) => block.replace(/[^\n]/g, ' '));
 		let at = 0;
 		/** A key that isn't whole yet. Mail programs and terminals break long lines. */
 		let open: { at: number; text: string; rows: number } | null = null;
@@ -269,7 +291,7 @@ export async function readKeys(inputs: { file: string; data: string | Uint8Array
 			} else unread++;
 		}
 	}
-	return { entries: judged(entries), unread, more: false };
+	return { entries: judged(entries), unread, more };
 }
 function lineCounter(text: string): (at: number) => number {
 	let [from, line] = [0, 1];
@@ -328,7 +350,14 @@ function openBlob(open: Uint8Array): Bytes {
 /** Adds what only shows when all are known: keys that are there more than once. */
 function judged(entries: Entry[]): Entry[] {
 	const same = new Map<string, Entry[]>();
-	for (const entry of entries) if (entry.fingerprint && !entry.isPrivate) same.set(entry.fingerprint, [...(same.get(entry.fingerprint) ?? []), entry]);
+	for (const entry of entries) {
+		if (!entry.fingerprint || entry.isPrivate) continue;
+		// In another file it's right: a public key beside the list of those who may come in.
+		const key = `${entry.file}\n${entry.fingerprint}`;
+		const list = same.get(key);
+		if (list) list.push(entry);
+		else same.set(key, [entry]);
+	}
 	for (const list of same.values()) {
 		// One computer has several names in known_hosts, and when they're hidden, nobody can tell.
 		if (list.length < 2 || list.some((e) => e.hidden)) continue;

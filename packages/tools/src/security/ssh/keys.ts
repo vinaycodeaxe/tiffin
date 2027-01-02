@@ -79,6 +79,7 @@ function toPair(s: Secret): KeyPair {
 		return file(write.sequence(write.oid('1.2.840.113549.1.1.1'), write.nothing()), write.sequence(write.integer(0), ...numbers.map((n) => write.integer(n))));
 	}
 	const [id, { size }] = Object.entries(CURVES).find(([, c]) => c.curve === s.curve)!;
+	if (s.d.length > size) throw damaged();
 	const number = new Uint8Array(size);
 	number.set(s.d, size - s.d.length);
 	return file(write.sequence(write.oid('1.2.840.10045.2.1'), write.oid(id)), write.sequence(write.integer(1), write.octets(number), write.tagged(1, write.bits(s.point))));

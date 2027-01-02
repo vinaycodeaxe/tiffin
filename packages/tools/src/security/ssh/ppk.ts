@@ -16,7 +16,7 @@ const lines = (bytes: Uint8Array) => {
 /** 32 bytes to lock with, 16 to start from, and 32 to prove with. */
 async function derive(passphrase: string, salt: Uint8Array, memorySize: number, iterations: number, parallelism: number, kind = 'Argon2id'): Promise<Uint8Array> {
 	const { argon2d, argon2i, argon2id } = await import('hash-wasm');
-	const argon2 = { Argon2d: argon2d, Argon2i: argon2i, Argon2id: argon2id }[kind];
+	const argon2 = new Map([['Argon2d', argon2d], ['Argon2i', argon2i], ['Argon2id', argon2id]]).get(kind);
 	if (!argon2) throw new ToolError(UNKNOWN);
 	return argon2({ password: utf8(passphrase), salt, memorySize, iterations, parallelism, hashLength: 80, outputType: 'binary' });
 }
@@ -79,20 +79,27 @@ export async function readPpk(file: string, passphrase = ''): Promise<Opened> {
 			const [memory, passes, lanes] = ['Memory', 'Passes', 'Parallelism'].map((name) => Number(get(`Argon2-${name}`))) as [number, number, number];
 			const salt = Uint8Array.from(get('Argon2-Salt').match(/[\da-f]{2}/gi) ?? [], (b) => parseInt(b, 16));
 			// A file could ask for more than any device has.
-			if (!(memory >= 8 * lanes && memory <= 1 << 20 && passes >= 1 && lanes >= 1 && lanes <= 16 && memory * passes <= 1 << 24 && salt.length >= 8)) throw damaged();
+			if (!(memory >= 8 * lanes && memory <= 1 << 20 && passes >= 1 && lanes >= 1 && lanes <= 16 && memory * passes <= 1 << 21 && salt.length >= 8)) throw damaged();
 			made = await derive(passphrase, salt, memory, passes, lanes, get('Key-Derivation'));
 			secret = made.subarray(48);
 		}
 		list = await cbc(made, 32, list!, 'decrypt');
 	}
-	// Older files have the bytes of the comment in another way, so what was read is what's proven.
-	if ((await proof(secret, version === '2' ? 'SHA-1' : 'SHA-256', [type!, cipher, utf8(comment), blob!, list!])) !== get('Private-MAC').trim().toLowerCase()) throw new ToolError(locked ? WRONG : damaged().detail);
+	// Older files have one byte for each letter of the comment.
+	const notes = [utf8(comment), ...(/[\x80-\xff]/.test(comment) ? [Uint8Array.from(comment, (c) => c.charCodeAt(0))] : [])];
+	const proofs = await Promise.all(notes.map((note) => proof(secret, version === '2' ? 'SHA-1' : 'SHA-256', [type!, cipher, note, blob!, list!])));
+	if (!proofs.includes(get('Private-MAC').trim().toLowerCase())) throw new ToolError(locked ? WRONG : damaged().detail);
 	return { key: { secret: join(type!, blob!, list!), comment }, blob: blob!, locked };
 }
 function join(type: string, blob: Uint8Array, list: Uint8Array): Secret {
 	const [open, secret] = [new Reader(blob), new Reader(list)];
 	if (open.text() !== type) throw damaged();
-	if (type === 'ssh-ed25519') return { kind: 'ed25519', open: open.string(), seed: secret.string() };
+	if (type === 'ssh-ed25519') {
+		const [key, number] = [open.string(), secret.string()];
+		if (number.length > 32) throw damaged();
+		// It's a number with its lowest byte first. Older versions of PuTTY left out the zeros at its end.
+		return { kind: 'ed25519', open: key, seed: concat(number, new Uint8Array(32 - number.length)) };
+	}
 	if (type === 'ssh-rsa') {
 		const [e, n] = [open.big(), open.big()];
 		const [d, p, q, qi] = [secret.big(), secret.big(), secret.big(), secret.big()];

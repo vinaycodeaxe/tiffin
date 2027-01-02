@@ -144,14 +144,63 @@ async function unlockOld(text: string, passphrase: string): Promise<Uint8Array> 
 
 // ── Reading ─────────────────────────────────────────────────────────
 
-export const PRIVATE_BLOCK = /-----BEGIN ((?:RSA |EC |ENCRYPTED |DSA |OPENSSH )?PRIVATE KEY)-----([\s\S]*?)-----END \1-----/;
+export interface Block {
+	at: number;
+	/** With its first and last line. */
+	text: string;
+	body: string;
+	start: RegExpExecArray;
+}
+/**
+ * What's between each beginning and its end in a text. `end` is an expression for the end that belongs to a beginning. The
+ * text is gone through once, whatever it holds. A beginning with another one before its end is cut short, and left out.
+ */
+export function blocks(text: string, begin: RegExp, end: (start: RegExpExecArray) => string): Block[] {
+	const found: Block[] = [];
+	const starts = new RegExp(begin, `${begin.flags}g`);
+	const stops = new Map<string, RegExpExecArray | null>();
+	for (let start = starts.exec(text), next; start; start = next) {
+		const from = start.index + start[0].length;
+		const close = end(start);
+		let stop = stops.get(close);
+		if (stop === undefined || (stop && stop.index < from)) {
+			const ends = new RegExp(close, `${begin.flags}g`);
+			ends.lastIndex = from;
+			stops.set(close, (stop = ends.exec(text)));
+		}
+		next = starts.exec(text);
+		if (stop && !(next && next.index < stop.index)) found.push({ at: start.index, start, body: text.slice(from, stop.index), text: text.slice(start.index, stop.index + stop[0].length) });
+	}
+	return found;
+}
+/** The private keys in a text. */
+export const privateBlocks = (text: string): Block[] => blocks(text, /-----BEGIN ((?:RSA |EC |ENCRYPTED |DSA |OPENSSH )?PRIVATE KEY)-----/, ([, label]) => `-----END ${label}-----`);
+export const withoutPrivate = (text: string): string => without(text, privateBlocks(text));
+/** The same text, with something else in place of each block. */
+export function without(text: string, list: Block[], instead: (block: string) => string = () => ''): string {
+	const parts: string[] = [];
+	let from = 0;
+	for (const block of list) {
+		if (block.at < from) continue;
+		parts.push(text.slice(from, block.at), instead(block.text));
+		from = block.at + block.text.length;
+	}
+	return [...parts, text.slice(from)].join('');
+}
 
 /** The first private key in a text, or in the bytes of a .key or .der file. */
 export async function readKey(input: string | Uint8Array, passphrase = ''): Promise<KeyPair> {
 	try {
 		if (typeof input !== 'string') return await fromBytes(input, passphrase);
-		const [, label, body = ''] = PRIVATE_BLOCK.exec(input) ?? [];
-		if (!label) throw new ToolError(DAMAGED);
+		const [block] = privateBlocks(input);
+		if (!block) throw new ToolError(DAMAGED);
+		const { body, start: [, label] } = block;
+		if (label!.startsWith('OPENSSH')) {
+			const { pemFile, readOpenssh } = await import('../ssh/keys');
+			const { key } = await readOpenssh(block.text, passphrase);
+			if (!key) throw new Locked();
+			return await readKey(await pemFile(key));
+		}
 		if (/Proc-Type:\s*4,\s*ENCRYPTED/.test(body)) return await fromBytes(await unlockOld(body, passphrase), '');
 		return await fromBytes(base64ToBytes(body.replace(/\s/g, '')), passphrase);
 	} catch (error) {
@@ -214,6 +263,7 @@ async function publicOf([, algorithm, secret]: Node[]): Promise<Bytes> {
 			if (!curve) throw new ToolError(UNKNOWN);
 			const fields = inside(readNode(body), SEQUENCE);
 			const point = fields.find((f) => f.tag === 0xa1);
+			if (expect(fields[1], OCTETS).body.length > curve.size) throw new ToolError(DAMAGED);
 			// Java leaves the public point out.
 			const open = point ? bits(expect(children(point)[0], BITS)) : pointOf(expect(fields[1], OCTETS).body, curve.name, curve.size);
 			return write.sequence(write.sequence(write.oid(EC), write.oid(id)), write.bits(open));
