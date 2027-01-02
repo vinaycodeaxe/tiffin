@@ -278,6 +278,15 @@ it('finds the spreadsheet, database, email, contact and calendar tools by what p
 		expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
 });
 
+it('finds the tools for network recordings and logs by what people type', () => {
+	for (const [id, queries] of [
+		['security.pcap', ['pcap viewer', 'open pcap file', 'pcapng', 'pcap analyzer', 'wireshark']]
+	] as const)
+		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+	for (const name of ['a.pcap', 'a.pcapng', 'a.cap'])
+		expect(suggest(mimeFromName(name)).tools, name).toContain('security.pcap');
+});
+
 it('distinguishes timed covers, spatial crops, retiming and trim for single supported clips', () => {
 	for (const [id, queries] of [
 		['media.redact', ['redact video', 'screen recording redaction', 'mask video']],

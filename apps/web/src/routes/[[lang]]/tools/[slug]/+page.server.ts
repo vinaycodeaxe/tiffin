@@ -61,6 +61,7 @@ const related: Record<string, string[]> = {
 	],
 	'security.clean-link': ['dev.url', 'security.har', 'security.text-redactor', 'security.mask'],
 	'security.har': ['security.clean-link', 'security.text-redactor', 'dev.curl', 'security.mask'],
+	'security.pcap': ['security.har', 'security.certificate', 'security.file-type', 'dev.curl'],
 	'security.certificate': ['security.checksum', 'security.file-type', 'dev.jwt', 'dev.base64'],
 	'dev.curl': ['security.har', 'dev.query', 'dev.format', 'dev.jwt', 'dev.url'],
 	'text.notepad': ['security.note', 'text.grammar', 'text.markdown', 'text.count'],

@@ -128,7 +128,10 @@ const EXT_TO_MIME: Record<string, string> = {
 	msg: 'application/vnd.ms-outlook',
 	vcf: 'text/vcard',
 	vcard: 'text/vcard',
-	ics: 'text/calendar'
+	ics: 'text/calendar',
+	pcap: 'application/vnd.tcpdump.pcap',
+	pcapng: 'application/vnd.tcpdump.pcap',
+	cap: 'application/vnd.tcpdump.pcap'
 };
 
 const MIME_TO_EXT: Record<string, string> = {
@@ -189,6 +192,7 @@ const MIME_TO_EXT: Record<string, string> = {
 	'application/rtf': 'rtf',
 	'application/vnd.sqlite3': 'sqlite',
 	'application/vnd.apache.parquet': 'parquet',
+	'application/vnd.tcpdump.pcap': 'pcap',
 	'message/rfc822': 'eml',
 	'application/vnd.ms-outlook': 'msg',
 	'text/vcard': 'vcf',
@@ -312,6 +316,8 @@ export function sniffMime(head: Uint8Array, name = ''): string {
 	if (ascii(head, 0, 16) === 'SQLite format 3\0') return 'application/vnd.sqlite3';
 	// Its write-ahead log, which belongs with a database and opens where that does.
 	if (startsWith(head, [0x37, 0x7f, 0x06, 0x82]) || startsWith(head, [0x37, 0x7f, 0x06, 0x83])) return 'application/vnd.sqlite3';
+	// Network recordings in both byte orders, with microseconds or nanoseconds, and the newer kind.
+	if ([[0xd4, 0xc3, 0xb2, 0xa1], [0xa1, 0xb2, 0xc3, 0xd4], [0x4d, 0x3c, 0xb2, 0xa1], [0xa1, 0xb2, 0x3c, 0x4d], [0x0a, 0x0d, 0x0d, 0x0a]].some((magic) => startsWith(head, magic))) return 'application/vnd.tcpdump.pcap';
 	if (ascii(head, 0, 4) === 'PAR1' || ascii(head, 0, 4) === 'PARE') return 'application/vnd.apache.parquet';
 	if (ascii(head, 0, 5) === '{\\rtf') return 'application/rtf';
 	if (ascii(head, 0, 21) === 'age-encryption.org/v1') return 'application/x-age-encrypted';

@@ -379,6 +379,12 @@ importers:
       '@mediabunny/mp3-encoder':
         specifier: ^1.66.7
         version: 1.66.7(mediabunny@1.66.7)
+      '@noble/ciphers':
+        specifier: ^2.5.0
+        version: 2.5.0
+      '@noble/hashes':
+        specifier: ^2.5.0
+        version: 2.5.0
       '@sqlite.org/sqlite-wasm':
         specifier: 3.55.0-build1
         version: 3.55.0-build1
