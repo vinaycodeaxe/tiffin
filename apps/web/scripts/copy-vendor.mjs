@@ -183,6 +183,16 @@ vendored.set(`espeak-ng@${espeakVersion}`, {
 	license: espeakLicense,
 	homepage: 'https://github.com/espeak-ng/espeak-ng'
 });
+// The Secret scanner's key formats are data made from Betterleaks' rules (tools/secret-rules/build.mjs).
+const keyFormats = join(here, '../../../packages/tools/src/security/leaks/rules.json');
+const [, rulesVersion] = /Betterleaks (\d+\.\d+\.\d+)/.exec(readFileSync(keyFormats, 'utf8')) ?? [];
+if (!rulesVersion) throw new Error('rules.json does not name the release of Betterleaks');
+vendored.set(`betterleaks@${rulesVersion}`, {
+	name: 'betterleaks',
+	version: rulesVersion,
+	license: 'MIT',
+	homepage: 'https://github.com/betterleaks/betterleaks'
+});
 mkdirSync(join(vendor, 'phonemizer'), { recursive: true });
 writeFileSync(join(vendor, 'phonemizer/espeak-ng.mjs'), espeak);
 cpSync(join(here, 'phonemizer-worker.mjs'), join(vendor, 'phonemizer/worker.js'));

@@ -11,6 +11,7 @@ interface Groups {
 	database: typeof import('./jobs/database.js');
 	email: typeof import('./jobs/email.js');
 	events: typeof import('./jobs/events.js');
+	headers: typeof import('./jobs/headers.js');
 	hex: typeof import('./jobs/hex.js');
 	krutidev: typeof import('./jobs/krutidev.js');
 	logs: typeof import('./jobs/logs.js');

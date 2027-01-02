@@ -36,6 +36,8 @@
 		ontransfer?: (data: DataTransfer) => void;
 		/** Custom drop surface with the same file picker, drag and paste handling. */
 		children?: Snippet<[choose: () => void]>;
+		/** More buttons, before the one for files or after it. */
+		lead?: Snippet;
 		alternate?: Snippet;
 	}
 
@@ -56,6 +58,7 @@
 		next,
 		ontransfer,
 		children,
+		lead,
 		alternate
 	}: Props = $props();
 	/** What else works here with a mouse and a keyboard. Touch screens can only choose. */
@@ -216,8 +219,9 @@
 					{action ?? tr('Choose files')}
 				</Button>
 			{/snippet}
-			{#if alternate || onsample}
+			{#if lead || alternate || onsample}
 				<div class="choices">
+					{@render lead?.()}
 					{@render picker()}
 					{#if onsample}
 						<Button size={variant === 'hero' ? 'lg' : 'md'} icon="play" onclick={onsample}>

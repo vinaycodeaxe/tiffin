@@ -4,88 +4,14 @@
  */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { base64ToBytes, bytesToBase64, htmlDecode } from '../lib/codec';
+import { bits, BITS, BOOLEAN, children, expect, inside, INTEGER, OCTETS, oid, OID, opening, readNode, SEQUENCE, SET, type Node } from './der';
 
 export const CERTIFICATE_LIMIT = 2 * 1024 * 1024;
 export const MAX_CERTIFICATES = 200;
 const MAX_DEPTH = 32;
 
-// ── DER ───────────────────────────────────────────────────────────
-
-interface Node {
-	/** Identifier byte: 0x30 is SEQUENCE, 0xa0 is [0]. */
-	tag: number;
-	/** Contents without the identifier and length. */
-	body: Uint8Array;
-	/** The whole element. */
-	all: Uint8Array;
-}
-
 const damaged = () => new ToolError('This certificate is damaged or cut short. Copy the whole block again.');
-const [BOOLEAN, INTEGER, BITS, OCTETS, OID, SEQUENCE, SET] = [1, 2, 3, 4, 6, 0x30, 0x31] as const;
 const context = (n: number, constructed = true) => (constructed ? 0xa0 : 0x80) + n;
-
-/** With `whole` false, an element whose end is missing or left open runs to the end of the bytes. */
-function readNode(bytes: Uint8Array, at = 0, whole = true): Node {
-	const tag = bytes[at];
-	const first = bytes[at + 1];
-	// Certificates never use long tag numbers, and DER doesn't allow open-ended lengths.
-	if (tag === undefined || first === undefined || (tag & 0x1f) === 0x1f || (whole && first === 0x80) || first > 0x84) throw damaged();
-	let start = at + 2;
-	let length = first === 0x80 ? Infinity : first;
-	if (first > 0x80) {
-		length = 0;
-		for (let i = 0; i < first - 0x80; i++) length = length * 256 + (bytes[start++] ?? NaN);
-	}
-	if (whole && !(start + length <= bytes.length)) throw damaged();
-	const end = start + length <= bytes.length ? start + length : bytes.length;
-	return { tag, body: bytes.subarray(start, end), all: bytes.subarray(at, end) };
-}
-
-function children(node: Node): Node[] {
-	const nodes: Node[] = [];
-	for (let at = 0; at < node.body.length; ) {
-		const child = readNode(node.body, at);
-		nodes.push(child);
-		at += child.all.length;
-	}
-	return nodes;
-}
-
-function expect(node: Node | undefined, tag: number): Node {
-	if (node?.tag !== tag) throw damaged();
-	return node;
-}
-const inside = (node: Node | undefined, tag: number) => children(expect(node, tag));
-
-/** The first elements inside a SEQUENCE, as far as they can be read. The rest may be missing. */
-function opening(bytes: Uint8Array): Node[] {
-	const nodes: Node[] = [];
-	try {
-		const { tag, body } = readNode(bytes, 0, false);
-		for (let at = 0; tag === SEQUENCE && nodes.length < 3; at += nodes.at(-1)!.all.length) nodes.push(readNode(body, at, false));
-	} catch {
-		// Nothing more to read.
-	}
-	return nodes;
-}
-
-function oid(node: Node | undefined): string {
-	const { body } = expect(node, OID);
-	const parts: bigint[] = [];
-	let value = 0n;
-	if (!body.length || body.length > 128 || body.at(-1)! & 0x80) throw damaged();
-	for (const byte of body) {
-		value = (value << 7n) | BigInt(byte & 0x7f);
-		if (byte & 0x80) continue;
-		if (parts.length) parts.push(value);
-		else {
-			const top = value < 80n ? value / 40n : 2n;
-			parts.push(top, value - top * 40n);
-		}
-		value = 0n;
-	}
-	return parts.join('.');
-}
 
 export const hex = (bytes: Uint8Array, separator = ':') => [...bytes].map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(separator);
 const bitLength = (bytes: Uint8Array) => {
@@ -93,12 +19,6 @@ const bitLength = (bytes: Uint8Array) => {
 	return start < 0 ? 0 : (bytes.length - start) * 8 - Math.clz32(bytes[start]!) + 24;
 };
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
-
-function bits(node: Node | undefined): Uint8Array {
-	const { body } = expect(node, BITS);
-	if (!body.length || body[0]! > 7) throw damaged();
-	return body.subarray(1);
-}
 
 /** Characters that hide or reorder text are written out, so a name can't look like another one. */
 export const visible = (text: string) => text.replace(/[\p{C}\p{Zl}\p{Zp}\uFFFD\u3164\u115F\u1160\uFFA0]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);

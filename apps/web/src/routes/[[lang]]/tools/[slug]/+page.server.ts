@@ -101,13 +101,27 @@ const related: Record<string, string[]> = {
 		'data.ctf-results'
 	],
 	'security.clean-link': ['dev.url', 'security.har', 'security.text-redactor', 'security.mask'],
-	'security.har': ['security.clean-link', 'security.text-redactor', 'dev.curl', 'security.mask'],
+	'security.har': [
+		'security.headers',
+		'security.secrets',
+		'security.clean-link',
+		'security.text-redactor',
+		'dev.curl',
+		'security.mask'
+	],
 	'security.pcap': ['security.nmap', 'security.evtx', 'security.har', 'security.certificate'],
 	'security.nmap': ['security.pcap', 'security.server-log', 'security.certificate', 'dev.format'],
 	'security.server-log': ['security.evtx', 'security.nmap', 'security.pcap', 'data.csv-studio'],
 	'security.evtx': ['security.server-log', 'security.pcap', 'data.csv-studio', 'data.sqlite'],
-	'security.certificate': ['security.checksum', 'security.file-type', 'dev.jwt', 'dev.base64'],
-	'dev.curl': ['security.har', 'dev.query', 'dev.format', 'dev.jwt', 'dev.url'],
+	'security.certificate': [
+		'security.make-certificate',
+		'security.headers',
+		'security.checksum',
+		'security.file-type',
+		'dev.jwt',
+		'dev.base64'
+	],
+	'dev.curl': ['security.headers', 'security.har', 'dev.query', 'dev.format', 'dev.jwt', 'dev.url'],
 	'text.notepad': ['security.note', 'text.grammar', 'text.markdown', 'text.count'],
 	'text.grammar': ['text.count', 'text.repetition', 'text.clean', 'text.notepad'],
 	'utility.meeting': ['dev.timestamp', 'calc.duration', 'utility.timer'],
@@ -1018,7 +1032,7 @@ const related: Record<string, string[]> = {
 	'dev.diff': ['office.compare-word', 'dev.change', 'dev.gitignore', 'dev.semver', 'dev.format'],
 	'dev.semver': ['dev.change', 'dev.diff', 'dev.gitignore', 'dev.json-types'],
 	'dev.change': ['dev.diff', 'dev.semver', 'dev.gitignore', 'text.case'],
-	'dev.gitignore': ['dev.diff', 'dev.change', 'dev.semver', 'text.clean'],
+	'dev.gitignore': ['security.secrets', 'dev.diff', 'dev.change', 'dev.semver', 'text.clean'],
 	'dev.url': ['dev.query', 'dev.codec', 'security.clean-link', 'dev.html'],
 	'dev.query': ['dev.url', 'dev.curl', 'security.clean-link', 'dev.codec', 'dev.browser'],
 	'dev.codec': ['dev.query', 'dev.base', 'dev.format', 'dev.uuid', 'text.unicode'],
@@ -1118,6 +1132,20 @@ const related: Record<string, string[]> = {
 		'pdf.compress',
 		'pdf.merge',
 		'pdf.edit-sign'
+	],
+	'security.secrets': ['dev.gitignore', 'security.har', 'security.headers', 'dev.jwt'],
+	'security.headers': [
+		'security.make-certificate',
+		'security.certificate',
+		'security.har',
+		'dev.curl',
+		'dev.jwt'
+	],
+	'security.make-certificate': [
+		'security.certificate',
+		'security.headers',
+		'security.password',
+		'security.note'
 	]
 };
 
