@@ -3,7 +3,7 @@
  * pasted, so it says what to improve and never that a site is safe.
  */
 import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
-import { ancestorsOf, checkPolicies, FRAMES, isAny, OPEN, policiesOf, repeatedNonce, UNUSED, type Policy, type PolicyNote } from './csp';
+import { ancestorsOf, checkPolicies, FRAMES, isAny, OPEN, policiesOf, repeatedNonce, UNUSED, withFrames, type Policy, type PolicyNote } from './csp';
 import { address, isPage, isRedirect, joined, values, type Answer } from './read';
 
 export type State = 'missing' | 'weak' | 'old' | 'shown' | 'good' | 'info';
@@ -46,11 +46,14 @@ const finish = (check: Omit<Check, 'state' | 'notes' | 'weight'> & { notes?: UiM
 /** Whether http:// leads to https://. Only an answer from an http:// address says so. */
 function encryption(answers: Answer[]): Check[] {
 	const checks: Check[] = [];
-	const plain = answers.find((a) => a.url?.startsWith('http:') && !/^http:\/\/(?:localhost|127\.|\[::1\])/.test(a.url));
-	if (plain) {
-		const to = joined(plain, 'location');
-		const safe = isRedirect(plain) && !!to && !!address(to, plain.url)?.startsWith('https:');
-		checks.push(finish({ id: 'redirect', name: 'http:// → https://', values: to ? [to] : [], why: PLAIN }, safe ? 'good' : 'missing', safe ? 0 : 3));
+	const plain = answers.findIndex((a) => a.url?.startsWith('http:') && !/^http:\/\/(?:localhost|127\.|\[::1\])/.test(a.url));
+	if (plain >= 0) {
+		// The way there can have several steps.
+		const end = answers.findIndex((a, i) => i >= plain && !isRedirect(a));
+		const way = answers.slice(plain, end < 0 ? undefined : end).flatMap((a) => joined(a, 'location') ?? []);
+		const to = way.find((text, i) => address(text, answers[plain + i]!.url)?.startsWith('https:'));
+		const shown = to ?? way[0];
+		checks.push(finish({ id: 'redirect', name: 'http:// → https://', values: shown ? [shown] : [], why: PLAIN }, to ? 'good' : 'missing', to ? 0 : 3));
 	}
 	const old = answers.find((a) => /^(?:SSL|TLSv1(?:\.[01])?$)/.test(a.tls ?? ''));
 	if (old) checks.push(finish({ id: 'tls', name: old.tls!, values: [], why: PLAIN, notes: [uiLabel('This encryption is outdated. Allow only TLS 1.2 and 1.3.')] }, 'weak', 3));
@@ -110,7 +113,8 @@ function framing(answer: Answer, policies: Policy[]): Check {
 	const advice = { better: 'X-Frame-Options: SAMEORIGIN', care: uiLabel('If a certain other site should show your page, name it in frame-ancestors of the Content-Security-Policy instead.') };
 	if (list) {
 		const name = 'frame-ancestors';
-		if (list.some(isAny)) return finish({ ...base, name, ...advice, notes: [OPEN] }, 'weak', 2);
+		// It counts more than X-Frame-Options, so it has to change itself.
+		if (list.some(isAny)) return finish({ ...base, name, ...advice, better: `Content-Security-Policy: ${withFrames(policies.find((p) => p.enforced && p.where === 'header' && p.directives.some((d) => d.name === name))!)}`, notes: [OPEN] }, 'weak', 2);
 		return finish({ ...base, name }, 'good', 0);
 	}
 	if (!given.length) return finish({ ...base, ...advice }, 'missing', 2);
@@ -155,16 +159,23 @@ function opener(answer: Answer): Check {
 	const base = { id: 'coop', name: 'Cross-Origin-Opener-Policy', values: value === null ? [] : [value], why: uiLabel('Other sites that open yours in a window, or that yours opens, can’t reach into it.') };
 	const advice = { better: 'Cross-Origin-Opener-Policy: same-origin-allow-popups', care: uiLabel('same-origin is stricter, but windows for signing in or paying with another company then stop working.') };
 	if (value === null) return finish({ ...base, ...advice }, 'missing', 1);
-	return /^\s*(?:same-origin|same-origin-allow-popups|noopener-allow-popups)\b/i.test(value) ? finish(base, 'good', 0) : finish({ ...base, ...advice }, 'weak', 1);
+	if (one(value, 'same-origin', 'same-origin-allow-popups', 'noopener-allow-popups')) return finish(base, 'good', 0);
+	return finish({ ...base, ...advice, notes: one(value, 'unsafe-none') ? [] : [IGNORED] }, 'weak', 1);
 }
+/** These headers only count with exactly one value, in small letters. Sent twice, browsers ignore both. */
+const one = (value: string, ...allowed: string[]) => allowed.includes(value.replace(/;.*/, '').trim());
 
 /** These two can break a page, and few sites need them. */
 function isolation(answer: Answer): Check[] {
 	const embedder = joined(answer, 'cross-origin-embedder-policy');
 	const resource = joined(answer, 'cross-origin-resource-policy');
+	const judged = (base: Pick<Check, 'id' | 'name' | 'why'>, value: string | null, good: string[], open: string) =>
+		value === null || one(value, open) ? finish({ ...base, values: value === null ? [] : [value] }, 'info', 0)
+			: one(value, ...good) ? finish({ ...base, values: [value] }, 'good', 0)
+			: finish({ ...base, values: [value], notes: [IGNORED] }, 'weak', 1);
 	return [
-		finish({ id: 'coep', name: 'Cross-Origin-Embedder-Policy', values: embedder === null ? [] : [embedder], why: uiLabel('Only for pages that use SharedArrayBuffer or need exact clocks. Files from other sites that don’t agree to it stop loading.') }, embedder === null ? 'info' : 'good', 0),
-		finish({ id: 'corp', name: 'Cross-Origin-Resource-Policy', values: resource === null ? [] : [resource], why: uiLabel('Other sites can’t load this file into their pages. Good for files with personal data. Leave it out for pictures and scripts that others should use.') }, resource === null ? 'info' : 'good', 0)
+		judged({ id: 'coep', name: 'Cross-Origin-Embedder-Policy', why: uiLabel('Only for pages that use SharedArrayBuffer or need exact clocks. Files from other sites that don’t agree to it stop loading.') }, embedder, ['require-corp', 'credentialless'], 'unsafe-none'),
+		judged({ id: 'corp', name: 'Cross-Origin-Resource-Policy', why: uiLabel('Other sites can’t load this file into their pages. Good for files with personal data. Leave it out for pictures and scripts that others should use.') }, resource, ['same-origin', 'same-site'], 'cross-origin')
 	];
 }
 
@@ -348,7 +359,9 @@ export async function checkAnswer(answer: Answer, answers: Answer[], onlyPolicy 
 	}
 	// Who may show the page in a frame has a check of its own here.
 	const others = policyNotes.filter((n) => n.directive !== 'frame-ancestors');
-	const cookies = new Map(answers.flatMap((a) => values(a, 'set-cookie')).map(cookie).filter((c) => c !== null).map((c) => [c.name, c]));
+	const cookies = new Map<string, Check>();
+	// Of those with the same name, the worst one counts.
+	for (const c of answers.flatMap((a) => values(a, 'set-cookie')).map(cookie)) if (c && c.weight >= (cookies.get(c.name)?.weight ?? 0)) cookies.set(c.name, c);
 	const session = values(answer, 'set-cookie').some((v) => readCookie(v)?.session);
 	const page = isPage(answer);
 	const checks = [

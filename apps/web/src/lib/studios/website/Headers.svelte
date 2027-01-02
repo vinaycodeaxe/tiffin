@@ -77,8 +77,10 @@
 	async function change() {
 		reading = null;
 		fresh = false;
+		// The next answer comes from another site, and takes the place of this one.
+		if (site === SAMPLE_ADDRESS) site = '';
 		await tick();
-		box?.focus();
+		box?.select();
 	}
 	function clear() {
 		worker.close();

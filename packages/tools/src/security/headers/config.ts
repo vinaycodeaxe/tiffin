@@ -4,6 +4,7 @@
  * nginx 1.31, Apache 2.4, Caddy 2.11, Express 5 and Cloudflare's own tool, in front of a site with bad headers.
  */
 import type { Check, Report } from './check';
+import { withFrames } from './csp';
 import type { Loaded } from './read';
 
 export type Server = 'nginx' | 'apache' | 'caddy' | 'iis' | 'express' | 'files' | 'vercel';
@@ -95,7 +96,8 @@ export function planHeaders(report: Report | null, wishes: Wishes): Plan {
 	const policies = report?.policies ?? [];
 	const nonce = policies.some((p) => p.where === 'header' && /'nonce-/i.test(p.text));
 	if (!nonce && policies.length && policies.every((p) => p.where === 'header' && p.enforced) && !report!.policyNotes.some((n) => n.weight > 1 && n.directive !== 'frame-ancestors')) {
-		for (const { text } of policies) headers.push(['Content-Security-Policy', text]);
+		// As one header. Most servers only keep the last of two with the same name.
+		headers.push(['Content-Security-Policy', policies.map(withFrames).join(', ')]);
 		replace.push('Content-Security-Policy');
 	} else if (!nonce) {
 		headers.push([`Content-Security-Policy${wishes.reportOnly ? '-Report-Only' : ''}`, buildPolicy(wishes)]);
@@ -134,7 +136,8 @@ const WRITERS: Record<Server, (plan: Plan, site: string) => string[]> = {
 		'# In .htaccess or in the VirtualHost of your site. Apache needs the module mod_headers (a2enmod headers).', '<IfModule mod_headers.c>',
 		// Apache keeps two lists of headers, and a program such as PHP writes into the other one.
 		...[...new Set([...others(remove), ...replace])].flatMap((name) => [`    Header onsuccess unset ${name}`, ...(has(remove, name.toLowerCase()) ? [`    Header always unset ${name}`] : [])]),
-		...headers.map(([name, value]) => `    Header always set ${name} ${quoted(value)}`),
+		// A percent sign would start a variable.
+		...headers.map(([name, value]) => `    Header always set ${name} ${quoted(value).replaceAll('%', '%%')}`),
 		'</IfModule>',
 		...(has(remove, 'server') ? ['', '# This line only works in the main settings (httpd.conf or apache2.conf), not in .htaccess:', '# ServerTokens Prod'] : [])
 	],

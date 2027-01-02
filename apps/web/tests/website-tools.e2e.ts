@@ -73,6 +73,15 @@ Content-Type: text/html
 		);
 		await page.getByLabel('The policy only reports at first').uncheck();
 		expect((await save(page, 'Download .htaccess')).text).not.toContain('Report-Only');
+
+		// The next answer takes the place of the sample, and isn't from that shop.
+		await button(page, 'Paste another answer').click();
+		await page.keyboard.insertText('HTTP/2 200\ncontent-type: text/html');
+		await button(page, 'Check the headers').click();
+		await expect(step('Add Strict-Transport-Security')).toBeVisible();
+		await expect(step('Send visitors from http:// to https://')).toHaveCount(0);
+		await page.getByLabel('What runs your site').selectOption('Caddy');
+		expect((await save(page, 'Download Caddyfile')).text).toMatch(/^example\.com \{/);
 		await nothingStored(page, /PHPSESSID|shop\.example|nginx/);
 	});
 
