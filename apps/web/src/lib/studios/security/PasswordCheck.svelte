@@ -17,12 +17,15 @@
 	const ANY = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!#$%&*+-=?@_';
 	/** What people build passwords from, to try that out with something made up. */
 	const PIECES: [label: string, choices: string[] | (() => string)][] = [
-		[uiLabel('Name'), ['Rahul', 'Priya', 'Maria', 'David', 'Fatima', 'Anna', 'Amit', 'Lucas']],
-		[uiLabel('Place'), ['Mumbai', 'Delhi', 'Paris', 'Berlin', 'Cairo', 'Lagos', 'Tokyo', 'Goa']],
-		[uiLabel('Word'), ['tiger', 'sunshine', 'cricket', 'coffee', 'dragon', 'flower', 'summer']],
-		[uiLabel('Year'), () => String(1960 + randomInt(65))],
-		[uiLabel('Number'), ['7', '12', '47', '99', '123', '143', '2580']],
-		[uiLabel('Symbol'), ['@', '#', '!', '_', '$', '&', '*']],
+		[
+			uiLabel('First name'),
+			['Rahul', 'Priya', 'Maria', 'David', 'Fatima', 'Anna', 'Amit', 'Lucas']
+		],
+		[uiLabel('A place'), ['Mumbai', 'Delhi', 'Paris', 'Berlin', 'Cairo', 'Lagos', 'Tokyo', 'Goa']],
+		[uiLabel('A word'), ['tiger', 'sunshine', 'cricket', 'coffee', 'dragon', 'flower', 'summer']],
+		[uiLabel('A year'), () => String(1960 + randomInt(65))],
+		[uiLabel('A number'), ['7', '12', '47', '99', '123', '143', '2580']],
+		[uiLabel('A symbol'), ['@', '#', '!', '_', '$', '&', '*']],
 		[uiLabel('Random'), () => Array.from({ length: 4 }, () => ANY[randomInt(ANY.length)]).join('')]
 	];
 	/** Where somebody guesses, and how long that takes. */

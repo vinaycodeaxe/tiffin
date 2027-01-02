@@ -15,7 +15,7 @@
 		groups = readTraits({
 			yes: tr('Yes'),
 			no: tr('No'),
-			camera: tr('Camera'),
+			camera: tr('Cameras'),
 			microphone: tr('Microphone')
 		});
 		code = await codeFor(groups);

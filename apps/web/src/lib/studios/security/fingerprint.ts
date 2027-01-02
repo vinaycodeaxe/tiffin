@@ -235,7 +235,7 @@ export function readTraits({ yes, no, camera, microphone }: Words): TraitGroup[]
 			uiLabel('Your languages and where you are'),
 			uiLabel('Which country you’re probably in, and which languages you understand.'),
 			// Chrome names fewer of them in an Incognito window.
-			[uiLabel('Languages'), () => navigator.languages.join(', '), false],
+			[uiLabel('Preferred languages'), () => navigator.languages.join(', '), false],
 			[uiLabel('Time zone'), zone],
 			[
 				uiLabel('How you write numbers and dates'),

@@ -142,12 +142,15 @@ To get your refund of Rs 4,999 open upi://pay?pa=refund.desk@example&pn=KYC%20Re
 		new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : language.current, {
 			...(currency ? { style: 'currency', currency } : {}),
 			currencyDisplay: 'narrowSymbol',
-			trailingZeroDisplay: 'stripIfInteger'
+			trailingZeroDisplay: 'stripIfInteger',
+			numberingSystem: 'latn'
 		}).format(amount);
 	const date = (iso: string) =>
-		new Intl.DateTimeFormat(language.current, { dateStyle: 'long', timeZone: 'UTC' }).format(
-			new Date(iso)
-		);
+		new Intl.DateTimeFormat(language.current, {
+			dateStyle: 'long',
+			timeZone: 'UTC',
+			numberingSystem: 'latn'
+		}).format(new Date(iso));
 	function asksFor(payment: PaymentRequest): string {
 		const name = payment.name || payment.to || '?';
 		const amount = payment.amount ? money(payment) : payment.asks;
@@ -171,7 +174,7 @@ To get your refund of Rs 4,999 open upi://pay?pa=refund.desk@example&pn=KYC%20Re
 		(
 			[
 				[tr('UPI ID to pay'), payment.to],
-				[tr('Note'), payment.note],
+				[tr('Payment note'), payment.note],
 				[tr('Ends on'), payment.until && date(payment.until)]
 			] as [string, string][]
 		).filter(([, value]) => value);
@@ -190,7 +193,7 @@ To get your refund of Rs 4,999 open upi://pay?pa=refund.desk@example&pn=KYC%20Re
 						link.payment
 							? asksFor(link.payment)
 							: link.kind === 'site' && `${tr('Goes to')}: ${link.domain}`,
-						...link.signs.map((sign) => `- ${tr(sign.title)}: ${tr(sign.text)}`),
+						...link.signs.map((sign) => `- ${tr(sign.title)}\n  ${tr(sign.text)}`),
 						!link.payment && !warnings(link).length && nothing()
 					]
 						.filter(Boolean)
@@ -203,7 +206,7 @@ To get your refund of Rs 4,999 open upi://pay?pa=refund.desk@example&pn=KYC%20Re
 {#snippet list(signs: Sign[])}
 	<ul>
 		{#each signs as sign, i (i)}
-			<li><strong>{tr(sign.title)}.</strong> {tr(sign.text)}</li>
+			<li><strong>{tr(sign.title)}</strong><span>{tr(sign.text)}</span></li>
 		{/each}
 	</ul>
 {/snippet}
@@ -322,7 +325,7 @@ To get your refund of Rs 4,999 open upi://pay?pa=refund.desk@example&pn=KYC%20Re
 					{/if}
 					{#if more.length}
 						<div class="signs">
-							<h3>{tr('Good to know')}</h3>
+							<h3>{tr('Worth knowing')}</h3>
 							{@render list(more)}
 						</div>
 					{/if}
@@ -401,6 +404,9 @@ To get your refund of Rs 4,999 open upi://pay?pa=refund.desk@example&pn=KYC%20Re
 	}
 	.signs {
 		gap: var(--s-2);
+	}
+	.signs strong {
+		display: block;
 	}
 	article h2.domain {
 		font-size: clamp(1.5rem, 6vw, var(--fs-32));

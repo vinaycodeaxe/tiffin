@@ -22,15 +22,15 @@ describe('password check', () => {
 	});
 
 	it('says what each part is', () => {
-		expect(madeOf('Rahul@1995')).toBe('Rahul: Name, @: Symbol, 1995: Year');
-		expect(madeOf('Mumbai#47')).toBe('Mumbai: Place, #: Symbol, 47: Number');
+		expect(madeOf('Rahul@1995')).toBe('Rahul: A name, @: A symbol, 1995: A year');
+		expect(madeOf('Mumbai#47')).toBe('Mumbai: A place, #: A symbol, 47: A number');
 		expect(madeOf('P@ssw0rd')).toBe('P@ssw0rd: Often used password + Symbols instead of letters');
 		expect(madeOf('nimda')).toBe('nimda: Often used password + Backwards');
 		expect(madeOf('zxcvbnm,./')).toMatch(/Neighbouring keys|Often used password/);
-		expect(madeOf('15081947')).toBe('15081947: Date');
-		expect(madeOf('Tr0ub4dor&3')).toBe('Tr0ub4dor: No pattern found, &: Symbol, 3: Number');
+		expect(madeOf('15081947')).toBe('15081947: A date');
+		expect(madeOf('Tr0ub4dor&3')).toBe('Tr0ub4dor: No pattern found, &: A symbol, 3: A number');
 		expect(madeOf('k9$Vx!2mQp')).toBe('k9$Vx!2mQp: Random');
-		expect(madeOf('नमस्तेजी!')).toBe('नमस्तेजी: No pattern found, !: Symbol');
+		expect(madeOf('नमस्तेजी!')).toBe('नमस्तेजी: No pattern found, !: A symbol');
 	});
 
 	it('takes random characters for what they are', () => {

@@ -72,7 +72,8 @@
 	const cloud = $derived(CLOUDS[place]);
 	const facts = $derived(network && factsOf(network, cloud));
 
-	const number = (value: bigint | number) => value.toLocaleString(language.current);
+	const number = (value: bigint | number) =>
+		value.toLocaleString(language.current, { numberingSystem: 'latn' });
 	/** 2⁸ */
 	const power = (bits: number) =>
 		`2${String(bits).replace(/\d/g, (digit) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(digit)]!)}`;
@@ -274,7 +275,7 @@
 				<label class="field grow">
 					<span>
 						{tr('Size')}
-						{#if network}<output class="mono">/{network.prefix}</output>{/if}
+						{#if network}<span class="mono">/{network.prefix}</span>{/if}
 					</span>
 					<input
 						type="range"
@@ -349,7 +350,7 @@
 						size="sm"
 						bind:value={way}
 						options={[
-							{ value: 'equal', label: 'Equal parts' },
+							{ value: 'equal', label: uiLabel('Parts of equal size') },
 							{ value: 'need', label: uiLabel('By number of devices') }
 						]}
 					/>

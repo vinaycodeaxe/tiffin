@@ -47,18 +47,18 @@ const LONGEST = 128;
 
 const WHAT = {
 	passwords: uiLabel('Often used password'),
-	words: uiLabel('Word'),
-	names: uiLabel('Name'),
-	places: uiLabel('Place'),
+	words: uiLabel('A word'),
+	names: uiLabel('A name'),
+	places: uiLabel('A place'),
 	famous: uiLabel('Well-known name'),
 	spatial: uiLabel('Neighbouring keys'),
 	repeat: uiLabel('Repeated'),
 	sequence: uiLabel('In order'),
 	wordSequence: uiLabel('In order'),
-	year: uiLabel('Year'),
-	date: uiLabel('Date'),
-	number: uiLabel('Number'),
-	sign: uiLabel('Symbol'),
+	year: uiLabel('A year'),
+	date: uiLabel('A date'),
+	number: uiLabel('A number'),
+	sign: uiLabel('A symbol'),
 	letters: uiLabel('No pattern found'),
 	random: uiLabel('Random')
 };

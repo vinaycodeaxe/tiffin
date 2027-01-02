@@ -23,9 +23,9 @@
 
 	const ROWS = [uiLabel('Owner'), uiLabel('Group'), uiLabel('Others')];
 	const RIGHTS = [
-		{ bit: 4, label: uiLabel('Read') },
-		{ bit: 2, label: uiLabel('Write') },
-		{ bit: 1, label: uiLabel('Run') }
+		{ bit: 4, label: uiLabel('Can read') },
+		{ bit: 2, label: uiLabel('Can write') },
+		{ bit: 1, label: uiLabel('Can run') }
 	];
 	const SPECIAL: { bit: number; name: string; file: UiMessage; folder: UiMessage }[] = [
 		{
@@ -249,12 +249,12 @@
 				{/if}
 			</section>
 			{#if notes.length}
-				<ul class="card pane notes" aria-live="polite" aria-label={tr('Good to know')}>
+				<ul class="card pane notes" aria-live="polite" aria-label={tr('Worth knowing')}>
 					{#each notes as { isRisky, text } (text)}
 						<li class:risky={isRisky}>
 							<Icon name={isRisky ? 'triangle-exclamation-point' : 'info'} size={20} />
 							<span>
-								{#if isRisky}<strong>{tr('Risky')}.</strong>{/if}
+								{#if isRisky}<strong>{tr('Risky')}</strong>{/if}
 								{tr(text)}
 							</span>
 						</li>
@@ -433,6 +433,9 @@
 	.notes .risky :global(svg),
 	.risky strong {
 		color: var(--danger);
+	}
+	.risky strong {
+		display: block;
 	}
 	.usual {
 		display: grid;

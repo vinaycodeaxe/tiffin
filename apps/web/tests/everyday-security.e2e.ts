@@ -116,9 +116,9 @@ test('Password strength checker marks what makes a password easy, and keeps noth
 	await expect(field).toHaveValue('');
 
 	// One that's built like it, so that nobody has to type their own.
-	for (const piece of ['Name', 'Symbol', 'Year']) await button(page, piece).click();
+	for (const piece of ['First name', 'A symbol', 'A year']) await button(page, piece).click();
 	await expect(field).toHaveValue(/^[A-Z][a-z]+[^\w\s]?_?(?:19|20)\d\d$/);
-	await expect(parts).toHaveText([/Name/, /Symbol/, /Year/]);
+	await expect(parts).toHaveText([/A name/, /A symbol/, /A year/]);
 	await field.press('ControlOrMeta+a');
 	await field.pressSequentially('m9');
 	await expect(field).toHaveAttribute('type', 'password');
@@ -307,13 +307,13 @@ test('Chmod calculator keeps boxes, number, letters and command together @smoke'
 		await expect(command).toHaveValue(c!);
 	};
 	await shows('755', 'rwxr-xr-x', 'chmod 755 file');
-	await box('Group Run').uncheck();
+	await box('Group Can run').uncheck();
 	await shows('745', 'rwxr--r-x', 'chmod 745 file');
 
 	await number.fill('4777');
 	await shows('4777', 'rwsrwxrwx', 'chmod 4777 file');
 	await expect(box('setuid')).toBeChecked();
-	await expect(page.getByText('Risky.')).toHaveCount(2);
+	await expect(page.getByText('Risky', { exact: true })).toHaveCount(2);
 	await number.fill('789');
 	await expect(page.getByRole('alert')).toContainText('digits from 0 to 7');
 	await expect(letters).toHaveValue('rwsrwxrwx');
@@ -323,7 +323,7 @@ test('Chmod calculator keeps boxes, number, letters and command together @smoke'
 	await letters.blur();
 	await shows('1777', 'rwxrwxrwt', 'chmod 1777 folder');
 	await expect(page.getByRole('radio', { name: 'A folder' })).toBeChecked();
-	await expect(page.getByText('Risky.')).toHaveCount(0);
+	await expect(page.getByText('Risky', { exact: true })).toHaveCount(0);
 
 	// Changes in letters start from what's there, however somebody types them.
 	await command.pressSequentially(' ');
@@ -332,7 +332,7 @@ test('Chmod calculator keeps boxes, number, letters and command together @smoke'
 	await expect(page.getByText('It makes 750 out of 1777.')).toBeVisible();
 	await shows('750', 'rwxr-x---', 'chmod -R g-w,o= "My folder"');
 	await layout(page);
-	await box('Group Write').check();
+	await box('Group Can write').check();
 	await shows('770', 'rwxrwx---', 'chmod -R 770 "My folder"');
 	await expect(page.getByText('chmod -R ug=rwX,o= "My folder"', { exact: true })).toBeVisible();
 	const clipboard = await captureClipboard(page);
