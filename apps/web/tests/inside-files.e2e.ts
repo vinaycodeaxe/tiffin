@@ -123,6 +123,79 @@ test('hex editor: a file from other programs, its text, and a second one to comp
 	await expect(button(page, 'Try a sample')).toBeVisible();
 });
 
+test('hex editor: no byte gets lost or changed when files are compared, cut and pasted', async ({
+	page
+}) => {
+	await page.goto('tools/hex-editor');
+	const clipboard = await captureClipboard(page);
+	const bytes = Buffer.alloc(1_500_000, 'The canary sings. ');
+	bytes.set([0x00, 0xff, 0x41, 0x80], 0x10);
+	await page
+		.locator('input[type=file]')
+		.setInputFiles({ name: 'canary.mobileconfig', mimeType: '', buffer: bytes });
+	const grid = page.getByRole('application');
+	const panel = page.getByRole('tabpanel');
+	const chosen = page.locator('.state');
+
+	// A copy that only goes on further isn't the same.
+	await tab(page, 'Compare');
+	await panel.locator('input[type=file]').setInputFiles({
+		name: 'canary-longer.bin',
+		mimeType: '',
+		buffer: Buffer.concat([bytes, Buffer.from('added')])
+	});
+	await expect(panel.getByText('Bytes that only one file has: 5')).toBeVisible();
+	await expect(panel.getByText('No differences were found')).toHaveCount(0);
+
+	// What's too much for the clipboard stays in the file.
+	await grid.focus();
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.press('ControlOrMeta+x');
+	await expect(page.getByText('This is too much to copy.')).toBeVisible();
+	await expect(chosen).toContainText('Chosen: 1,500,000 bytes');
+
+	// Places in the list are those of the file as it is now.
+	await tab(page, 'Find');
+	await page.getByRole('searchbox', { name: 'Find' }).fill('canary');
+	await button(page, 'Find').click();
+	await panel.getByRole('option').nth(3).click();
+	await expect(chosen).toContainText('0x3A');
+	const go = async (to: string) => {
+		const field = page.getByRole('textbox', { name: 'Go to offset' });
+		await field.fill(to);
+		await field.press('Enter');
+	};
+	await go('10-13');
+	await page.getByRole('tab', { name: 'Values' }).click();
+	await page.getByRole('combobox', { name: 'Notation' }).selectOption('c');
+	await grid.focus();
+	await page.keyboard.press('ControlOrMeta+c');
+	await expect.poll(clipboard).toContain('0x00, 0xff, 0x41, 0x80');
+	await tab(page, 'Edit');
+	await page.getByRole('checkbox', { name: 'Typing in the file moves the rest along' }).check();
+	await go('0');
+	await grid.evaluate(
+		(place, text) => {
+			const clipboardData = new DataTransfer();
+			clipboardData.setData('text/plain', text);
+			place.dispatchEvent(
+				new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
+			);
+		},
+		(await clipboard())!
+	);
+	await tab(page, 'Find');
+	await panel.getByRole('option').nth(3).click();
+	await expect(chosen).toContainText('0x3E');
+	const [copy] = await Promise.all([
+		page.waitForEvent('download'),
+		button(page, 'Save a copy').click()
+	]);
+	expect(copy.suggestedFilename()).toBe('canary-edited.mobileconfig');
+	const saved = await downloaded(copy);
+	expect(saved.equals(Buffer.concat([Buffer.from([0x00, 0xff, 0x41, 0x80]), bytes]))).toBe(true);
+});
+
 const stego = (name: string) =>
 	readFileSync(new URL(`../../../packages/tools/test/fixtures/stego/${name}`, import.meta.url));
 
