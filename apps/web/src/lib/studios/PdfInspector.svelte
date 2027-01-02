@@ -4,10 +4,17 @@
 	import { closePdfjs, openPdfjs } from '@tiffin/tools/lib/pdfjs';
 	import { inspectPdf, type ReviewPdf } from '@tiffin/tools/lib/pdf-review';
 	import { inspectActions, ITSELF, type Report } from '@tiffin/tools/security/pdf/actions';
-	import { lies, said, wordsOn, type Words } from '@tiffin/tools/security/pdf/links';
+	import {
+		looks,
+		said,
+		signsIn,
+		wordsOn,
+		type Look,
+		type Words
+	} from '@tiffin/tools/security/pdf/links';
 	import { openForCheck } from '@tiffin/tools/security/pdf/open';
 	import { fileError } from '#lib/files.js';
-	import { ltr, tr } from '#lib/i18n/messages.svelte.js';
+	import { language, ltr, tr } from '#lib/i18n/messages.svelte.js';
 	import { assetUrl } from '#lib/paths.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { focusOn } from './data/focus';
@@ -21,8 +28,12 @@
 
 	let pdf = $state.raw<ReviewPdf>();
 	let actions = $state.raw<Report>();
-	/** What the links lie on. That takes another engine, and comes a moment later. */
+	/** What the links say and what's odd about them takes two more engines. Until then, nothing is called harmless. */
+	let checking = $state(false);
 	let words = $state.raw<Words>(new Map());
+	let known = $state.raw<Look[]>([]);
+	/** One of the two didn't load or couldn't read it. */
+	let unsure = $state(false);
 	let locked = $state.raw<{ file: TFile; wrong: boolean }>();
 	let password = $state('');
 	let sha256 = $state('');
@@ -33,14 +44,16 @@
 	const withExample = getContext<(() => boolean) | undefined>(EXAMPLE);
 	const report = $derived(pdf && inspectPdf(pdf));
 	const page = $derived(report?.pages[index]);
-	const told = $derived(actions ? said(actions.links, words) : []);
-	const signs = $derived(actions ? [...actions.signs, ...lies(actions.links, told)] : []);
+	const told = $derived(actions ? said(actions.links, words, known) : []);
+	const signs = $derived(actions ? [...actions.signs, ...signsIn(actions.links, told)] : []);
 	const answer = $derived(
 		signs.length
 			? uiLabel('It has signs of a harmful file')
-			: actions?.actions.some(({ when }) => ITSELF.has(when))
-				? uiLabel('It does something by itself')
-				: uiLabel('It does nothing by itself')
+			: checking
+				? uiLabel('Checking the file…')
+				: actions?.actions.some(({ when }) => ITSELF.has(when))
+					? uiLabel('It does something by itself')
+					: uiLabel('It does nothing by itself')
 	);
 
 	onMount(() => {
@@ -55,8 +68,9 @@
 		job = undefined;
 		pdf = actions = locked = undefined;
 		words = new Map();
+		known = [];
 		password = sha256 = error = '';
-		opening = false;
+		opening = checking = unsure = false;
 		index = 0;
 	}
 
@@ -85,29 +99,43 @@
 			}
 			const bytes = new Uint8Array(await file.blob.arrayBuffer());
 			if (signal.aborted) return;
-			actions = inspectActions(opened.doc, bytes);
+			const found = inspectActions(opened.doc, bytes);
+			checking = found.links.length > 0;
+			actions = found;
 			pdf = opened;
-			void lookCloser(actions, bytes, key, signal);
+			void addUp(bytes, signal);
+			if (checking) void checkLinks(found, bytes, key, signal);
 		});
 	}
 
-	async function lookCloser(
+	async function addUp(bytes: Uint8Array<ArrayBuffer>, signal: AbortSignal) {
+		const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+		if (!signal.aborted)
+			sha256 = Array.from(sum, (byte) => byte.toString(16).padStart(2, '0')).join('');
+	}
+
+	async function checkLinks(
 		{ links }: Report,
 		bytes: Uint8Array<ArrayBuffer>,
 		key: string | undefined,
 		signal: AbortSignal
 	) {
-		const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-		if (signal.aborted) return;
-		sha256 = Array.from(sum, (byte) => byte.toString(16).padStart(2, '0')).join('');
-		if (!links.some(({ places }) => places.some((place) => place.page !== null))) return;
-		try {
+		async function read() {
+			if (!links.some(({ places }) => places.some((place) => place.page !== null))) return;
 			const doc = await openPdfjs(bytes, '', assetUrl, key, { signal });
 			const found = await wordsOn(doc, links, signal).finally(() => closePdfjs(doc));
 			if (!signal.aborted) words = found;
-		} catch {
-			// Where the links go is known without it.
 		}
+		const scripts = new Intl.DisplayNames(language.current, { type: 'script' });
+		const done = await Promise.allSettled([
+			read(),
+			looks(links, signal, (code) => scripts.of(code) ?? code).then((all) => {
+				if (!signal.aborted) known = all;
+			})
+		]);
+		if (signal.aborted) return;
+		unsure = done.some(({ status }) => status === 'rejected');
+		checking = false;
 	}
 
 	async function tryExample() {
@@ -175,7 +203,7 @@
 			{/if}
 			{#if pdf && report}
 				{@const count = report.pages.length}
-				<div>
+				<div role="status">
 					<h2><bdi>{pdf.file.name}</bdi></h2>
 					<p><strong>{tr(answer)}</strong></p>
 					<p class="muted">
@@ -188,7 +216,16 @@
 
 		{#if pdf && actions && report && page}
 			<div class="findings">
-				<PdfActions file={pdf.file} report={actions} {told} {signs} {answer} {sha256} />
+				<PdfActions
+					file={pdf.file}
+					report={actions}
+					{told}
+					{signs}
+					{answer}
+					{checking}
+					{unsure}
+					{sha256}
+				/>
 			</div>
 
 			<div class="about">
