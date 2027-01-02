@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { tick } from 'svelte';
 	import { phrase, renameFile, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
@@ -149,7 +150,7 @@
 		}
 		const item: Bookmark = {
 			id: `new-${++count}`,
-			title: tr('Page {page}', { page }),
+			title: plain(tr('Page {page}', { page })),
 			depth: current ? current.depth + (inside ? 1 : 0) : 0,
 			page: page - 1,
 			kind: 'page',
@@ -386,8 +387,8 @@
 			{tr(
 				'This PDF has {count} bookmarks, more than this tool can edit. Saving would delete the ones after the first {limit}, so the file stays as it is.',
 				{
-					count: (list.length + over).toLocaleString(language.current),
-					limit: BOOKMARK_LIMIT.toLocaleString(language.current)
+					count: (list.length + over).toLocaleString(language.intl),
+					limit: BOOKMARK_LIMIT.toLocaleString(language.intl)
 				}
 			)}
 		</p>

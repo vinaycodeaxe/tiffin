@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
@@ -88,7 +89,7 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const clock = $derived(
-		new Intl.DateTimeFormat(language.current, { dateStyle: 'medium', timeStyle: 'medium' })
+		new Intl.DateTimeFormat(language.intl, { dateStyle: 'medium', timeStyle: 'medium' })
 	);
 	const title = $derived(
 		result ? tr(TITLES[result.state], { domain: result.domain, other: result.other }) : ''
@@ -172,7 +173,7 @@
 					: seconds < 172_800
 						? [Math.round(seconds / 3600), 'hour']
 						: [Math.round(seconds / 86_400), 'day'];
-		return new Intl.NumberFormat(language.current, {
+		return new Intl.NumberFormat(language.intl, {
 			style: 'unit',
 			unit,
 			unitDisplay: 'short'
@@ -217,7 +218,7 @@
 				)
 			)
 		];
-		downloads.save(makeFile(name, 'text/plain', `${lines.join('\n')}\n`));
+		downloads.save(makeFile(name, 'text/plain', plain(`${lines.join('\n')}\n`)));
 	}
 </script>
 

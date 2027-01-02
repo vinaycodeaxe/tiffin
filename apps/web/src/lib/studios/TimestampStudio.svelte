@@ -81,7 +81,7 @@
 					.toFixed(6)
 					.replace(/\.?0+$/, '')
 			},
-			{ label: 'Relative', value: relative(ms, now) }
+			{ label: 'Relative', value: relative(ms, now, language.intl) }
 		];
 	});
 
@@ -105,7 +105,7 @@
 	const diff = $derived(
 		fromP && toP ? difference(nsToMs(fromP.ns), nsToMs(toP.ns), zoneOk ? zoneIn : 'UTC') : null
 	);
-	const fmt = (n: number, d = 2) => n.toLocaleString(undefined, { maximumFractionDigits: d });
+	const fmt = (n: number, d = 2) => n.toLocaleString(language.intl, { maximumFractionDigits: d });
 
 	// ── Add / subtract ──
 	let baseText = $state('');
@@ -204,7 +204,7 @@
 						<div>
 							<dt>{tr(o.label)}</dt>
 							<dd>
-								<code>{o.value}</code>
+								<code dir="auto">{o.value}</code>
 								<CopyButton
 									text={o.value}
 									variant="ghost"
@@ -231,7 +231,7 @@
 					{#each shown as z (z)}
 						<li>
 							<span class="zname">{z}{z === here ? ' ' + tr('(you)') : ''}</span>
-							<span class="ztime">{toHuman(ms, z, language.current)}</span>
+							<span class="ztime">{toHuman(ms, z, language.intl)}</span>
 							<code class="muted">{toIso(parsed.ns, z)}</code>
 							<Button
 								size="sm"
@@ -378,7 +378,7 @@
 				<dl class="kv" aria-live="polite">
 					<div>
 						<dt>{tr('Result ({value})', { value: zoneOk ? zoneIn : 'UTC' })}</dt>
-						<dd>{toHuman(added, zoneOk ? zoneIn : 'UTC', language.current)}</dd>
+						<dd>{toHuman(added, zoneOk ? zoneIn : 'UTC', language.intl)}</dd>
 					</div>
 					<div>
 						<dt>ISO 8601</dt>

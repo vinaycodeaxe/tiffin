@@ -1,4 +1,4 @@
-import { phrase, renameFile, type RunFn } from '@tiffin/core';
+import { formatCount, phrase, renameFile, type RunFn } from '@tiffin/core';
 import Papa from 'papaparse';
 import { safeCell } from '../lib/formula-guard';
 import { parseDelimited } from '../lib/table';
@@ -44,7 +44,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	const csv = Papa.unparse({ fields: headers, data: rows.map((r) => r.map(safeCell)) }, { newline: '\n' }) + '\n';
 	ctx.log(
 		phrase('{count} rows kept · {emptyRemoved} empty and {dupes} duplicate removed{value}', {
-			count: rows.length.toLocaleString(),
+			count: formatCount(rows.length),
 			emptyRemoved,
 			dupes,
 			value: drop.size ? phrase(' · {value} column(s) dropped', { value: table.headers.length - headers.length }) : ''

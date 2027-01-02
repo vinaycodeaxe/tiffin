@@ -1,5 +1,6 @@
 import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
 import type { Finding } from '@tiffin/tools/security/nmap/findings';
+import { language } from '#lib/i18n/messages.svelte.js';
 import type { Told } from './told.js';
 
 const ABOUT: Record<Finding['kind'], [title: string, hint: UiMessage]> = {
@@ -44,7 +45,7 @@ const ABOUT: Record<Finding['kind'], [title: string, hint: UiMessage]> = {
 export function tellScan(finding: Finding): Told {
 	const [title, hint] = ABOUT[finding.kind];
 	return {
-		title: phrase(title, { count: finding.count.toLocaleString() }),
+		title: phrase(title, { count: finding.count.toLocaleString(language.intl) }),
 		hint,
 		evidence: finding.list
 			.slice(0, 12)

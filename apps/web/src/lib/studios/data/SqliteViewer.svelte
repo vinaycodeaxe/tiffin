@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import { isLogOf, quote } from '@tiffin/tools/lib/sqlite';
@@ -340,7 +340,7 @@
 			{:else if info.log === 'applied'}
 				<p class="hint">
 					{tr('Includes {count} changed pages from the -wal file.', {
-						count: info.logPages.toLocaleString()
+						count: info.logPages.toLocaleString(language.intl)
 					})}
 				</p>
 			{:else if info.log === 'empty'}
@@ -433,10 +433,10 @@
 						{tr('{rows} · {ms} ms', {
 							rows: result.more
 								? tr('The first {count} rows. Saving keeps all of them.', {
-										count: result.rows.length.toLocaleString()
+										count: result.rows.length.toLocaleString(language.intl)
 									})
 								: rowCount(result.rows.length),
-							ms: result.ms < 1 ? '<1' : Math.round(result.ms).toLocaleString()
+							ms: result.ms < 1 ? '<1' : Math.round(result.ms).toLocaleString(language.intl)
 						})}
 					</p>
 					<DataTable

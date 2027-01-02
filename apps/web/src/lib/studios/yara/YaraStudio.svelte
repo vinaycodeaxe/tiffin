@@ -20,7 +20,7 @@
 		type Problem
 	} from '@tiffin/tools/lib/yara';
 	import { focusFile, keepFocus } from '#lib/focus.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { isLoadFailure } from '#lib/offline.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -389,7 +389,7 @@
 		{#if items.length}
 			<div class="head">
 				<p role="status">
-					{tr('Files: {count}', { count: items.length.toLocaleString() })}
+					{tr('Files: {count}', { count: items.length.toLocaleString(language.intl) })}
 					<bdi class="muted">
 						{formatBytes(items.reduce((sum, { size, inside }) => sum + (inside ? 0 : size), 0))}
 					</bdi>
@@ -417,7 +417,7 @@
 				disabled={!ready || running.busy}
 			>
 				{items.length > 1
-					? tr('Run on {count} files', { count: items.length.toLocaleString() })
+					? tr('Run on {count} files', { count: items.length.toLocaleString(language.intl) })
 					: tr('Run')}
 			</Button>
 		</form>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { uiLabel, type TFile } from '@tiffin/core';
 	import {
@@ -164,7 +165,7 @@
 			</table>
 		</div>
 		<div class="actions no-print">
-			<CopyButton text={summary} size="md" label={tr('Copy with the sizes used')} />
+			<CopyButton text={() => plain(summary())} size="md" label={tr('Copy with the sizes used')} />
 		</div>
 	{/if}
 </Desk>

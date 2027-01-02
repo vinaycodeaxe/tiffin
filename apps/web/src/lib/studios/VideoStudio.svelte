@@ -373,7 +373,7 @@
 					{
 						name: result.file.name,
 						size: report
-							? tr('{size} bytes', { size: result.file.blob.size.toLocaleString(language.current) })
+							? tr('{size} bytes', { size: result.file.blob.size.toLocaleString(language.intl) })
 							: formatBytes(result.file.blob.size),
 						width: result.width,
 						height: result.height,

@@ -394,7 +394,7 @@
 		<section class="card pane" aria-label={tr('Input')}>
 			<div class="row between">
 				<h2 class="h">{tr('Input{value}', { value: fileName ? ` · ${fileName}` : '' })}</h2>
-				<span class="muted mono small">{formatBytes(before)}</span>
+				<span class="muted mono small"><bdi>{formatBytes(before)}</bdi></span>
 				<Button size="sm" variant="ghost" onclick={clear}>{tr('Clear')}</Button>
 			</div>
 			<textarea

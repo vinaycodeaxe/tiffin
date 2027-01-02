@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { uiLabel } from '@tiffin/core';
 	import type { HostRow } from '@tiffin/tools/security/nmap/open';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Chip from '#lib/ui/Chip.svelte';
 	import { focusOn } from '../data/focus';
 	import Records from './Records.svelte';
@@ -50,7 +50,7 @@
 				>
 					<bdi dir="ltr">{one.address || one.mac}</bdi>
 				</button>
-				<span class="side">{one.open.toLocaleString()}</span>
+				<span class="side">{one.open.toLocaleString(language.intl)}</span>
 				<span class="sub">
 					<bdi dir="ltr">
 						{[...one.names.slice(0, 2), one.vendor, one.os].filter(Boolean).join(' · ')}
@@ -117,7 +117,9 @@
 				<p class="hint muted">
 					{tr('Not listed')}:
 					<bdi dir="ltr">
-						{host.rest.map(({ count, state }) => `${count.toLocaleString()} ${state}`).join(', ')}
+						{host.rest
+							.map(({ count, state }) => `${count.toLocaleString(language.intl)} ${state}`)
+							.join(', ')}
 					</bdi>
 				</p>
 			{/if}

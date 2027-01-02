@@ -12,7 +12,7 @@
 		preset,
 		title
 	}: { checked: CheckedFile; rule: Rule; preset: Preset; title: string } = $props();
-	const checks = $derived(report(rule, checked.reading, preset, tr, language.current));
+	const checks = $derived(report(rule, checked.reading, preset, tr, language.intl));
 	const pdf = $derived(checked.reading.format === 'pdf');
 	const names = { pass: 'Meets checked limits', review: 'Review manually', fail: 'Needs a fix' };
 	const icons = { pass: 'check', review: 'info', fail: 'x' };

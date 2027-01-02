@@ -75,7 +75,7 @@
 	let tooLong = $state(false);
 	const most = $derived(
 		phrase('Use up to {count} characters at a time.', {
-			count: GRAMMAR_LIMIT.toLocaleString(language.current)
+			count: GRAMMAR_LIMIT.toLocaleString(language.intl)
 		})
 	);
 	let error = $state<UiMessage>('');
@@ -456,8 +456,8 @@
 					</Button>
 					<span class="hint">
 						{tr('{count} of {limit} characters', {
-							count: text.length.toLocaleString(language.current),
-							limit: GRAMMAR_LIMIT.toLocaleString(language.current)
+							count: text.length.toLocaleString(language.intl),
+							limit: GRAMMAR_LIMIT.toLocaleString(language.intl)
 						})}
 					</span>
 				</div>
@@ -540,7 +540,7 @@
 		{accept}
 		title={tr('Or open a text file')}
 		hint={tr('Plain text, up to {limit} characters.', {
-			limit: GRAMMAR_LIMIT.toLocaleString(language.current)
+			limit: GRAMMAR_LIMIT.toLocaleString(language.intl)
 		})}
 		onfile={open}
 		onreject={(message: string) => {

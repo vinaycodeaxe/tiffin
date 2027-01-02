@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { hexByte, readHex } from '@tiffin/tools/lib/hex-text';
 	import { numberBytes, numberTypes, type NumberType } from '@tiffin/tools/lib/hex-values';
 	import Button from '#lib/ui/Button.svelte';
@@ -54,7 +54,7 @@
 		<code>
 			{Array.from(bytes.subarray(0, 16), hexByte).join(' ')}{bytes.length > 16 ? '…' : ''}
 		</code>
-		· {tr('{count} bytes', { count: bytes.length.toLocaleString() })}
+		· {tr('{count} bytes', { count: bytes.length.toLocaleString(language.intl) })}
 	{:else if text}
 		{tr('This doesn’t fit the chosen type.')}
 	{:else}
@@ -75,7 +75,7 @@
 </div>
 <div class="actions">
 	<Button variant="danger" icon="trash" disabled={!editor.count} onclick={() => editor.remove()}>
-		{tr('Delete bytes: {count}', { count: editor.count.toLocaleString() })}
+		{tr('Delete bytes: {count}', { count: editor.count.toLocaleString(language.intl) })}
 	</Button>
 </div>
 <label class="check">

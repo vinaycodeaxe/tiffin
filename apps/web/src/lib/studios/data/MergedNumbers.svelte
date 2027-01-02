@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 
 	let {
 		counts,
@@ -16,7 +16,7 @@
 	<label class="check">
 		<input type="checkbox" bind:checked={repeat} />
 		{tr('Repeat the numbers in merged cells ({count}) on every row, not only the first', {
-			count: count.toLocaleString()
+			count: count.toLocaleString(language.intl)
 		})}
 	</label>
 {/if}

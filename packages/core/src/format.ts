@@ -14,6 +14,11 @@ export function formatBytes(bytes: number, digits = 1): string {
 	return `${v.toFixed(d).replace(/\.0+$/, '')} ${UNITS[i]}`;
 }
 
+/** 1234567 → "1,234,567", or as the browser's language groups it. Always with the digits 0 to 9: some languages have their own. */
+export function formatCount(count: number): string {
+	return count.toLocaleString(undefined, { numberingSystem: 'latn' });
+}
+
 /** Signed percentage change: (before 100, after 40) → "-60%". Never "-100%" while something is left. */
 export function formatDelta(before: number, after: number): string {
 	if (before <= 0) return '';

@@ -1,7 +1,7 @@
 import { language } from '#lib/i18n/messages.svelte.js';
 
 const shown = (options: Intl.DateTimeFormatOptions) => (ms: number) =>
-	Number.isFinite(ms) ? new Intl.DateTimeFormat(language.current, options).format(ms) : '–';
+	Number.isFinite(ms) ? new Intl.DateTimeFormat(language.intl, options).format(ms) : '–';
 
 /** In the visitor's language and time zone. */
 export const day = shown({ dateStyle: 'medium' });

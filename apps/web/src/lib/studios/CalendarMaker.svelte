@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import { parseISODate } from '@tiffin/tools/lib/dates';
@@ -152,7 +152,7 @@
 				{events.length === 1
 					? tr('One event')
 					: events.length
-						? tr('{count} events', { count: events.length.toLocaleString() })
+						? tr('{count} events', { count: events.length.toLocaleString(language.intl) })
 						: tr('Events')}
 			</h2>
 			{#if said}<p class="hint" role="status">{tr(said)}</p>{/if}
@@ -218,7 +218,7 @@
 				</ul>
 				{#if events.length > SHOWN && !all}
 					<Button onclick={() => (all = true)}>
-						{tr('Show all {count}', { count: events.length.toLocaleString() })}
+						{tr('Show all {count}', { count: events.length.toLocaleString(language.intl) })}
 					</Button>
 				{/if}
 			{:else}

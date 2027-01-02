@@ -291,19 +291,19 @@
 			<dl>
 				<div>
 					<dt>{tr('Files handled')}</dt>
-					<dd class="mono">{stats.data.files.toLocaleString()}</dd>
+					<dd class="mono">{stats.data.files.toLocaleString(language.intl)}</dd>
 				</div>
 				<div>
 					<dt>{tr('Kept off the cloud')}</dt>
-					<dd class="mono">{formatBytes(stats.data.keptLocal)}</dd>
+					<dd class="mono"><bdi>{formatBytes(stats.data.keptLocal)}</bdi></dd>
 				</div>
 				<div>
 					<dt>{tr('Space saved')}</dt>
-					<dd class="mono">{formatBytes(stats.data.saved)}</dd>
+					<dd class="mono"><bdi>{formatBytes(stats.data.saved)}</bdi></dd>
 				</div>
 				<div>
 					<dt>{tr('Recipe runs')}</dt>
-					<dd class="mono">{stats.data.recipeRuns.toLocaleString()}</dd>
+					<dd class="mono">{stats.data.recipeRuns.toLocaleString(language.intl)}</dd>
 				</div>
 			</dl>
 		</div>

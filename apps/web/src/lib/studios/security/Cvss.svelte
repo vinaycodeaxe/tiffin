@@ -12,6 +12,7 @@
 		type Values,
 		type Version
 	} from '@tiffin/tools/security/cvss';
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { cancelQueryWrite, readQuery, writeQuery } from '#lib/url-state.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -276,7 +277,7 @@
 	<section class="card pane" aria-labelledby="cvss-report">
 		<h2 id="cvss-report">{tr('For a report')}</h2>
 		<pre>{report}</pre>
-		<div class="row"><CopyButton text={report} label={tr('Copy text')} size="md" /></div>
+		<div class="row"><CopyButton text={plain(report)} label={tr('Copy text')} size="md" /></div>
 		<p class="hint">
 			{tr('CVSS belongs to FIRST.Org. Whoever publishes a score should name its vector, too.')}
 			<a href={`https://www.${SITE}/`} target="_blank" rel="noopener noreferrer">{SITE}</a>

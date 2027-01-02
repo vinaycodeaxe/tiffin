@@ -3,6 +3,7 @@
 // - First-load JS+CSS (gzipped) stays small, and the home, recipe list and tool pages carry no tool
 //   metadata in their JavaScript, so their first load doesn't grow with the number of tools (pages get
 //   what they show from build-time data; the catalogue loads on demand). budget-growth.mjs measures it.
+// - Nothing in a first load keeps the page from starting on iOS 15, which doesn't know lookbehinds in regular expressions.
 // - Pages, which carry their styles, stay small too: the first paint waits for all of that and nothing else.
 // - A first visit's offline download (what the service worker saves on install, listed by
 //   write-offline.mjs) stays small: tools' own code is saved when they're used, not on the first visit.
@@ -80,6 +81,15 @@ for (const page of PAGES) {
 	console.log(
 		`  ${ok ? '✓' : '✗'} ${page.padEnd(30)} ${kb.toFixed(0).padStart(4)} KB${ok ? '' : `  (budget ${budget} KB)`}`
 	);
+	const tooNew = files.filter(
+		(file) => file.endsWith('.js') && /\(\?<[=!]/.test(readFileSync(file, 'utf8'))
+	);
+	if (tooNew.length) {
+		failed = true;
+		console.log(
+			`    ✗ has a lookbehind, (?<=…) or (?<!…), in ${tooNew.map((file) => relative(build, file)).join(', ')}: on iOS 15, the page stops there`
+		);
+	}
 	if (!isLanding(page) && page !== 'recipes.html') continue;
 	const leaked = leakedTools(files, fingerprints);
 	if (leaked.length) {

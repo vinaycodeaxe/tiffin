@@ -15,9 +15,10 @@ import {
 	pngFile,
 	test
 } from './fixtures';
+import { phrase, renderMessage, type MessageValues } from '../../../packages/core/src/message';
 import { tools } from '../../../packages/tools/src/index';
 import { CODE_CACHE } from '../src/lib/cache-names';
-import { languages, locales, type Locale } from '../src/lib/i18n/languages';
+import { languages, locales, shield, type Locale } from '../src/lib/i18n/languages';
 import { starterGuide } from '../src/routes/recipes/[id]/guides.server';
 import { basePath, buyMeACoffeeUrl, siteUrl } from '../site.config.js';
 
@@ -32,6 +33,9 @@ function messages(locale: Locale) {
 	for (const { title, seo } of tools) if (seo.title) texts[seo.title] ??= texts[title]!;
 	return texts;
 }
+/** A text with its values as it is in a language that is read from right to left. */
+const filled = (text: string, values: MessageValues) =>
+	renderMessage(phrase(text, values), undefined, shield);
 const picker = (page: Page) => page.getByRole('banner').locator('button[aria-haspopup="dialog"]');
 
 async function choose(page: Page, locale: Locale) {
@@ -315,8 +319,50 @@ test.describe('display preferences', () => {
 		await expect(step).toHaveText('Press “Merge PDF” and save the result.');
 		await choose(page, 'ar');
 		await expect(step).toHaveText(
-			ar['Press “{tool}” and save the result.']!.replace('{tool}', () => ar['Merge PDF']!)
+			filled(ar['Press “{tool}” and save the result.']!, { tool: ar['Merge PDF']! })
 		);
+	});
+
+	test('names and amounts keep their order where people read from right to left, and no marks get out', async ({
+		page
+	}) => {
+		const ar = messages('ar');
+		await page.addInitScript(() => localStorage.setItem('tiffin:prefs', '{"language":"ar"}'));
+		await page.goto('tools/split-pdf');
+		const file = pdfFile('2027-report.pdf', await makePdf(['one', 'two']));
+		await page.locator('input[type=file]').first().setInputFiles(file);
+		await page.getByRole('combobox', { name: ar['Split by']!, exact: true }).selectOption('size');
+		await page.getByRole('button', { name: ar['Split PDF']!, exact: true }).click();
+		const text = ar['“{name}” is {size}, already within your limit, so it stays in one file.']!;
+		const note = page.getByText(text.slice(0, text.indexOf('{')));
+		const size = /[\d.]+ KB/.exec((await note.textContent())!)![0];
+		/** Whether its letters stand from left to right. */
+		const inOrder = (part: string) =>
+			note.evaluate((el: HTMLElement, part) => {
+				el.style.whiteSpace = 'nowrap';
+				const text = el.firstChild as Text;
+				const at = text.data.indexOf(part);
+				const range = document.createRange();
+				const places = [...part].map((_, i) => {
+					range.setStart(text, at + i);
+					range.setEnd(text, at + i + 1);
+					return range.getBoundingClientRect().left;
+				});
+				return places.every((left, i) => !i || left > places[i - 1]!);
+			}, part);
+		expect([await inOrder('2027-report.pdf'), await inOrder(size)]).toEqual([true, true]);
+
+		// What somebody pastes elsewhere has none of the marks that do this, and neither has the tab.
+		const marks = /[\u200e\u200f\u2066-\u2069]/;
+		await page.goto('tools/paint-and-tile-estimator');
+		const copied = await captureClipboard(page);
+		await page.getByRole('button', { name: ar['Try a sample']!, exact: true }).click();
+		await page.getByRole('button', { name: ar['Copy the list']! }).click();
+		await expect.poll(copied).toMatch(/\d/);
+		expect(await copied()).not.toMatch(marks);
+		expect(await page.getByRole('main').textContent()).toMatch(marks);
+		await page.goto('tools');
+		await expect(page).toHaveTitle(/^[^\u2066-\u2069]*\d{3}[^\u2066-\u2069]*$/);
 	});
 
 	test('every picker choice updates the page without wrapping the header', async ({
@@ -398,7 +444,7 @@ test.describe('display preferences', () => {
 			await page.keyboard.press('Escape');
 			await expect(page.locator('h1')).toHaveText(ar['JSON Studio']!);
 			await expect(page.locator('#how-h')).toHaveText(
-				ar['How to use {title}']!.replace('{title}', () => ar['JSON Studio']!)
+				filled(ar['How to use {title}']!, { title: ar['JSON Studio']! })
 			);
 			await expect(editor).toHaveValue(input);
 			await expect(editor).toHaveCSS('direction', 'ltr');
@@ -753,8 +799,8 @@ test.describe('display preferences', () => {
 		const error = page.getByRole('main').getByRole('alert');
 		await expect(error).toHaveText('Use up to 32 frames. No frames added.');
 		await choose(page, 'ar');
-		const issue = ar['Use up to {maxGifFrames} frames.']!.replace('{maxGifFrames}', '32');
-		await expect(error).toHaveText(ar['{issue} No frames added.']!.replace('{issue}', () => issue));
+		const issue = filled(ar['Use up to {maxGifFrames} frames.']!, { maxGifFrames: 32 });
+		await expect(error).toHaveText(filled(ar['{issue} No frames added.']!, { issue }));
 		const output = page.getByRole('region', { name: ar['GIF output']!, exact: true });
 		const sequence = page.getByRole('region', { name: ar['Frame sequence']!, exact: true });
 		expect((await output.boundingBox())!.y).toBeLessThan((await sequence.boundingBox())!.y);
@@ -927,6 +973,28 @@ test.describe('display preferences', () => {
 			await expect(page.getByRole('main')).toContainText(de['Drop two or more PDFs.']!);
 		}
 	);
+});
+
+test.describe('for a reader whose browser has other digits', () => {
+	test.use({ locale: 'fa-IR' });
+	test('numbers and dates have the digits 0 to 9, like the rest of the page', async ({ page }) => {
+		await page.addInitScript(() => localStorage.setItem('tiffin:prefs', '{"language":"fa"}'));
+		const main = page.getByRole('main');
+		await page.goto('tools/timestamp-date-converter');
+		await main.getByRole('textbox').first().fill('1700000000');
+		// 2023, in the calendar of Iran.
+		await expect(main).toContainText('1402');
+		await expect(main).not.toContainText(/[^\P{Nd}0-9]/u);
+
+		await page.goto('tools/csv-studio');
+		const rows = Array.from({ length: 1500 }, (_, i) => `${i},x`).join('\n');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles({ name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from(`n,t\n${rows}`) });
+		await expect(main).toContainText('1,500');
+		await expect(main).not.toContainText(/[^\P{Nd}0-9]/u);
+	});
 });
 
 test(

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { plain } from '#lib/i18n/languages.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -45,14 +46,14 @@
 				? [
 						phrase(
 							'These logs have more events than this page can show at once. These are the first {count}.',
-							{ count: overview.events.toLocaleString() }
+							{ count: overview.events.toLocaleString(language.intl) }
 						)
 					]
 				: []),
 			...(damaged
 				? [
 						phrase('Damaged places were skipped: {count}. Everything else is here.', {
-							count: damaged.toLocaleString()
+							count: damaged.toLocaleString(language.intl)
 						})
 					]
 				: [])
@@ -71,7 +72,7 @@
 		return [
 			files.map(({ name }) => name).join(', '),
 			`${moment(start)} – ${moment(end)}`,
-			tr('Log entries: {count}', { count: events.toLocaleString() }),
+			tr('Log entries: {count}', { count: events.toLocaleString(language.intl) }),
 			`${tr('Computer')}: ${computers.slice(0, 10).join(', ')}`,
 			'',
 			tr('Worth a look'),
@@ -102,7 +103,7 @@
 				<div>
 					<dt>{tr('Log entries')}</dt>
 					<dd>
-						{overview.events.toLocaleString()} ·
+						{overview.events.toLocaleString(language.intl)} ·
 						<bdi>{formatBytes(overview.files.reduce((sum, { size }) => sum + size, 0))}</bdi>
 					</dd>
 				</div>
@@ -110,7 +111,9 @@
 					<dt>{tr('Computer')}</dt>
 					<dd>
 						<bdi>{overview.computers.slice(0, 3).join(', ')}</bdi>
-						{#if overview.computers.length > 3}+{overview.computers.length - 3}{/if}
+						{#if overview.computers.length > 3}<bdi dir="ltr">
+								+{overview.computers.length - 3}
+							</bdi>{/if}
 					</dd>
 				</div>
 			</dl>
@@ -147,7 +150,7 @@
 						{ value: 'events', label: uiLabel('Log entries'), icon: 'list' }
 					]}
 				/>
-				<CopyButton variant="ghost" label={uiLabel('Copy summary')} text={summary} />
+				<CopyButton variant="ghost" label={uiLabel('Copy summary')} text={() => plain(summary())} />
 				<Button variant="ghost" size="sm" icon="x" onclick={close}>{tr('Close')}</Button>
 			</div>
 		{/if}

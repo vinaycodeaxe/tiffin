@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { uiLabel } from '@tiffin/core';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { asciiOf } from '@tiffin/tools/lib/hex-text';
 	import { textEncodings, type Found } from '@tiffin/tools/lib/hex-search';
 	import Button from '#lib/ui/Button.svelte';
@@ -147,11 +147,13 @@
 <TaskStatus task={scan.task} oncancel={scan.cancel} />
 {#if found && !scan.task.busy}
 	<p role="status">
-		{found.total ? tr('Found: {count}', { count: found.total.toLocaleString() }) : tr('Not found')}
+		{found.total
+			? tr('Found: {count}', { count: found.total.toLocaleString(language.intl) })
+			: tr('Not found')}
 	</p>
 	{#if found.at.length}
 		<PlaceList
-			label={tr('Found: {count}', { count: found.total.toLocaleString() })}
+			label={tr('Found: {count}', { count: found.total.toLocaleString(language.intl) })}
 			count={found.at.length}
 			bind:current
 			onpick={show}

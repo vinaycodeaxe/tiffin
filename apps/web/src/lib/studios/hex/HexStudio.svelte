@@ -10,7 +10,7 @@
 	import { writeBytes, type ByteFormat } from '@tiffin/tools/lib/hex-text';
 	import { loadAhead } from '#lib/ahead.js';
 	import { focusFile } from '#lib/focus.js';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -272,7 +272,7 @@
 					<div class="in">
 						<h2 id="hex-name" tabindex="-1">
 							<bdi>{editor!.name}</bdi>
-							<small class="muted">{formatBytes(editor!.size)}</small>
+							<small class="muted"><bdi>{formatBytes(editor!.size)}</bdi></small>
 							{#if editor!.unsaved}<small class="changed">
 									<Icon name="pencil" size={14} />
 									{tr('Changed')}
@@ -384,12 +384,16 @@
 			<p class="state muted">
 				<span>
 					<code>0x{editor.start.toString(16).toUpperCase()}</code> =
-					<code>{editor.start.toLocaleString()}</code>
+					<code>{editor.start.toLocaleString(language.intl)}</code>
 				</span>
 				{#if editor.count > 1}
-					<span>{tr('Chosen: {count} bytes', { count: editor.count.toLocaleString() })}</span>
+					<span>
+						{tr('Chosen: {count} bytes', { count: editor.count.toLocaleString(language.intl) })}
+					</span>
 				{/if}
-				<span class="end">{tr('{count} bytes', { count: editor.size.toLocaleString() })}</span>
+				<span class="end">
+					{tr('{count} bytes', { count: editor.size.toLocaleString(language.intl) })}
+				</span>
 			</p>
 		</section>
 

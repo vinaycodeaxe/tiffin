@@ -175,7 +175,7 @@
 						<span class="swatch mono">
 							<span class="visually-hidden">{j ? tr(modes[mode]) : tr('Original')}</span>
 							<span class="chip" style:background-color={hex}></span>
-							{hex}
+							<bdi dir="ltr">{hex}</bdi>
 						</span>
 					{/each}
 				{/each}

@@ -264,10 +264,10 @@
 		</h2>
 		<p class="sizes">
 			{#if sized}
-				<span>{formatBytes(inputBytes)}</span>
+				<span><bdi>{formatBytes(inputBytes)}</bdi></span>
 				<Icon name="arrow-right" size={14} />
 			{/if}
-			<span class:good={shrink}>{formatBytes(outputBytes)}</span>
+			<span class:good={shrink}><bdi>{formatBytes(outputBytes)}</bdi></span>
 			{#if shrink}<span class="delta" dir="ltr">{formatDelta(inputBytes, outputBytes)}</span>{/if}
 		</p>
 	</header>
@@ -348,14 +348,14 @@
 			<li>
 				<FileThumb file={f} size={40} />
 				<span class="meta">
-					<span class="name" title={f.name}>{f.name}</span>
+					<span class="name" title={f.name}><bdi>{f.name}</bdi></span>
 					<span class="sub">{extOf(f.name).toUpperCase()} · {formatBytes(f.blob.size)}</span>
 				</span>
 				{#if f.note}<span class="limit">{tr(f.note)}</span>{/if}
 				{#if target && verdicts}
 					{@const verdict = verdicts[i]}
 					{@const values = {
-						size: f.blob.size.toLocaleString(language.current),
+						size: f.blob.size.toLocaleString(language.intl),
 						value: target.min ? `${target.min}–` : tr('Max') + ' ',
 						max: target.max,
 						value2:

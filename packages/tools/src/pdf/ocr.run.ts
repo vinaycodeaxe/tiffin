@@ -12,7 +12,7 @@ import {
 	TextRenderingMode,
 	type PDFFont
 } from '@cantoo/pdf-lib';
-import { phrase, renameFile, type RunFn } from '@tiffin/core';
+import { formatCount, phrase, renameFile, type RunFn } from '@tiffin/core';
 import { pictureOf, readerOf, withOcr } from '../lib/ocr';
 import { isWhole } from '../lib/ocr-scan';
 import { readPage } from '../lib/ocr-text';
@@ -128,7 +128,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			ctx.log(
 				recognised
 					? phrase('Recognised {words} words on {recognised} page(s){value}', {
-							words: words.toLocaleString(),
+							words: formatCount(words),
 							recognised,
 							value: skipped ? phrase('; {skipped} page(s) already had text', { skipped }) : ''
 						})

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import {
@@ -352,7 +352,7 @@
 	<div class="card pane">
 		<div class="row">
 			<label class="label" for="json-in">
-				{tr('Input')} <span class="mono muted">· {name}</span>
+				{tr('Input')} <span class="mono muted">· <bdi>{name}</bdi></span>
 			</label>
 			<div class="actions">
 				<label class="file-btn">
@@ -412,7 +412,7 @@
 				<span class="muted">
 					{tr('{new} · {nodes} values · depth {depth}', {
 						new: formatBytes(new Blob([input]).size),
-						nodes: stats.nodes.toLocaleString(),
+						nodes: stats.nodes.toLocaleString(language.intl),
 						depth: stats.depth
 					})}
 				</span>

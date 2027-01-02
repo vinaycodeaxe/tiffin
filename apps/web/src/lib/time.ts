@@ -25,5 +25,5 @@ export function relativeTime(when: Date | number, now = Date.now()): string {
 	const abs = Math.abs(s);
 	const [, unit] = STEPS.find(([limit]) => abs < limit)!;
 	const value = Math.round(s / SIZE[unit]!);
-	return new Intl.RelativeTimeFormat(language.current, { numeric: 'auto' }).format(value, unit);
+	return new Intl.RelativeTimeFormat(language.intl, { numeric: 'auto' }).format(value, unit);
 }

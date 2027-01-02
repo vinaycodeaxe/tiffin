@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { baseName, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { ComparedColumn } from '@tiffin/tools/lib/sheet-compare';
@@ -263,7 +263,7 @@
 		numbers.length > LISTED
 			? tr('{names} and {count} more', {
 					names: numbers.slice(0, LISTED).join(', '),
-					count: (numbers.length - LISTED).toLocaleString()
+					count: (numbers.length - LISTED).toLocaleString(language.intl)
 				})
 			: numbers.join(', ') || '–';
 
@@ -336,8 +336,8 @@
 						{#if info.hiddenRows || info.hiddenColumns}
 							<p class="hint">
 								{tr('Hidden rows ({rows}) and hidden columns ({columns}) are compared too.', {
-									rows: info.hiddenRows.toLocaleString(),
-									columns: info.hiddenColumns.toLocaleString()
+									rows: info.hiddenRows.toLocaleString(language.intl),
+									columns: info.hiddenColumns.toLocaleString(language.intl)
 								})}
 							</p>
 						{/if}
@@ -454,19 +454,19 @@
 				<dl class="stats" aria-live="polite">
 					<div>
 						<dt>{tr('Changed')}</dt>
-						<dd>{counts.changed.toLocaleString()}</dd>
+						<dd>{counts.changed.toLocaleString(language.intl)}</dd>
 					</div>
 					<div>
 						<dt>{tr('Added')}</dt>
-						<dd>{counts.added.toLocaleString()}</dd>
+						<dd>{counts.added.toLocaleString(language.intl)}</dd>
 					</div>
 					<div>
 						<dt>{tr('Removed')}</dt>
-						<dd>{counts.removed.toLocaleString()}</dd>
+						<dd>{counts.removed.toLocaleString(language.intl)}</dd>
 					</div>
 					<div>
 						<dt>{tr('The same')}</dt>
-						<dd>{counts.unchanged.toLocaleString()}</dd>
+						<dd>{counts.unchanged.toLocaleString(language.intl)}</dd>
 					</div>
 				</dl>
 				{#if same}
@@ -494,7 +494,7 @@
 						}
 						options={tabs.map(([value, label, count]) => ({
 							value,
-							label: `${tr(label)} (${count.toLocaleString()})`
+							label: `${tr(label)} (${count.toLocaleString(language.intl)})`
 						}))}
 					/>
 					{#if !total}

@@ -153,7 +153,7 @@
 				<li>
 					<FileThumb file={item.thumb} />
 					<span>
-						{i + 1}. {item.name}<br /><small>
+						{i + 1}. <bdi>{item.name}</bdi><br /><small>
 							{tr('{width} × {height} px', { width: item.width, height: item.height })}
 						</small>
 					</span>

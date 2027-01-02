@@ -1,5 +1,5 @@
 import { PDFArray, PDFBool, PDFDict, PDFName, PDFNumber, PDFRawStream } from '@cantoo/pdf-lib';
-import { phrase, ToolError, type TFile } from '@tiffin/core';
+import { formatCount, phrase, ToolError, type TFile } from '@tiffin/core';
 import { imageSizeFromHeader } from './imagesize';
 import { unpredict } from './pdf-pixels';
 import type { ReviewPdf } from './pdf-review';
@@ -190,7 +190,7 @@ export async function exportImages(pdf: ReviewPdf, limitKiB: number, signal: Abo
 			const blob = await encode(stream, info, signal);
 			throwIfAborted(signal);
 			if (bytes + blob.size > limitKiB * 1024)
-				throw new ToolError(phrase('{size} bytes would exceed the total output limit.', { size: blob.size.toLocaleString() }));
+				throw new ToolError(phrase('{size} bytes would exceed the total output limit.', { size: formatCount(blob.size) }));
 			bytes += blob.size;
 			const ext = blob.type === 'image/jpeg' ? 'jpg' : 'png';
 			files.push({ ...info, file: makeFile(`image-${info.id}.${ext}`, blob.type, blob) });

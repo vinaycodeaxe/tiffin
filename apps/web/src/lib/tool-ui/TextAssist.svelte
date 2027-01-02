@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
 
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import {
 		CASE_MODES,
@@ -124,7 +124,7 @@
 
 	onDestroy(() => preview.dispose());
 
-	const n = (v: number) => v.toLocaleString();
+	const n = (v: number) => v.toLocaleString(language.intl);
 	const shown = $derived(output.length > SHOW ? output.slice(0, SHOW) : output);
 	const mode = $derived(String(params.mode ?? 'title'));
 </script>
@@ -167,11 +167,11 @@
 				</div>
 				<div class="tile">
 					<dt>{tr('Reading time')}</dt>
-					<dd>{formatSeconds(stats.readingSeconds)}</dd>
+					<dd><bdi>{formatSeconds(stats.readingSeconds)}</bdi></dd>
 				</div>
 				<div class="tile">
 					<dt>{tr('Speaking time')}</dt>
-					<dd>{formatSeconds(stats.speakingSeconds)}</dd>
+					<dd><bdi>{formatSeconds(stats.speakingSeconds)}</bdi></dd>
 				</div>
 			</dl>
 			{#if stats.detail}

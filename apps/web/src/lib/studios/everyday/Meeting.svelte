@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { untrack } from 'svelte';
 	import { phrase, ToolError, type TFile } from '@tiffin/core';
@@ -71,10 +72,7 @@
 			: (day.windows[0]?.start ?? day.best.starts[0]!.start);
 	});
 
-	/** The reader's own region when it matches the page language, so dates look as they do elsewhere. */
-	const region = $derived(
-		navigator.languages.find((l) => l.split('-')[0] === language.current) ?? language.current
-	);
+	const locale = $derived(language.intl);
 	const formats: Record<string, Intl.DateTimeFormatOptions> = {
 		time: { hour: 'numeric', minute: '2-digit' },
 		day: { weekday: 'short', day: 'numeric', month: 'short' },
@@ -82,7 +80,7 @@
 	};
 	const cache: Record<string, Intl.DateTimeFormat> = {};
 	const format = (ms: number, zone: string, kind: 'time' | 'day' | 'full') =>
-		(cache[`${region} ${zone} ${kind}`] ??= new Intl.DateTimeFormat(region, {
+		(cache[`${locale} ${zone} ${kind}`] ??= new Intl.DateTimeFormat(locale, {
 			...formats[kind],
 			timeZone: zone
 		})).format(ms);
@@ -279,7 +277,7 @@
 			{/each}
 		</dl>
 		<div class="actions no-print">
-			<CopyButton text={summary} size="md" label={tr('Copy this time')} />
+			<CopyButton text={plain(summary)} size="md" label={tr('Copy this time')} />
 		</div>
 
 		<h3>{tr('The whole day')}</h3>

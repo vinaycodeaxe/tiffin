@@ -120,7 +120,7 @@
 				<p>
 					{#if pair}<strong>{i === 0 ? tr('Fronts') : tr('Backs')}:</strong>{/if}
 					<bdi>{pdf.file.name}</bdi> · {count}
-					{count === 1 ? tr('page') : tr('pages')} · {formatBytes(pdf.file.blob.size)}
+					{count === 1 ? tr('page') : tr('pages')} · <bdi>{formatBytes(pdf.file.blob.size)}</bdi>
 				</p>
 			{/each}
 		</div>

@@ -96,7 +96,7 @@
 					? tr('Grain strength')
 					: options.kind === 'dots'
 						? tr('Dot diameter')
-						: tr('Band width')} · {options.amount}%
+						: tr('Band width')} · <bdi dir="ltr">{options.amount}%</bdi>
 				<input type="range" min="1" max="100" bind:value={options.amount} />
 			</label>
 			<ColourField label={tr('Pattern colour')} bind:value={options.ink} />

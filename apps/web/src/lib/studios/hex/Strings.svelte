@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { uiLabel } from '@tiffin/core';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { goneMessage } from '@tiffin/tools/lib/gone';
 	import {
 		STRING_LENGTH,
@@ -126,13 +126,15 @@
 	<p role="status">
 		{#if filter.trim()}
 			{tr('{count} of {total}', {
-				count: listed.length.toLocaleString(),
-				total: found.text.length.toLocaleString()
+				count: listed.length.toLocaleString(language.intl),
+				total: found.text.length.toLocaleString(language.intl)
 			})}
 		{:else}
-			{tr('Found: {count}', { count: found.total.toLocaleString() })}
+			{tr('Found: {count}', { count: found.total.toLocaleString(language.intl) })}
 			{#if found.total > found.text.length}
-				{tr('The first {count} are listed.', { count: found.text.length.toLocaleString() })}
+				{tr('The first {count} are listed.', {
+					count: found.text.length.toLocaleString(language.intl)
+				})}
 			{/if}
 		{/if}
 	</p>

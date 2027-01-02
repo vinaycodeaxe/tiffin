@@ -83,7 +83,7 @@
 						<i class={part.part} aria-hidden="true"></i>
 						<span>{tr(PARTS[part.part])}</span>
 						<span class="muted">
-							<code>{showOffset(part.at, decimal)}</code> · {formatBytes(part.length)}
+							<code>{showOffset(part.at, decimal)}</code> · <bdi>{formatBytes(part.length)}</bdi>
 						</span>
 					</button>
 				</li>

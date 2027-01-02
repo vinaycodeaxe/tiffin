@@ -2,7 +2,7 @@
 	import { formatBytes, uiLabel } from '@tiffin/core';
 	import { AIMS, type Aim } from '@tiffin/tools/security/serverlog/attempts';
 	import type { Overview, Timeline as Times } from '@tiffin/tools/security/serverlog/open';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Findings from './Findings.svelte';
 	import Records from './Records.svelte';
 	import type { ServerDesk, ServerRow } from './server-desk.svelte.js';
@@ -14,7 +14,7 @@
 
 	const { web, ssh } = $derived(overview);
 	const told = $derived(overview.findings.map(tellServer));
-	const counted = (count: number) => `× ${count.toLocaleString()}`;
+	const counted = (count: number) => `× ${count.toLocaleString(language.intl)}`;
 	const quoted = (text: string) => `"${text.replaceAll('"', ' ').trim().slice(0, 200)}"`;
 	const OFTEN = { value: 'count', label: uiLabel('Most often first'), down: true };
 	const NEWEST = { value: 'last', label: uiLabel('Newest first'), down: true };
@@ -56,7 +56,7 @@
 			code,
 			name: `${code} ${ANSWERS[code] ?? ''}`,
 			share: count / web!.count,
-			text: count.toLocaleString()
+			text: count.toLocaleString(language.intl)
 		}))
 	);
 	/** One day of the log needs no date, and a year of it no time. */
@@ -98,10 +98,10 @@
 						marked={web.timeline.bad}
 						label={tr('Web requests over time. Most were at {time}: {count}.', {
 							time: stamp(web.timeline.start + web.timeline.all.indexOf(most) * web.timeline.step),
-							count: most.toLocaleString()
+							count: most.toLocaleString(language.intl)
 						})}
 						{start}
-						most={most.toLocaleString()}
+						most={most.toLocaleString(language.intl)}
 						{end}
 					/>
 					{#if web.timeline.bad.some(Boolean)}
@@ -133,7 +133,7 @@
 					<span class="side"><bdi>{counted(one.count)}</bdi></span>
 					<span class="sub">
 						<bdi>{formatBytes(one.bytes)}</bdi>{one.bad
-							? ` · ${tr('Errors: {count}', { count: one.bad.toLocaleString() })}`
+							? ` · ${tr('Errors: {count}', { count: one.bad.toLocaleString(language.intl) })}`
 							: ''}
 					</span>
 				{/snippet}
@@ -174,12 +174,12 @@
 						{#if one.answered}
 							<strong>
 								{tr('Attempts answered with success: {count}', {
-									count: one.answered.toLocaleString()
+									count: one.answered.toLocaleString(language.intl)
 								})}
 							</strong> ·
 						{/if}
 						{aims(one.aims)}{#if one.posts}{one.attempts ? ' · ' : ''}<bdi dir="ltr">
-								{one.page} × {one.posts.toLocaleString()}
+								{one.page} × {one.posts.toLocaleString(language.intl)}
 							</bdi>{/if}
 					</span>
 				{/snippet}
@@ -239,10 +239,10 @@
 						marked={ssh.timeline.bad}
 						label={tr('Sign-ins over time. Most were at {time}: {count}.', {
 							time: stamp(ssh.timeline.start + ssh.timeline.all.indexOf(most) * ssh.timeline.step),
-							count: most.toLocaleString()
+							count: most.toLocaleString(language.intl)
 						})}
 						{start}
-						most={most.toLocaleString()}
+						most={most.toLocaleString(language.intl)}
 						{end}
 					/>
 				{/if}
@@ -253,7 +253,7 @@
 						marked={ssh.hours}
 						label={ssh.hours.map((n, hour) => `${two(hour)}:00 ${n}`).join(', ')}
 						start="00:00"
-						most={top(ssh.hours).toLocaleString()}
+						most={top(ssh.hours).toLocaleString(language.intl)}
 						end="24:00"
 					/>
 				{/if}
@@ -281,7 +281,7 @@
 						<span class="sub">
 							{#if one.after}
 								<strong>
-									{tr('after {count} failures', { count: one.after.toLocaleString() })}
+									{tr('after {count} failures', { count: one.after.toLocaleString(language.intl) })}
 								</strong>
 								·
 							{/if}
@@ -324,9 +324,9 @@
 						{@render lines(one.user || '–', () => desk.show(`"${one.user} from"`, 'failed'))}
 						<span class="side"><bdi>{counted(one.failed)}</bdi></span>
 						<span class="sub">
-							{tr('Addresses: {count}', { count: one.from.toLocaleString() })}{one.unknown
-								? ` · ${tr('no such account')}`
-								: ''}
+							{tr('Addresses: {count}', {
+								count: one.from.toLocaleString(language.intl)
+							})}{one.unknown ? ` · ${tr('no such account')}` : ''}
 						</span>
 					{/snippet}
 				</Records>

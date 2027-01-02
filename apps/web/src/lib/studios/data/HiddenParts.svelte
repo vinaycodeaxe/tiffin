@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 
 	let {
 		rows,
@@ -25,8 +25,8 @@
 	<label class="check">
 		<input type="checkbox" checked={leaveOut} onchange={(e) => change(e.currentTarget)} />
 		{tr('Leave out hidden rows ({rows}) and hidden columns ({columns})', {
-			rows: rows.toLocaleString(),
-			columns: columns.toLocaleString()
+			rows: rows.toLocaleString(language.intl),
+			columns: columns.toLocaleString(language.intl)
 		})}
 	</label>
 {/if}

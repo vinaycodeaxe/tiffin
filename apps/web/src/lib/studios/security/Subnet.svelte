@@ -28,6 +28,7 @@
 		type Overlap
 	} from '@tiffin/tools/lib/subnet';
 	import { makeFile } from '@tiffin/tools/lib/util';
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { cancelQueryWrite, queryChoice, readQuery, writeQuery } from '#lib/url-state.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -72,8 +73,7 @@
 	const cloud = $derived(CLOUDS[place]);
 	const facts = $derived(network && factsOf(network, cloud));
 
-	const number = (value: bigint | number) =>
-		value.toLocaleString(language.current, { numberingSystem: 'latn' });
+	const number = (value: bigint | number) => value.toLocaleString(language.intl);
 	/** 2⁸ */
 	const power = (bits: number) =>
 		`2${String(bits).replace(/\d/g, (digit) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(digit)]!)}`;
@@ -177,7 +177,7 @@
 	}
 	function saveParts() {
 		const lines = [columns, ...parts.map(cells)].map((row) => row.map(csvField).join(','));
-		downloads.save(makeFile('subnets.csv', 'text/csv', `\ufeff${lines.join('\r\n')}\r\n`));
+		downloads.save(makeFile('subnets.csv', 'text/csv', plain(`\ufeff${lines.join('\r\n')}\r\n`)));
 	}
 
 	// ── Lists ──────────────────────────────────────────────────────────────
@@ -335,7 +335,7 @@
 				</dl>
 				<div class="row">
 					<CopyButton
-						text={() => rows.map((row) => row.join(': ')).join('\n')}
+						text={() => plain(rows.map((row) => row.join(': ')).join('\n'))}
 						label={tr('Copy result')}
 					/>
 				</div>

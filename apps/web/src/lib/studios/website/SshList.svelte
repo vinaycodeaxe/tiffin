@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { messageDescription, type TFile, type UiMessage } from '@tiffin/core';
@@ -35,7 +36,7 @@
 
 	/** What has to be done comes first, and the rest stays as it is in the file. */
 	const entries = $derived(
-		(found?.entries ?? []).toSorted((a, b) => Math.max(1, weightOf(b)) - Math.max(1, weightOf(a)))
+		[...(found?.entries ?? [])].sort((a, b) => Math.max(1, weightOf(b)) - Math.max(1, weightOf(a)))
 	);
 	const count = (weight: number) => entries.filter((e) => weightOf(e) === weight).length;
 	const locked = $derived(entries.some((e) => e.locked));
@@ -217,7 +218,13 @@
 				variant="ghost"
 				icon="download"
 				onclick={() =>
-					downloads.save(makeFile('ssh-keys.csv', 'text/csv', keyTable(found!.entries, tr)))}
+					downloads.save(
+						makeFile(
+							'ssh-keys.csv',
+							'text/csv',
+							keyTable(found!.entries, (text) => plain(tr(text)))
+						)
+					)}
 			>
 				{tr('Download CSV')}
 			</Button>

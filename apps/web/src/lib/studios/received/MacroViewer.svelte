@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import {
@@ -216,10 +217,10 @@
 			...section(
 				tr('Texts in pieces, put together'),
 				hidden.map((own) => `${visible(own.text)} (${place(own)})`)
-			),
-			...modules.flatMap(({ code }, i) => ['', `===== ${names[i]} =====`, code])
-		];
-		downloads.save(makeFile(name, 'text/plain', `${lines.join('\n')}\n`));
+			)
+		].map(plain);
+		const code = modules.flatMap((own, i) => ['', `===== ${names[i]} =====`, own.code]);
+		downloads.save(makeFile(name, 'text/plain', `${[...lines, ...code].join('\n')}\n`));
 	}
 </script>
 

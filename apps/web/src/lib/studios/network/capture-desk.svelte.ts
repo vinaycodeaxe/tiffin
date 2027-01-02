@@ -4,6 +4,7 @@ import type { Listed, ListKind, ListQuery, Rows, TalkRow } from '@tiffin/tools/s
 import type { Overview } from '@tiffin/tools/security/pcap/overview';
 import type { Conversation } from '@tiffin/tools/security/pcap/stream';
 import { StudioWorker } from '#lib/engine/studio-worker.js';
+import { language } from '#lib/i18n/messages.svelte.js';
 import { Task } from '../data/task.svelte.js';
 import { studioDownloads } from '../downloads';
 import type { Listing } from './records.js';
@@ -193,7 +194,7 @@ export class CaptureDesk {
 			if (found.missing)
 				this.saving.said = phrase(
 					'{count} bytes of this file aren’t in the recording, so it may not open.',
-					{ count: found.missing.toLocaleString() }
+					{ count: found.missing.toLocaleString(language.intl) }
 				);
 		});
 	}

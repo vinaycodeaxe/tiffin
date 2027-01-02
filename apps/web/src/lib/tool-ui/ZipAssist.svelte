@@ -94,7 +94,7 @@
 							/>
 							<bdi>{entry.path}</bdi>
 							<span class="muted">
-								{formatBytes(entry.size)}{entry.encrypted ? ' ' + tr('· protected') : ''}
+								<bdi>{formatBytes(entry.size)}</bdi>{entry.encrypted ? ' ' + tr('· protected') : ''}
 							</span>
 						</label>
 					</li>

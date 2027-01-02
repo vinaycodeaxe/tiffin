@@ -19,8 +19,7 @@
 	const place = $derived(list.find((d) => d.id === device) ?? list[0]!);
 	const target = $derived(TLS_SERVERS.find((s) => s.id === server)!);
 	const ends = $derived(
-		made.until &&
-			new Intl.DateTimeFormat(language.current, { dateStyle: 'long' }).format(made.until)
+		made.until && new Intl.DateTimeFormat(language.intl, { dateStyle: 'long' }).format(made.until)
 	);
 
 	onMount(() => {

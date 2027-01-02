@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 
 	let {
@@ -32,15 +32,15 @@
 		{#if typeof total === 'number'}
 			{count
 				? tr('Rows {from} to {to} of {total}', {
-						from: (first + 1).toLocaleString(),
-						to: end.toLocaleString(),
-						total: total.toLocaleString()
+						from: (first + 1).toLocaleString(language.intl),
+						to: end.toLocaleString(language.intl),
+						total: total.toLocaleString(language.intl)
 					})
 				: tr('No rows.')}
 		{:else}
 			{tr('Rows {from} to {to}', {
-				from: (first + 1).toLocaleString(),
-				to: end.toLocaleString()
+				from: (first + 1).toLocaleString(language.intl),
+				to: end.toLocaleString(language.intl)
 			})}
 		{/if}
 	</p>

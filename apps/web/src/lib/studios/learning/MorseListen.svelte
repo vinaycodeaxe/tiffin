@@ -224,8 +224,8 @@
 			<p class="code" dir="ltr">{heard.code}</p>
 			<p class="hint">
 				{tr('About {speed} words a minute, {hz} Hz', {
-					speed: Math.round(heard.speed).toLocaleString(language.current),
-					hz: (Math.round(heard.hz / 10) * 10).toLocaleString(language.current)
+					speed: Math.round(heard.speed).toLocaleString(language.intl),
+					hz: (Math.round(heard.hz / 10) * 10).toLocaleString(language.intl)
 				})}
 			</p>
 			<div><CopyButton text={reading.text} /></div>
