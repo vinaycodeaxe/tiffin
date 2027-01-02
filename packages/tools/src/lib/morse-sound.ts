@@ -96,8 +96,8 @@ const middle = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >
 /** Finds the speed from the lengths themselves, so that it doesn't matter how fast or how evenly somebody sends. */
 export function readRuns(runs: Run[]): Heard | null {
 	const first = runs.findIndex(({ on }) => on);
-	const last = runs.findLastIndex(({ on }) => on);
 	if (first < 0) return null;
+	const last = runs.map(({ on }) => on).lastIndexOf(true);
 	const used = runs.slice(first, last + 1);
 	const sorted = (on: boolean) => used.filter((run) => run.on === on).map(({ seconds }) => seconds).sort((a, b) => a - b);
 	const tones = sorted(true);
@@ -189,6 +189,34 @@ function loudness(samples: Float32Array, rate: number, hz: number) {
 				const [start, end] = [Math.max(0, i - half), Math.min(count, i + half)];
 				return (2 * Math.hypot(real[end]! - real[start]!, imag[end]! - imag[start]!)) / ((end - start) * block);
 			});
+		},
+		/** How far the pitch strays from its middle while there's a tone, in Hz. Not a number when there's hardly any. */
+		wander(dot: number): number {
+			const window = Math.max(8, Math.min(30, Math.round((0.4 * dot) / step)));
+			const size = Math.max(0, count - window);
+			const x = Float64Array.from({ length: size }, (_, i) => real[i + window]! - real[i]!);
+			const y = Float64Array.from({ length: size }, (_, i) => imag[i + window]! - imag[i]!);
+			const loud = x.map((value, i) => Math.hypot(value, y[i]!));
+			const least = 0.6 * (loud.slice().sort()[Math.floor(size * 0.9)] ?? 0);
+			const pitches: number[] = [];
+			let [a, b, used] = [0, 0, 0];
+			for (let i = 0; i + window < size; i++) {
+				const j = i + window;
+				const on = loud[i]! >= least && loud[j]! >= least;
+				if (on) {
+					// How much the phase turns in one window
+					a += x[i]! * x[j]! + y[i]! * y[j]!;
+					b += y[i]! * x[j]! - x[i]! * y[j]!;
+					used++;
+				}
+				// Each tone, or each tenth of a second of a long one
+				if (on && used < 0.1 / step) continue;
+				if (used > window / 3) pitches.push(Math.atan2(b, a) / (2 * Math.PI * window * step));
+				[a, b, used] = [0, 0, 0];
+			}
+			if (pitches.length < 3) return NaN;
+			const usual = middle(pitches);
+			return middle(pitches.map((pitch) => Math.abs(pitch - usual)));
 		}
 	};
 }
@@ -274,5 +302,9 @@ export function listen(samples: Float32Array, rate: number): (Heard & { hz: numb
 		}
 		if (heard && (!best || heard.uneven < best.uneven - 0.02)) best = heard;
 	}
-	return best && best.uneven < 0.4 ? { ...best, hz } : null;
+	// Short and long sounds are everywhere. A letter of two signals, all at one pitch, is Morse code: a voice strays by 1 to 10 %.
+	if (!best || best.uneven > 0.4 || !/[.-]{2}/.test(best.code)) return null;
+	// For a few tones, that can be chance.
+	const tones = best.code.replace(/[^.-]/g, '').length;
+	return level.wander(dotSeconds(best.speed)) < (tones < 8 ? 0.004 : 0.012) * hz ? { ...best, hz } : null;
 }

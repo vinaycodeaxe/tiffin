@@ -1,7 +1,9 @@
 import { fold } from './fold';
 
-export const LANGUAGES = ['en', 'de', 'fr', 'es'] as const;
+export const LANGUAGES = ['en', 'de', 'fr', 'es', 'id', 'nl', 'pl', 'pt', 'tr', 'vi'] as const;
 export type Language = (typeof LANGUAGES)[number];
+/** The search for a key word takes a while, so it tries these, and the visitor's own language. */
+export const COMMON: readonly Language[] = LANGUAGES.slice(0, 4);
 
 /** How many bits a letter needs after the three, two, one or no letters before it. Common letters need few. */
 export interface Model {
@@ -62,7 +64,7 @@ function unpack({ step, groups, words }: { step: number; groups: string; words: 
 }
 
 let loading: Promise<Models> | undefined;
-/** About 120 KB to download, so only once somebody has something to decode. */
+/** About 210 KB to download, so only once somebody has something to decode. */
 export const loadModels = (): Promise<Models> =>
 	(loading ??= import('./letters.json')
 		.then(({ default: packed }) => {

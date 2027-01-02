@@ -30,6 +30,13 @@ test('reads a typed text at once, and lets you change what it found', async ({ p
 	await secret(page).fill('.... .. / - .... . .-. .');
 	await expect(named(page, 'Morse code')).toBeVisible();
 	await expect(reading(page)).toHaveText('HI THERE');
+
+	// What nobody hid, and what these ciphers don't change.
+	await secret(page).fill('https://tiffin.tools/tools/compress-pdf');
+	await expect(named(page, 'Not hidden')).toBeVisible();
+	await secret(page).fill('कल शाम को हम सब मिलकर चाय पीएंगे');
+	await expect(named(page, 'These letters aren’t A to Z')).toBeVisible();
+	await expect(reading(page)).toBeHidden();
 	await expectAccessible(page);
 });
 
@@ -41,6 +48,8 @@ test('takes layers off, and steps can be added and removed', async ({ page }) =>
 	await expect(reading(page)).toHaveText('The kettle sings when the guests are near.');
 	await sample.click();
 	await expect(named(page, 'Base64 → ROT13')).toBeVisible();
+	// A setting that only matters for making a puzzle stays away.
+	await expect(page.getByLabel('For web addresses, with - and _')).toBeHidden();
 	await expect(reading(page)).toHaveText('Look under the third cup from the left.');
 	expect(await overflow(page)).toBeLessThanOrEqual(0);
 	await expectAccessible(page);

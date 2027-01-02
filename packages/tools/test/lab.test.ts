@@ -175,10 +175,14 @@ describe('comments', () => {
 			'<svg/onload=go()>',
 			'<input autofocus onfocus="go()">',
 			'<iframe src="javascript:go()"></iframe>',
+			'<iframe srcdoc="<script>go()</script>"></iframe>',
+			'<video><source onerror=go()></video>',
+			'<video src=x onloadstart=go()></video>',
+			'<svg><animate onbegin=go() attributeName=x dur=1s></svg>',
 			'<img src=x onerror="g&#111;()">'
 		])
 			expect(runs(html), html).toEqual([{ code: 'go()', when: 'open' }]);
-		for (const html of ['<b onclick=go()>x</b>', '<a href=" java\nscript:go()">x</a>', '<p onmouseover="go()">'])
+		for (const html of ['<b onclick=go()>x</b>', '<a href=" java\nscript:go()">x</a>', '<p onmouseover="go()">', '<p onpointerenter="go()">', '<input onfocus=go()>'])
 			expect(runs(html), html).toEqual([{ code: 'go()', when: 'touch' }]);
 		expect(runs('<script src=//a.example/x.js></script>')).toEqual([{ code: '//a.example/x.js', when: 'open' }]);
 	});
@@ -191,6 +195,10 @@ describe('comments', () => {
 			'<b>script</b>',
 			'< script>go()</script>',
 			'<script></script>',
+			'<img onerror=go()>',
+			'<img onload=go()>',
+			'<b once="yes">x</b>',
+			'<b onmeera=go()>x</b>',
 			'<img src=x onerror=',
 			'<a href="https://example.com/javascript:go()">x</a>',
 			''

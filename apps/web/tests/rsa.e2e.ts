@@ -79,6 +79,16 @@ test('splits a small n, and says why a long one is safe', async ({ page }) => {
 	await field(page, 'e').pressSequentially('19');
 	await expect(keys).toContainText('This e and this d don’t belong together.');
 
+	// What's wrong with p doesn't matter here.
+	await page.getByText('From p and q', { exact: true }).click();
+	await field(page, 'p').fill('abc');
+	await expect(keys).toContainText('p must be a whole number.');
+	await page.getByText('From n and e', { exact: true }).click();
+	await field(page, 'd').fill('');
+	await field(page, 'n').fill('10403');
+	await field(page, 'e').fill('7');
+	await expect(keys).toContainText('d = 8743');
+
 	await button(page, 'Other numbers').click();
 	await expect(section(page, 'Message').getByRole('status')).toContainText('As text: TEA');
 	await expectAccessible(page);

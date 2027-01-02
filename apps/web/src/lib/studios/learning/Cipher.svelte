@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language as spoken, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { extFromMime, sniffMime, uiLabel } from '@tiffin/core';
 	import { fold } from '@tiffin/tools/security/cipher/fold';
@@ -32,8 +32,17 @@
 		en: uiLabel('English'),
 		de: uiLabel('German'),
 		fr: uiLabel('French'),
-		es: uiLabel('Spanish')
+		es: uiLabel('Spanish'),
+		id: uiLabel('Indonesian'),
+		nl: uiLabel('Dutch'),
+		pl: uiLabel('Polish'),
+		pt: uiLabel('Portuguese'),
+		tr: uiLabel('Turkish'),
+		vi: uiLabel('Vietnamese')
 	};
+	/** In a sentence, some languages write it in another way than on its own: “inglés”. */
+	const inSentence = (language: Language) =>
+		new Intl.DisplayNames([spoken.current], { type: 'language' }).of(language) ?? language;
 	const LONGEST = 50_000;
 	const EXAMPLE = 'Khoor, zruog!';
 
@@ -109,7 +118,7 @@
 		}
 		const now = id;
 		timer = setTimeout(
-			() => begin().postMessage({ id: now, text: pasted } satisfies Search),
+			() => begin().postMessage({ id: now, text: pasted, spoken: spoken.current } satisfies Search),
 			after
 		);
 	}
@@ -131,6 +140,12 @@
 	const best = $derived(findings[0] && findings[0].evidence >= 0 ? findings[0] : undefined);
 	const steps = $derived(own ?? best?.steps ?? []);
 	const input = $derived(pasted.trim());
+	/** Mostly letters other than A to Z, which no cipher here changes. */
+	const foreign = $derived.by(() => {
+		if (own || steps.length) return false;
+		const all = input.match(/\p{L}/gu) ?? [];
+		return all.filter((letter) => !/\p{Script=Latin}/u.test(letter)).length > all.length / 2;
+	});
 	const reading = $derived(follow(input, steps, 'decode'));
 	const result = $derived(
 		reading.stuck === undefined ? (reading.values.at(-1) ?? input) : undefined
@@ -150,7 +165,7 @@
 	/** How much better it is than chance, and than another reading. */
 	const sure = $derived(shown ? Math.min(evidence, shown.lead) : 0);
 	const language = $derived(
-		shown?.language && sure >= 10 && lettersOf(result ?? '').length > 11
+		shown?.language && !shown.formed && sure >= 10 && lettersOf(result ?? '').length > 11
 			? tr(LANGUAGE[shown.language])
 			: ''
 	);
@@ -176,24 +191,29 @@
 	/** Why it's this one, in sentences that are true for this text. */
 	const reasons = $derived.by(() => {
 		const last = steps.at(-1);
-		if (!shown || evidence < 0 || result === undefined) return [];
+		if (!shown || foreign || evidence < 0 || result === undefined) return [];
 		if (!last) return [tr('It’s a readable text already.')];
 		const out: string[] = [];
 		const code = steps.find(({ id }) => methodFor(id).group !== 'cipher');
 		if (code)
 			out.push(
-				shown.language
+				shown.binary
 					? tr(
-							'It has only characters that {name} uses, and decoded it’s a text, not random data.',
+							'It has only characters that {name} uses, and the bytes that come out begin like a known kind of file.',
 							{ name: nameOf(code) }
 						)
-					: tr(
-							'It has only characters that {name} uses. But the letters that come out make no words. So another cipher may be under it, or it had a key word.',
-							{ name: nameOf(code) }
-						)
+					: shown.language || shown.formed
+						? tr(
+								'It has only characters that {name} uses, and decoded it’s a text, not random data.',
+								{ name: nameOf(code) }
+							)
+						: tr(
+								'It has only characters that {name} uses. But the letters that come out make no words. So another cipher may be under it, or it had a key word.',
+								{ name: nameOf(code) }
+							)
 			);
 		if (methodFor(last.id).group !== 'cipher') return out;
-		const in_ = { language: tr(LANGUAGE[shown.language ?? 'en']) };
+		const in_ = { language: inSentence(shown.language ?? 'en') };
 		/** 1 when all letters are equally common, and about 1.7 in a language. */
 		const uneven = own26 && 26 * own26.reduce((sum, share) => sum + share * share, 0);
 		if (/^(?:rails|columns|reverse)$/.test(last.id))
@@ -222,6 +242,7 @@
 		findings
 			.filter(
 				(finding) =>
+					!foreign &&
 					finding !== shown &&
 					finding.steps.length &&
 					(!best || (!finding.binary && finding.lead > -10))
@@ -375,19 +396,21 @@
 							{title || tr('Decoded text')}
 							{#if keys && !(own && !shown)}<code class="keys" dir="ltr">{keys}</code>{/if}
 						</h2>
+					{:else if foreign}
+						<h2>{tr('These letters aren’t A to Z')}</h2>
 					{:else if best}
 						<h2>{tr('Not hidden')}</h2>
 					{:else}
 						<h2>{searching ? tr('Working…') : tr('Nothing readable found')}</h2>
 					{/if}
 				</div>
-				{#if shown}
+				{#if shown && !foreign}
 					<div class="row">
 						<Chip tone={sure >= 10 ? 'accent' : 'neutral'}>{sureness}</Chip>
 						{#if language}<Chip>{language}</Chip>{/if}
 					</div>
 				{/if}
-				{#if result !== undefined && (own || best)}
+				{#if result !== undefined && (own || (best && !foreign))}
 					<div class="reading" dir="auto">{showable(result)}</div>
 					{#if readable(result) === null}
 						<p class="hint">
@@ -409,10 +432,16 @@
 						{tr('Rare letters can still be wrong. If a word looks odd, change its letter below.')}
 					</p>
 				{/if}
-				{#if !searching && !own && !best}
+				{#if foreign}
 					<p>
 						{tr(
-							'The text may be too short, or its cipher needs a key. If you know both, add a step below.'
+							'The ciphers here only change the letters A to Z. So this page can’t tell whether the text is hidden.'
+						)}
+					</p>
+				{:else if !searching && !own && !best}
+					<p>
+						{tr(
+							'The text may be too short, its cipher may need a key, or this page doesn’t know its language. If you know the cipher and the key, add a step below.'
 						)}
 					</p>
 				{/if}

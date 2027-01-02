@@ -84,7 +84,7 @@ export function fromSubstitution(text: string, alphabet: string): string {
 }
 
 /** Moves characters: the result's place i gets the one at `order[i]`. Without `whole`, only letters move. */
-function move(text: string, order: (length: number) => number[] | Uint16Array, back: boolean, whole: boolean): string {
+function move(text: string, order: (length: number) => number[] | Uint32Array, back: boolean, whole: boolean): string {
 	const all = Array.from(text);
 	const places = all.flatMap((sign, i) => (whole || /[a-z]/i.test(sign) ? [i] : []));
 	const from = order(places.length);
@@ -118,9 +118,9 @@ export function columnPlaces(key: string): number[] {
 	return list.map((_, i) => sorted.indexOf(i));
 }
 /** In which order the characters are read: one column after the other. */
-export function columnOrder(length: number, places: readonly number[]): Uint16Array {
+export function columnOrder(length: number, places: readonly number[]): Uint32Array {
 	const width = places.length;
-	const out = new Uint16Array(length);
+	const out = new Uint32Array(length);
 	const column = new Array<number>(width);
 	places.forEach((place, i) => (column[place] = i));
 	let at = 0;

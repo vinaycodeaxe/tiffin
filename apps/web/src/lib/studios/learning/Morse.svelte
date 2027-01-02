@@ -28,19 +28,19 @@
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 
 	const names: { value: Alphabet; label: string }[] = [
-		{ value: 'latin', label: 'Latin' },
-		{ value: 'cyrillic', label: 'Cyrillic' },
-		{ value: 'greek', label: 'Greek' },
-		{ value: 'arabic', label: 'Arabic' },
-		{ value: 'hebrew', label: 'Hebrew' },
-		{ value: 'devanagari', label: 'Devanagari' }
+		{ value: 'latin', label: 'Latin letters' },
+		{ value: 'cyrillic', label: 'Cyrillic letters' },
+		{ value: 'greek', label: 'Greek letters' },
+		{ value: 'arabic', label: 'Arabic letters' },
+		{ value: 'hebrew', label: 'Hebrew letters' },
+		{ value: 'devanagari', label: 'Devanagari letters' }
 	];
 	const meanings: { signal: string; label: string }[] = [
 		{ signal: '<KA>', label: 'A message begins' },
 		{ signal: '<AS>', label: 'Wait' },
 		{ signal: '<SN>', label: 'Understood' },
 		{ signal: '<HH>', label: 'That was a mistake' },
-		{ signal: '<SK>', label: 'The end' },
+		{ signal: '<SK>', label: 'End of the contact' },
 		{ signal: '<SOS>', label: 'Emergency' }
 	];
 	const SAMPLE = 'SOS! Send tea to the lighthouse.';
@@ -71,7 +71,7 @@
 	}
 	function typeCode(value: string) {
 		code = value;
-		({ text, unknown } = decode(value, alphabet));
+		({ text, unknown } = decode(value, alphabet, text));
 	}
 	function choose(next: Alphabet) {
 		alphabet = next;
@@ -79,8 +79,14 @@
 	}
 
 	const tables = $derived<{ title: string; signals: Signals }[]>([
-		{ title: tr('Letters'), signals: ALPHABETS[alphabet] },
-		{ title: tr('Numbers'), signals: DIGITS },
+		{
+			title: tr('Letters'),
+			signals:
+				alphabet === 'cyrillic'
+					? [...ALPHABETS.cyrillic, ['И (укр.)', '-.--']]
+					: ALPHABETS[alphabet]
+		},
+		{ title: tr('Digits from 0 to 9'), signals: DIGITS },
 		{ title: tr('Punctuation and symbols'), signals: [...SIGNS, ...MORE_SIGNS] },
 		...(alphabet === 'latin' ? [{ title: tr('Letters with marks'), signals: MARKED }] : [])
 	]);
@@ -96,7 +102,7 @@
 	<div class="row between">
 		<Segmented
 			options={[
-				{ value: 'text', label: 'Translate' },
+				{ value: 'text', label: 'Text and code' },
 				{ value: 'sound', label: 'From a sound' },
 				{ value: 'tap', label: 'Practise' }
 			]}

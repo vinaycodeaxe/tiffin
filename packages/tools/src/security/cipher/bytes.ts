@@ -1,3 +1,5 @@
+import { gunzipSync, gzipSync, unzlibSync, zlibSync } from 'fflate';
+
 /** Ways to write bytes with printable characters, in both directions. They throw `Unreadable` for what they can't read. */
 export class Unreadable extends Error {}
 
@@ -60,42 +62,47 @@ export const fromBase32 = (text: string) => fromBits(packed(text).replace(/=*$/,
 export const toBase32 = (bytes: Uint8Array) => toBits(bytes, BASE32, 5, 8);
 
 /** Base58 and Base62 write all bytes as one large number. Each zero byte at the start is the alphabet's first character. */
+const MOST_LARGE = 100_000;
+/** So many digits at once are a number below 2^53. One by one, a long text would take half a minute. */
+const TOGETHER = 8;
 export function fromLarge(text: string, alphabet: string): Uint8Array {
 	const digits = digitsOf(packed(text), alphabet);
-	// The work grows with the square of the length.
-	if (digits.length > 8000) throw new Unreadable();
-	const out: number[] = [];
-	for (const digit of digits) {
-		let carry = digit;
-		for (let i = 0; i < out.length; i++) {
-			carry += out[i]! * alphabet.length;
-			out[i] = carry & 0xff;
-			carry >>= 8;
-		}
-		for (; carry; carry >>= 8) out.push(carry & 0xff);
+	if (digits.length > 1.4 * MOST_LARGE) throw new Unreadable();
+	const size = alphabet.length;
+	let value = 0n;
+	for (let i = 0; i < digits.length; i += TOGETHER) {
+		const part = digits.slice(i, i + TOGETHER);
+		value = value * BigInt(size ** part.length) + BigInt(part.reduce((sum, digit) => sum * size + digit, 0));
 	}
-	for (const digit of digits) {
-		if (digit) break;
-		out.push(0);
-	}
-	return Uint8Array.from(out.reverse());
+	const first = digits.findIndex(Boolean);
+	const zeros = first < 0 ? digits.length : first;
+	const hex = value ? value.toString(16) : '';
+	const length = Math.ceil(hex.length / 2);
+	const pairs = hex.padStart(2 * length, '0');
+	const out = new Uint8Array(zeros + length);
+	for (let i = 0; i < length; i++) out[zeros + i] = parseInt(pairs.slice(2 * i, 2 * i + 2), 16);
+	return out;
 }
 export function toLarge(bytes: Uint8Array, alphabet: string): string {
-	const out: number[] = [];
-	for (const byte of bytes) {
-		let carry = byte;
-		for (let i = 0; i < out.length; i++) {
-			carry += out[i]! * 256;
-			out[i] = carry % alphabet.length;
-			carry = Math.floor(carry / alphabet.length);
-		}
-		for (; carry; carry = Math.floor(carry / alphabet.length)) out.push(carry % alphabet.length);
-	}
-	for (const byte of bytes) {
-		if (byte) break;
-		out.push(0);
-	}
-	return out.reverse().map((digit) => alphabet[digit]).join('');
+	if (bytes.length > MOST_LARGE) throw new Unreadable();
+	const size = alphabet.length;
+	const zero = alphabet[0]!;
+	const first = bytes.findIndex(Boolean);
+	const value = first < 0 ? 0n : BigInt(`0x${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`);
+	// Each of these has twice as many digits as the one before. So the number is cut in halves, and those again.
+	const halves = [BigInt(size ** TOGETHER)];
+	while (halves.at(-1)! <= value) halves.push(halves.at(-1)! ** 2n);
+	const write = (part: bigint, level: number): string => {
+		if (!part) return zero.repeat(TOGETHER * 2 ** level);
+		if (level) return write(part / halves[level - 1]!, level - 1) + write(part % halves[level - 1]!, level - 1);
+		let digits = '';
+		for (let rest = Number(part), i = 0; i < TOGETHER; i++, rest = Math.floor(rest / size)) digits = alphabet[rest % size]! + digits;
+		return digits;
+	};
+	const digits = write(value, halves.length - 1);
+	let start = 0;
+	while (digits[start] === zero) start++;
+	return zero.repeat(first < 0 ? bytes.length : first) + digits.slice(start);
 }
 
 /** RFC 9285: two bytes as three digits. */
@@ -211,7 +218,8 @@ export function fromNumbers(text: string, base: 2 | 8 | 10 | 16): Uint8Array | s
 	// \u0928 is a character of its own. Otherwise, four digits are two bytes, as in a hex dump.
 	const wide = base === 16 && /^(?:(?:\\u|U\+)[\da-f]{4,6}\s*)+$/i.test(text.trim());
 	if (wide) return String.fromCharCode(...text.match(/[\da-f]{4,6}/gi)!.map((part) => parseInt(part, 16)));
-	const marked = text.replace(base === 16 ? /0x|\\x|%|#/gi : base === 2 ? /0b/gi : base === 8 ? /0o|\\/gi : /$^/, ' ');
+	const list = text.trim().replace(/^[[({]|[\])}]$/g, '');
+	const marked = list.replace(base === 16 ? /0x|\\x|%|#/gi : base === 2 ? /0b/gi : base === 8 ? /0o|\\/gi : /$^/, ' ');
 	const parts = marked.split(/[\s,;:|/-]+/).filter(Boolean);
 	const digits = { 2: /^[01]+$/, 8: /^[0-7]+$/, 10: /^\d+$/, 16: /^[\da-f]+$/i }[base];
 	if (!parts.length || parts.some((part) => !digits.test(part))) throw new Unreadable();
@@ -400,3 +408,21 @@ export function xor(bytes: Uint8Array, key: Uint8Array): Uint8Array {
 	if (!key.length) throw new Unreadable();
 	return bytes.map((byte, i) => byte ^ key[i % key.length]!);
 }
+
+/** What comes out of packed data at most, in bytes. */
+const MOST = 1 << 20;
+/** Packed data shows by its first bytes how it was made. */
+export function unpack(data: Uint8Array): Uint8Array {
+	const [first = 0, second = 0, third] = data;
+	const gzip = first === 0x1f && second === 0x8b && third === 8;
+	if (!gzip && ((first & 15) !== 8 || first > 0x78 || (first * 256 + second) % 31 || data.length < 8)) throw new Unreadable();
+	try {
+		// One byte more than that shows that there's more.
+		const out = (gzip ? gunzipSync : unzlibSync)(data, { out: new Uint8Array(MOST + 1) });
+		if (out.length <= MOST) return out.slice();
+	} catch {
+		// Cut off, or no packed data after all
+	}
+	throw new Unreadable();
+}
+export const pack = (data: Uint8Array, kind: string): Uint8Array => (kind === 'zlib' ? zlibSync(data) : gzipSync(data, { mtime: 0 }));

@@ -55,6 +55,14 @@ describe('RSA', () => {
 		expect(power(5n, 0n, 7n)).toBe(1n);
 	});
 
+	it('refuses work that would stop the page for long', () => {
+		const n = 2n ** 2047n + 9n;
+		expect(() => crypt(Array.from({ length: 40 }, () => 65n), n - 2n, n)).toThrow('That’s too much for such a long key. Use a shorter message.');
+		expect(crypt([65n], n - 2n, n)).toHaveLength(1);
+		// A lesson's numbers stay quick for any message.
+		expect(crypt(Array.from({ length: 5000 }, () => 65n), 2753n, 3233n)).toHaveLength(5000);
+	});
+
 	it('takes an e that’s larger than φ(n), or 1 more than a multiple of it', () => {
 		expect(keyFrom(61n, 53n, 65537n).d).toBe(keyFrom(61n, 53n, 17n).d);
 		expect(inverse(3121n, 3120n)).toEqual({ rows: [{ a: 3121n, b: 3120n, times: 1n, rest: 1n, multiple: 1n }], d: 1n });
