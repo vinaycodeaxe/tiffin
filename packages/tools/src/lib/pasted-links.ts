@@ -24,8 +24,11 @@ export function textWithLinks(html: string, left = NO_ADDRESS): string {
 			if (name === `/${hidden}`) hidden = '';
 		} else if (name === 'style' || name === 'script' || name === 'title') hidden = name;
 		else if (name === 'a') {
-			const [, , quoted, bare] = /\shref\s*=\s*(?:(["'])(.*?)\1|([^\s"'>]+))/is.exec(tag) ?? [];
-			link = decodeEntities(quoted ?? bare ?? '').trim();
+			// One after the other, as there can be a false href inside of a title.
+			const attributes = [...tag.matchAll(/([^\s"'>/=]+)\s*=\s*(?:(["'])(.*?)\2|([^\s"'>]+))/gs)];
+			const [, , , quoted, bare] = attributes.find(([, name]) => name!.toLowerCase() === 'href') ?? [];
+			// Browsers leave line breaks out: "https://sbi.co.in\n.evil.example" is one name.
+			link = decodeEntities(quoted ?? bare ?? '').replace(/[\t\n\r]/g, '').trim();
 			from = out.length;
 		} else if (name === '/a' && link) {
 			const bare = (text: string) => text.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');

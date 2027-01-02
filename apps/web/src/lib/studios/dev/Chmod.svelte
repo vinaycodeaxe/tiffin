@@ -4,6 +4,7 @@
 	import {
 		lettersOf,
 		notesOn,
+		numberFor,
 		numberOf,
 		readCommand,
 		readLetters,
@@ -52,6 +53,8 @@
 
 	let mode = $state(0o755);
 	let isFolder = $state(false);
+	/** All modes so far, for the same file or folder. */
+	let had = $state(0);
 	/** Around the mode in a command: `sudo chmod -R` and the names. */
 	let start = $state('chmod');
 	let names = $state('');
@@ -59,33 +62,47 @@
 	let typing = $state<{ field: Field; text: string; before: number; read?: Command }>();
 	let error = $state<UiMessage>('');
 
+	/** Special bits that somebody took away. A command has to say so, as not every system drops them by itself. */
+	const lost = $derived(had & ~mode & (STICKY | (isFolder ? SETUID | SETGID : 0)));
 	const command = $derived(
-		[start, numberOf(mode), names || (isFolder ? 'folder' : 'file')].join(' ')
+		[start, numberFor(mode, lost), names || (isFolder ? 'folder' : 'file')].join(' ')
 	);
 	const shown = $derived({ number: numberOf(mode), letters: lettersOf(mode), command });
 	const valueOf = (field: Field) => (typing?.field === field ? typing.text : shown[field]);
+	/** On Linux, `chmod 755` leaves a folder its setgid, and on macOS it doesn't. */
+	const isUnclear = $derived(
+		!!typing?.read && !typing.read.isChange && parseInt(typing.read.written, 8) !== mode
+	);
 	/** What somebody typed, as long as it's right: `chmod -R a+rX www` does something else than its number. */
 	const copied = $derived(
-		typing?.read && !error ? `${start} ${typing.read.written} ${names}`.trim() : command
+		typing?.read && !error && !isUnclear
+			? `${start} ${typing.read.written} ${names}`.trim()
+			: command
 	);
 	const notes = $derived(notesOn(mode, isFolder));
 	/** With -R, it's for a folder and everything in it. */
 	const IS_DEEP = /\s(?:-[a-zA-Z]*R|--recursive)/;
 	const isDeep = $derived(IS_DEEP.test(start));
 	// Only folders and programs get the right to run then, and no program gets setuid or setgid.
-	const deepWords = $derived(wordsOf(mode & 0o777, 'X'));
+	const deepWords = $derived(wordsOf(mode & 0o1777, 'X', lost));
 	const words = $derived(
-		[start, isDeep ? deepWords : wordsOf(mode), names || (isFolder ? 'folder' : 'file')].join(' ')
+		[
+			start,
+			isDeep ? deepWords : wordsOf(mode, 'x', lost),
+			names || (isFolder ? 'folder' : 'file')
+		].join(' ')
 	);
 	const everything = $derived(`chmod -R ${deepWords} ${names || 'folder'}`);
 
 	function set(next: number) {
+		had |= mode;
 		mode = next;
 		typing = undefined;
 		error = '';
 	}
 	function take(field: Field, text: string) {
 		const before = typing?.field === field ? typing.before : mode;
+		had |= before;
 		typing = { field, text, before };
 		error = '';
 		try {
@@ -93,6 +110,7 @@
 			else if (field === 'letters') {
 				const read = readLetters(text);
 				mode = read.mode;
+				if (read.isFolder !== undefined && read.isFolder !== isFolder) had = 0;
 				isFolder = read.isFolder ?? isFolder;
 			} else {
 				isFolder ||= IS_DEEP.test(text);
@@ -110,6 +128,7 @@
 	};
 	function reset() {
 		set(0o755);
+		had = 0;
 		isFolder = false;
 		start = 'chmod';
 		names = '';
@@ -170,6 +189,7 @@
 			() => (isFolder ? 'folder' : 'file'),
 			(next) => {
 				isFolder = next === 'folder';
+				had = 0;
 				typing = undefined;
 				error = '';
 			}
@@ -243,7 +263,7 @@
 				</div>
 				{@render field('command', tr('Command'))}
 				{#if error}<p class="problem" id="chmod-error" role="alert">{tr(error)}</p>{/if}
-				{#if typing?.read?.isChange && !error}
+				{#if typing?.read && (typing.read.isChange || isUnclear) && !error}
 					<p role="status">
 						{tr('It makes {after} out of {before}.', {
 							after: numberOf(mode),
@@ -291,6 +311,7 @@
 						aria-pressed={mode === value && isFolder === folder}
 						onclick={() => {
 							set(value);
+							if (isFolder !== folder) had = 0;
 							isFolder = folder;
 						}}
 					>

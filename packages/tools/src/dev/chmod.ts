@@ -11,6 +11,8 @@ const UMASK = 0o022;
 
 /** 755, or 4755 with one of the three special bits. */
 export const numberOf = (mode: number) => mode.toString(8).padStart(3, '0');
+/** For a command. `lost`: special bits that were there and shouldn't be any more. Linux takes setuid and setgid from a folder only with five digits, macOS with any number. */
+export const numberFor = (mode: number, lost = 0) => numberOf(mode).padStart(lost & (SETUID | SETGID) ? 5 : 3, '0');
 export function readNumber(text: string): number {
 	const digits = /^(?:0o)?([0-7]{1,5})$/i.exec(text.trim())?.[1];
 	const mode = parseInt(digits ?? '', 8);
@@ -79,14 +81,17 @@ export function readCommand(text: string, before: number, isFolder: boolean): Co
 	const [, start = 'chmod', mode, names] = /^\s*(?:[$#]\s+)?(?:((?:sudo\s+)?chmod(?:\s+-(?:-(?=\s)|(?![-rwxXstugoa,+=]*(?:\s|$))\S+))*)\s+)?(\S+)\s*(.*?)\s*$/s.exec(text) ?? [];
 	if (!mode) throw new ToolError(uiLabel('This isn’t a chmod command that can be read. Example: chmod u+x,go-w script.sh'));
 	const isChange = !/^\d/.test(mode);
-	return { mode: isChange ? change(mode, before, isFolder) : readNumber(mode), written: mode, start: start.replace(/\s+/g, ' '), names: names!, isChange };
+	// As on Linux, where a folder keeps these two with fewer than five digits.
+	const kept = isFolder && mode.length < 5 ? before & (SETUID | SETGID) : 0;
+	return { mode: isChange ? change(mode, before, isFolder) : readNumber(mode) | kept, written: mode, start: start.replace(/\s+/g, ' '), names: names!, isChange };
 }
-/** `u=rwx,go=rx`. With a capital X, only folders and programs get the right to run. */
-export function wordsOf(mode: number, x = 'x'): string {
+/** `u=rwx,go=rx`. With a capital X, only folders and programs get the right to run. `lost` special bits have to be named: Linux keeps the first two for a folder, and macOS the last one after `o=`. */
+export function wordsOf(mode: number, x = 'x', lost = 0): string {
 	const parts = [mode >> 6, mode >> 3, mode].map((part, i) => `${part & 4 ? 'r' : ''}${part & 2 ? 'w' : ''}${part & 1 ? x : ''}${i < 2 && mode & (SETUID >> i) ? 's' : ''}`);
 	const groups = new Map<string, string>();
 	for (const [i, rights] of parts.entries()) groups.set(rights, (groups.get(rights) ?? '') + 'ugo'[i]!);
-	return [...[...groups].map(([rights, who]) => `${who.length === 3 ? 'a' : who}=${rights}`), ...(mode & STICKY ? ['+t'] : [])].join(',');
+	const whose = `${lost & SETUID ? 'u' : ''}${lost & SETGID ? 'g' : ''}`;
+	return [...[...groups].map(([rights, who]) => `${who.length === 3 ? 'a' : who}=${rights}`), mode & STICKY ? '+t' : lost & STICKY ? '-t' : '', whose && `${whose}-s`].filter(Boolean).join(',');
 }
 
 // ── What to know about it ──────────────────────────────────────────────────

@@ -46,6 +46,26 @@ describe('password check', () => {
 		expect(madeOf('QX8CAF5031')).not.toContain('plate');
 	});
 
+	it('never calls strong what somebody’s profile shows, or what many people say', () => {
+		const profile = [
+			'priya.patel@yahoo.com', 'Rahul.Sharma1995@Gmail.com', '21bce1045@vitstudent.ac.in', "pat.o'brien@example.com!", 'priya.patel@okhdfcbank', '+1 (415) 555-2671', 'Priya Patel +91 98765 43210',
+			'Priya Patel, 15 August 1998, Pune', 'Gurpreet Singh Dhaliwal 1987', 'Venkatanarasimharajuvaripeta', 'Krzysztof Brzęczyszczykiewicz', 'gurpreet.singh.dhaliwal', 'https://linkedin.com/in/priyapatel98', 'instagram.com/priya_98',
+			'Indian Institute of Technology Bombay', 'Tata Consultancy Services', '12 MG Road Pune 411001', 'Om Namah Shivay 108', 'Jai-Shri-Ram@108', 'OM SAI RAM 786', 'Jai*Mata*Di', 'Bharat Mata Ki Jai', 'To be or not to be', 'work hard play hard',
+			'1RV17CS045', '20CSE1045', '1rv17cs045@123', '#20CSE1045', '1RV-17-CS-045', '2018A7PS0123P', '20K41A0501', 'AM.EN.U4CSE18001', '2K18/SE/045', 'Priya@20CSE1045', 'DL8CAF5031Priya'
+		];
+		expect(profile.filter((password) => check(password).score > 2)).toEqual([]);
+		expect(['priya.patel@yahoo.com', 'priya.patel@yahoo.com1', 'Jai Mata Di 786'].map((password) => check(password).score)).toEqual([0, 0, 0]);
+		expect(madeOf('Priya.Patel@yahoo.com@123')).toBe('Priya.Patel@yahoo.com: Email, @: A symbol, 123: A number');
+		expect(madeOf('Jai Mata Di 786')).toBe('Jai Mata Di: A word,  : A symbol, 786: A number');
+		expect(madeOf('1RV-17-CS-045')).toBe('1RV-17-CS-045: Registration number');
+	});
+
+	it('takes nothing random, and no words drawn by lot, for any of that', () => {
+		// The first one is how Apple makes them.
+		for (const password of ['rytkuq-gocNut-5hazmu', 'd5@vYpc5Ogp.Xoi$', 'w8f3-k2m9-x7q4', '7KQ29XB041ZP83', 'Yo-yo-Pointed-Sharpie-Startling', 'outthink.taekwondo2.monastery.net', 'i never eat yellow snow on sundays', 'meri billi doodh nahi peeti roz'])
+			expect(check(password).score, password).toBeGreaterThan(2);
+	});
+
 	it('takes random characters for what they are', () => {
 		const made = Array.from({ length: 300 }, () => check(generatePassword({ ...full, length: 16 }).value));
 		expect(made.filter((result) => result.score === 4).length).toBeGreaterThan(290);

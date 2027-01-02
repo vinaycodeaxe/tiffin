@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lettersOf, notesOn, numberOf, readCommand, readLetters, readNumber, USUAL, wordsOf } from '../src/dev/chmod';
+import { lettersOf, notesOn, numberFor, numberOf, readCommand, readLetters, readNumber, SETGID, SETUID, STICKY, USUAL, wordsOf } from '../src/dev/chmod';
 
 const run = (command: string, before = 0o644, isFolder = false) => numberOf(readCommand(`chmod ${command}`, before, isFolder).mode);
 
@@ -35,6 +35,17 @@ describe('chmod', () => {
 		expect(run('u+s,g+s,+t x', 0o755)).toBe('7755');
 		expect(run('g=rx x', 0o2775, true)).toBe('2755');
 		expect(run('g=rx x', 0o2775)).toBe('755');
+	});
+	it('takes setuid and setgid from a folder only where Linux does', () => {
+		expect(['755', '0755', '00755', '1755', '4755', '02755'].map((number) => run(`${number} d`, 0o2775, true))).toEqual(['2755', '2755', '755', '3755', '6755', '2755']);
+		expect(run('755 f', 0o6775)).toBe('755');
+		// What the page offers once somebody took them away has to work there, too.
+		for (let mode = 0; mode <= 0o7777; mode++) {
+			const lost = (SETUID | SETGID | STICKY) & ~mode;
+			for (const command of [numberFor(mode, lost), wordsOf(mode, 'x', lost)]) expect(run(`${command} d`, 0o7777, true), command).toBe(numberOf(mode));
+		}
+		expect([numberFor(0o775), numberFor(0o775, SETGID), numberFor(0o2775, SETUID), numberFor(0o777, STICKY)]).toEqual(['775', '00775', '02775', '777']);
+		expect([wordsOf(0o775, 'x', SETGID), wordsOf(0o777, 'x', STICKY)]).toEqual(['ug=rwx,o=rx,g-s', 'a=rwx,-t']);
 	});
 	it('keeps the rest of a command', () => {
 		expect(readCommand('$ sudo  chmod -R --verbose 0750 "My folder" b', 0, false)).toEqual({ mode: 0o750, written: '0750', start: 'sudo chmod -R --verbose', names: '"My folder" b', isChange: false });

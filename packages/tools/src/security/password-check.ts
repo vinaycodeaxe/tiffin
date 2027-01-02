@@ -60,6 +60,9 @@ const WHAT = {
 	number: uiLabel('A number'),
 	sign: uiLabel('A symbol'),
 	official: uiLabel('A number plate or PAN'),
+	college: uiLabel('Registration number'),
+	mail: uiLabel('Email'),
+	web: uiLabel('Web address'),
 	letters: uiLabel('No pattern found'),
 	random: uiLabel('Random')
 };
@@ -105,19 +108,50 @@ function changes(text: string): number {
 	const kinds = [...text].map((c) => KINDS.findIndex((kind) => kind.test(c)));
 	return kinds.slice(1).filter((kind, i) => kind !== kinds[i]).length / Math.max(1, text.length - 1);
 }
-/** Whether it looks as if a machine had picked every sign. */
-export const isRandom = (text: string, sense: (text: string) => number) => text.length >= 8 && /[a-z]/i.test(text) && sense(text) < (changes(text) - 0.35) * text.length;
+/** Whether it looks as if a machine had picked every sign. Blanks between words say nothing about that: "OM SAI RAM 786". */
+export function isRandom(text: string, sense: (text: string) => number): boolean {
+	const close = text.replace(/([a-z\d]) +(?=[a-z\d])/gi, '$1');
+	return text.length >= 8 && /[a-z]/i.test(text) && sense(close) < (changes(close) - 0.35) * close.length;
+}
 
-/** Number plates and tax numbers (PAN) from India look random, but a rule makes them, so there are far fewer. Returns how many, or nothing for anything else. */
-function countOfOfficial(text: string): number | undefined {
-	// With a symbol before or after it, as many websites ask for one.
-	const [, first = '', middle = '', last = ''] = /^([^a-z\d]{0,2})(.*?)([^a-z\d]{0,2})$/i.exec(text) ?? [];
-	const symbols = 33 ** (first.length + last.length);
-	const plain = middle.replace(/[\s-]/g, '');
+/** Of colleges in India, such as 1RV17CS045, 20CSE1045, CS18B1001, 2018A7PS0123P and 20K41A0501: a year, letters for the place and the subject, and a number. */
+const COLLEGE = new RegExp(
+	[
+		'(?:20)?[0-2]\\d[A-Z]{2,5}\\d{3,5}',
+		'[A-Z]{1,5}(?:20)?[0-2]\\d[A-Z]{1,5}\\d{3,6}',
+		'[A-Z]{0,3}\\d{1,2}[A-Z]{1,2}[0-2]\\d[A-Z]{1,5}\\d{3,4}',
+		'20[0-2]\\d[A-Z][A-Z\\d][A-Z]{2}\\d{4}[A-Z]?',
+		'[0-2]\\d[A-Z\\d]{2}[15]A\\d\\d[A-Z\\d]\\d',
+		'[A-Z]{2}EN[A-Z]\\d[A-Z]{3}\\d{5}'
+	].map((form) => `^${form}$`).join('|')
+);
+/** Nobody mixes small letters and capitals behind the @, but chance does. */
+const MAIL = new RegExp(
+	'^[\\p{L}\\p{M}\\d ._%+@\'’-]+@(?:' +
+		'(?:[\\p{Ll}\\p{Lo}\\p{M}\\d-]{2,}\\.)+[\\p{Ll}\\p{Lo}\\p{M}]{2,24}' +
+		'|(?:[A-Z][a-z\\d-]+\\.)+(?:[a-z]{2,24}|[A-Z][a-z]{1,23})' +
+		'|(?:[A-Z\\d-]{2,}\\.)+[A-Z]{2,24})$',
+	'u'
+);
+/** Where a UPI ID ends. */
+const UPI = /@(?:ok(?:sbi|axis|icici|hdfcbank)|pt(?:sbi|axis|yes|hdfc)|ybl|ibl|axl|apl|upi|paytm)$/i;
+/**
+ * What only looks hard to guess. A rule makes number plates, tax numbers (PAN) and those of a college, so there are far fewer than it seems.
+ * And whoever steals a list has the email address right beside each password. Returns how many there are, or nothing for anything else.
+ */
+function ruleFor(text: string): { kind: Kind | undefined; count: number } | undefined {
+	const plain = text.replace(/[\s-]/g, '');
 	const [, letters] = /^(?:A[NPRS]|BR|C[GH]|D[DLN]|G[AJ]|H[PR]|J[HK]|K[AL]|L[AD]|M[HLNPZ]|NL|O[DR]|P[BY]|RJ|SK|T[GNRS]|U[APK]|WB)\d{1,2}([A-Z]{0,3})\d{4}$/i.exec(plain) ?? [];
-	if (letters !== undefined) return symbols * 37 * 99 * 26 ** letters.length * 1e4;
-	if (/^2\dBH\d{4}[A-Z]{1,2}$/i.test(plain)) return symbols * 10 * 1e4 * 26 ** 2;
-	return /^[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z]$/i.test(plain) ? symbols * 10 * 26 ** 5 * 1e4 : undefined;
+	if (letters !== undefined) return { kind: 'official', count: 37 * 99 * 26 ** letters.length * 1e4 };
+	if (/^2\dBH\d{4}[A-Z]{1,2}$/i.test(plain)) return { kind: 'official', count: 10 * 1e4 * 26 ** 2 };
+	if (/^[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z]$/i.test(plain)) return { kind: 'official', count: 10 * 26 ** 5 * 1e4 };
+	const number = plain.replace(/[./_]/g, '');
+	if (number.length < 16 && (number === number.toUpperCase() || number === number.toLowerCase()) && COLLEGE.test(number.toUpperCase())) return { kind: 'college', count: 1e9 };
+	if (MAIL.test(text)) return { kind: 'mail', count: 1e4 };
+	if (UPI.test(text)) return { kind: undefined, count: 1e4 };
+	// A phone number, for example.
+	if (/^[\d\s()+./-]+$/.test(text)) return { kind: undefined, count: 4 * 10 ** text.replace(/\D/g, '').length };
+	return /^(?:https?:\/\/|www\.)\S+$|^(?:[a-z\d-]+\.){1,2}(?:com|in|org|net|io|me)(?:\/\S*)?$/i.test(text) ? { kind: 'web', count: 1e9 } : undefined;
 }
 
 // ── What zxcvbn leaves over ────────────────────────────────────────────────
@@ -142,8 +176,33 @@ function splitRest(text: string, from: number, isWord: (text: string) => boolean
 	});
 }
 
+const SIGN = '[^\\p{L}\\p{M}\\d]{0,2}';
+/** What people put around such a thing: nothing, a symbol, as many websites ask for one, the usual tail, or a word such as their name. */
+const AROUND = [['', ''], [SIGN, SIGN], [SIGN, `${SIGN}\\d{1,8}${SIGN}`], [`(?:[A-Za-z][a-z]{2,}${SIGN})?`, `(?:${SIGN}[A-Za-z][a-z]{2,})?`]].map(([before, after]) => new RegExp(`^(${before})(.*?)(${after})$`, 'u'));
+/** Where it is in a password, and how many tries it takes with what's around it. */
+function ruleIn(text: string, isWord: (text: string) => boolean): { from: number; to: number; kind: Kind | undefined; tries: number } | undefined {
+	for (const around of AROUND) {
+		const [, before = '', middle = '', after = ''] = around.exec(text) ?? [];
+		const rule = ruleFor(middle);
+		const words = [before, after].map((part) => part.replace(/[^a-z]/gi, '')).filter(Boolean);
+		if (!rule || !words.every(isWord)) continue;
+		const tries = [before, after].reduce((all, part) => all * (triesOfTail(part.replace(/[a-z]/gi, '')) ?? Infinity), rule.count * 1e4 ** words.length);
+		return { from: before.length, to: text.length - after.length, kind: rule.kind, tries };
+	}
+	return undefined;
+}
+
 // ── The check ──────────────────────────────────────────────────────────────
 
+const wordsOf = (text: string) => text.replace(/([a-z])(?=[A-Z])/g, '$1 ').split(/[^a-zA-Z]+/).filter(Boolean);
+const NAMES: Kind[] = ['names', 'places', 'famous'];
+/** "Anna Nowak" is a name in any language, even if its letters seem to follow each other by chance. */
+const FULL_NAME = /^\p{Lu}[\p{Ll}\p{M}'’-]+(?:[\s.]+\p{Lu}[\p{Ll}\p{M}'’.-]*){1,3}$/u;
+/** Words as people write them. Apple's "rytkuq-gocNut-5hazmu" sounds like some, too, but has a capital and a figure inside. */
+const WRITTEN = /^(?:\p{Lu}?\p{Ll}+|\p{Lu}+)(?:[\s._-]+(?:\p{Lu}?\p{Ll}+|\p{Lu}+))+[^\p{L}]*$/u;
+const SCHOOL_OR_WORK = /\b(?:institutes?|universit(?:y|ies)|colleges?|school|academy|vidyalaya|hospital|limited|ltd|pvt|technologies|industries|consultancy|services|[bm]\.?tech|mba|engineer(?:ing)?|manager)\b/i;
+/** The most that something from a profile can count: fair, but never strong. */
+const FAIR = LEVELS[2]! * 0.9;
 type Found = MatchEstimated & Record<string, unknown>;
 const isRest = (match: Found) => match.pattern === 'bruteforce' || match.pattern === 'separator';
 
@@ -176,6 +235,22 @@ export async function passwordChecker(): Promise<Checker> {
 	const isWord = (word: string) => word.length > 1 && usual.has(word.toLowerCase());
 	const better = { words: Array.from({ length: 5 }, () => dice[randomInt(dice.length)]).join('-'), seconds: dice.length ** 5 / SPEEDS.fast };
 	const sense = wordSense([...english, ...(en.dictionary['firstnames-en'] as string[]), ...Object.values(india).flat()]);
+	// Four words of the list for drawing have a hyphen, such as yo-yo.
+	const drawable = new Set([...dice, 'drop', 'down', 'felt', 'tip', 'shirt', 'yo']);
+	/** Whether it could stand in somebody's profile: a name, perhaps with a date or a phone number, a place, where somebody studied or works, or up to three words. */
+	function isProfile(text: string, parts: Part[], known: number): boolean {
+		const figures = text.replace(/\D/g, '').length;
+		const isPlain = figures < 14 && /^[\p{L}\p{M}\d\s.,'’/()_+&-]+(?:[@#!$*]\d{0,4})?$/u.test(text);
+		const isText = FULL_NAME.test(text) || ((known > text.length * 0.4 || /\p{L} \p{L}/u.test(text) || (known > text.length * 0.25 && WRITTEN.test(text))) && sense((text.match(/[a-z]{3,}/gi) ?? []).join(' ')) > 0);
+		const all = parts.map(({ from, to, kind }) => ({ word: text.slice(from, to).toLowerCase(), kind })).filter(({ word }) => /\p{L}{3}/u.test(word));
+		// Four words drawn by lot are more than that.
+		const drawn = [wordsOf(text), all.map(({ word }) => word)].map((words) => words.filter((word) => drawable.has(word.toLowerCase())).length);
+		if (!isPlain || !isText || Math.max(...drawn) > 3) return false;
+		if (SCHOOL_OR_WORK.test(text)) return true;
+		const isName = ({ word, kind }: { word: string; kind: Kind }) => [kind, usual.get(word)?.kind].some((one) => one && NAMES.includes(one));
+		const others = new Set(all.filter((one) => !isName(one) && (usual.get(one.word)?.rank ?? Infinity) > 50).map(({ word }) => word));
+		return others.size < 4 && (figures < 3 || all.some(isName));
+	}
 
 	return (password) => {
 		const text = password.slice(0, LONGEST);
@@ -185,17 +260,20 @@ export async function passwordChecker(): Promise<Checker> {
 		let parts = sequence.flatMap((match) => partsOf(match, isWord));
 		// Words of four letters or more, dates and rows don't turn up by chance.
 		const known = sequence.reduce((sum, match) => sum + (isRest(match) || match.token.length < 4 ? 0 : match.token.length), 0);
-		const official = countOfOfficial(text);
-		if (official) {
-			guesses = Math.min(guesses, official);
-			const [, before = '', after = ''] = /^([^a-z\d]{0,2}).*?([^a-z\d]{0,2})$/i.exec(text) ?? [];
-			const end = text.length - after.length;
-			parts = [...splitRest(before, 0, isWord), part(before.length, end, 'official'), ...splitRest(after, end, isWord)];
-		} else if (known < text.length * 0.4 && isRandom(text, sense)) {
+		const isChance = known < text.length * 0.4 && isRandom(text, sense) && !FULL_NAME.test(text);
+		const rule = ruleIn(text, isWord);
+		if (rule?.kind) {
+			const { from, to, kind, tries } = rule;
+			if (kind === 'official' || isChance || tries < guesses) parts = [...splitRest(text.slice(0, from), 0, isWord), part(from, to, kind), ...splitRest(text.slice(to), to, isWord)];
+		} else if (isChance && !rule) {
 			const alphabet = alphabetOf(text);
 			for (const match of sequence) if (isRest(match)) guesses *= (alphabet / 10) ** match.token.length;
 			if (!known) parts = [part(0, text.length, 'random')];
-		} else for (const match of sequence) if (isRest(match)) guesses *= Math.min(1, (triesOfTail(match.token) ?? Infinity) / match.guesses);
+		} else {
+			for (const match of sequence) if (isRest(match)) guesses *= Math.min(1, (triesOfTail(match.token) ?? Infinity) / match.guesses);
+			if (isProfile(text, parts, known)) guesses = Math.min(guesses, FAIR);
+		}
+		guesses = Math.min(guesses, rule?.tries ?? Infinity);
 		// The most usual build of all: a word, with a capital or not, and then a sign, a number or both.
 		const [, word = '', tail = ''] = /^([a-z]{3,})([^a-z]*)$/i.exec(text) ?? [];
 		const usually = usual.get(word.toLowerCase());
@@ -204,8 +282,17 @@ export async function passwordChecker(): Promise<Checker> {
 			guesses = tries!;
 			parts = [part(0, word.length, usually.kind), ...splitRest(tail, word.length, isWord)];
 		}
+		// "Jai Mata Di 786": a saying is one, with blanks or signs between its words as well.
+		const [, saying = '', rest = ''] = /^(\p{L}+(?:[^\p{L}\d]{1,2}\p{L}+)+)([^\p{L}]*)$/u.exec(text) ?? [];
+		const letters = saying.replace(/[^\p{L}]/gu, '');
+		const [one, ...others] = letters.length > 5 ? (zxcvbn.check(letters).sequence as Found[]) : [];
+		const sayings = one?.pattern === 'dictionary' && !others.length ? one.guesses * 10 * (triesOfTail(rest) ?? Infinity) : Infinity;
+		if (sayings < guesses) {
+			guesses = sayings;
+			parts = [{ ...partsOf(one!, isWord)[0]!, from: 0, to: saying.length }, ...splitRest(rest, saying.length, isWord)];
+		}
 		// Several usual words: whoever guesses tries words, too, with 10,000 for each place, a few signs between them, and any figures.
-		const words = text.replace(/(?<=[a-z])(?=[A-Z])/g, ' ').split(/[^a-zA-Z]+/).filter(Boolean);
+		const words = wordsOf(text);
 		if (words.length > 2 && words.every(isWord)) guesses = Math.min(guesses, 1e4 ** words.length * 10 * 10 ** text.replace(/\D/g, '').length);
 		// What no longer counts as a number is out of reach anyway.
 		guesses = Math.min(guesses, 1e200);

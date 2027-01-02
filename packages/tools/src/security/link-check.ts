@@ -4,7 +4,7 @@
  */
 import { parse as splitHost } from 'tldts';
 import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
-import { INSIDE, isAddress, LONGEST_NAME, PART, tidyLink } from '../lib/found-links';
+import { INSIDE, isAddress, LONGEST_NAME, MARKS, PART, readings, siteAt, tidyLink, withoutEnd } from '../lib/found-links';
 import { refang } from './defang';
 import { cheapEndings, knownSites, officialWords, openHosts, shorteners, type KnownSite } from './known-sites';
 import { LOOKALIKES } from './lookalike-letters';
@@ -119,12 +119,14 @@ function isOneOff(a: string, b: string): boolean {
 interface Name {
 	site: KnownSite;
 	word: string;
+	/** What it reads like at first glance. */
+	look: string;
 	isAlone: boolean;
 }
 const words = (list?: string) => list?.split(' ').filter(Boolean) ?? [];
 /** Longer names first: what's nearly "kotakbank" is that, and not only "kotak". */
 const names: Name[] = knownSites
-	.flatMap((site) => [...words(site.words).map((word) => ({ site, word, isAlone: false })), ...words(site.alone).map((word) => ({ site, word, isAlone: true }))])
+	.flatMap((site) => [...words(site.words).map((word) => ({ site, word, look: glance(word), isAlone: false })), ...words(site.alone).map((word) => ({ site, word, look: glance(word), isAlone: true }))])
 	.sort((a, b) => b.word.length - a.word.length);
 const own = new Map(knownSites.flatMap((site) => [site.at, ...words(site.also)].map((domain) => [domain, site] as const)));
 
@@ -140,6 +142,10 @@ function ownerOf(domain: string): KnownSite | undefined {
 	return own.get(domain) ?? own.get(`.${last}`) ?? (isCountry ? own.get(`${label}.*`) : undefined);
 }
 
+const ONLY_OFFICIAL = new RegExp(`^(?:${[...officialWords].join('|')})+$`);
+/** Whether there's nothing but such words in front of a name or behind it: sbikyc, but not busbiz. */
+const isBeside = (part: string, word: string) => (part.startsWith(word) && ONLY_OFFICIAL.test(part.slice(word.length))) || (part.endsWith(word) && ONLY_OFFICIAL.test(part.slice(0, -word.length)));
+
 type Likeness = 'same' | 'inside' | 'nearly';
 /** Which known name a part of an address has, or nearly has. */
 function knownIn(label: string, isStrict = false): { site: KnownSite; how: Likeness } | undefined {
@@ -148,11 +154,10 @@ function knownIn(label: string, isStrict = false): { site: KnownSite; how: Liken
 	const parts = [whole, ...shown.split(/[-_]/).map((part) => part.replace(/^\d+|\d+$/g, ''))];
 	const isReal = (site: KnownSite) => parts.some((part) => words(site.not).includes(part));
 	for (const { site, word } of names) if (whole === word) return { site, how: 'same' };
-	for (const { site, word, isAlone } of names) if (!isReal(site) && (isAlone ? parts.includes(word) : whole.includes(word))) return { site, how: 'inside' };
+	for (const { site, word, isAlone } of names) if ((isAlone ? parts.some((part) => part === word || isBeside(part, word)) : whole.includes(word)) && !isReal(site)) return { site, how: 'inside' };
 	const looks = parts.map(glance);
 	const letters = parts.map(plain);
-	for (const { site, word, isAlone } of names) {
-		const look = glance(word);
+	for (const { site, word, look, isAlone } of names) {
 		const isAlike = word.length > 3 && (looks.includes(look) || (!isAlone && word.length > 5 && looks[0]!.includes(look)));
 		const isOff = !isStrict && word.length > 4 && letters.some((part) => part.length > 4 && isOneOff(part, word));
 		if ((isAlike || isOff) && !isReal(site)) return { site, how: 'nearly' };
@@ -162,11 +167,25 @@ function knownIn(label: string, isStrict = false): { site: KnownSite; how: Liken
 
 /** Only banks and only public bodies get an address with one of these endings. */
 const RESERVED = /(?:^|\.)(bank\.in|gov\.in|nic\.in|mil\.in)$/;
-/** In other countries, too. Nobody can register a known name there just like that. */
-const IS_OFFICIAL = /\.(?:gov|mil|edu|bank)(?:\.[a-z]{2})?$|\.(?:gob|gouv|gv|govt|go|ac)\.[a-z]{2}$/;
+/**
+ * In other countries, too, but only where the registry asks for proof: anybody in Europe gets a name under .go.it, which stands for the
+ * town of Gorizia, and anybody at all one under .edu.pl.
+ */
+const IS_OFFICIAL = new RegExp(
+	[
+		'(?:gov|mil|edu|bank)',
+		'(?:gov|mil|gob|gouv)\\.(?!(?:ac|io|sh|tm)$)[a-z]{2}',
+		'(?:govt\\.nz|gv\\.a[ot]|go\\.(?:cr|id|jp|ke|kr|th|tz|ug))',
+		'edu\\.(?:ar|au|br|cn|co|eg|es|gh|gr|hk|in|it|jo|kw|lb|lk|mx|my|ng|om|pe|ph|pk|pt|qa|sa|sg|tr|tw|ua|za)',
+		'ac\\.(?:ae|at|bd|be|bw|cn|cr|cy|id|il|in|ir|jp|ke|kr|lk|ma|nz|rs|rw|th|tz|ug|uk|za|zm|zw)'
+	].map((zone) => `\\.${zone}$`).join('|')
+);
+
+/** The address of somebody we know, or of a public body. */
+const isReal = (domain: string) => !!ownerOf(domain) || RESERVED.test(domain) || IS_OFFICIAL.test(domain);
 
 function signsOfName(host: string, domain: string, front: string, path: string): Sign[] {
-	if (ownerOf(domain) || RESERVED.test(domain) || IS_OFFICIAL.test(domain)) return [];
+	if (isReal(domain)) return [];
 	const shown = readableHost(domain);
 	const warn = (site: KnownSite, text: UiMessage): Sign[] => [{ isWarning: true, title: phrase(uiLabel('Looks like {name}'), { name: site.name }), text: phrase(text, { name: site.name, address: site.at, domain: shown }) }];
 	const like = knownIn(shown.split('.')[0]!);
@@ -232,7 +251,8 @@ function innerLink(url: URL): { link: string; isPassed: boolean } | undefined {
 	if (host === 'urldefense.proofpoint.com') return { link: decoded((url.searchParams.get('u') ?? '').replace(/-/g, '%').replace(/_/g, '/')), isPassed: true };
 	// Whoever owns a name such as google.com.secure.top could make any link look as if it went to a bank.
 	const isGoogle = GOOGLE.test(host) && ownerOf(host.replace(/^www\./, ''))?.name === 'Google';
-	const amp = isGoogle && /^\/amp\/(s\/)?(.+)/.exec(url.pathname);
+	// Google and Bing keep copies of other people's pages, too.
+	const amp = (isGoogle && /^\/amp\/(s\/)?(.+)/.exec(url.pathname)) || (/(?:^|\.)(?:cdn\.ampproject\.org|bing-amp\.com)$/.test(host) && /^\/(?:c|v|wp)\/(s\/)?(.+)/.exec(url.pathname));
 	if (amp) return { link: `http${amp[1] ? 's' : ''}://${amp[2]}`, isPassed: true };
 	for (const [hosts, paths, keys] of PASSES) {
 		if (!hosts.test(host) || !paths.test(url.pathname) || (hosts === GOOGLE && !isGoogle)) continue;
@@ -298,6 +318,8 @@ function checkSite(link: string, written: string, hasScheme: boolean, deep: numb
 		const isMixed = readableHost(host).split('.').some((label) => foreign.some((c) => label.includes(c)) && (/[a-z]/.test(label) || /^[\x00-\x7f]+$/.test(plain(label))));
 		if (foreign.length && isMixed) add(true, uiLabel('Letters from another alphabet'), uiLabel('These only look like ordinary letters: {letters}. For the browser, it’s another address: {real}.'), { letters: byAlphabet(foreign, nameOf), real: host });
 		else if (/%/.test(visible) || (typedName !== readableHost(host).normalize('NFC') && typedName !== host)) add(true, ...DISGUISED, { written: visible.slice(0, 80), address: readableHost(host) });
+		// "evil.example👈.wikipedia.org": some apps open what's in front of the emoji.
+		else if (/[^\p{L}\p{M}\p{N}_.-]/u.test(visible) && readings(link).length > 1) add(true, ...DISGUISED, { written: visible.slice(0, 80), address: shown });
 		signs.push(...signsOfName(host, domain, front, decoded(url.pathname + url.search).toLowerCase()));
 	}
 
@@ -306,11 +328,14 @@ function checkSite(link: string, written: string, hasScheme: boolean, deep: numb
 		const reassuring = parts.length > 1 ? parts.filter((part) => officialWords.has(part)) : [];
 		if (reassuring.length) add(true, uiLabel('Words that sound official'), uiLabel('Words such as “{words}” in an address prove nothing. Anybody can register them.'), { words: reassuring.join(', ') });
 	}
+	const open = [host.replace(/^www\./, ''), domain, `${domain}/${url.pathname.split('/')[1]}`].find((one) => openHosts.has(one));
+	const isHome = url.pathname === '/' && !url.search && (!front || front === 'www' || open !== domain);
 	const ending = [...cheapEndings].find((one) => domain.endsWith(`.${one}`));
 	if (ending && !ownerOf(domain)) add(true, uiLabel('An ending with many false pages'), uiLabel('Among reported links, .{ending} is far more common than among well-known sites. That alone proves nothing.'), { ending });
 	if (shorteners.has(host) || shorteners.has(domain)) add(true, uiLabel('A shortened link'), uiLabel('{domain} hides where it goes. Ask the sender for the whole address.'), { domain: shown });
-	else if (openHosts.has(host.replace(/^www\./, '')) || openHosts.has(domain)) add(true, ...ANYBODY, { service: host.replace(/^www\./, '') });
-	else if (isShared && publicSuffix && host !== publicSuffix) add(true, ...ANYBODY, { service: publicSuffix });
+	else if (open && !isHome) add(true, ...ANYBODY, { service: open.split('/')[0]! });
+	// Amazon and others have a place for everybody behind the name, too: s3.amazonaws.com/sbi-kyc.
+	else if (isShared && publicSuffix && !IS_OFFICIAL.test(domain) && (host !== publicSuffix || (host.split('.').length > 2 && !isHome))) add(true, ...ANYBODY, { service: publicSuffix });
 	if (next && next.domain !== shown) add(true, uiLabel('Another link inside it'), uiLabel('From {domain}, you can be sent on to {other}.'), { domain: shown, other: next.domain });
 	const file = RUNS.exec(decoded(url.pathname).replace(/\/$/, ''))?.[1] ?? [...url.searchParams.values()].map((value) => RUNS.exec(value)?.[1]).find((value) => value);
 	if (file) add(true, uiLabel('It downloads a program'), /^(?:x?apk[sm]?)$/i.test(file) ? uiLabel('This is an Android app from outside the Play Store. Fake wedding invitations, traffic fines and bank apps arrive like this. Don’t install it.') : uiLabel('A file ending in .{ending} can install a program or change settings. Don’t open it if you didn’t ask for it.'), { ending: file.toLowerCase() });
@@ -351,15 +376,72 @@ export function checkLink(link: string, text = '', nameOf = (script: string) => 
 
 // ── The message ────────────────────────────────────────────────────────────
 
+/** A name without http, up to an ending of letters. */
+const NAME = '(?:[\\p{L}\\p{M}\\p{N}_](?:[\\p{L}\\p{M}\\p{N}_\\u200b-\\u200d-]{0,62}[\\p{L}\\p{M}\\p{N}_])?\\.)+(?:xn--[a-z\\d-]+|[\\p{L}\\p{M}]{2,24})(?![\\p{L}\\p{N}]|[\\p{L}\\p{N}._%+-]{0,64}@)';
+/** One character of what a browser takes for a name, up to the next address. \ufeff isn't a blank for it, but nothing at all. */
+const PIECE = '(?!(?:https?|ftp):[\\\\/])(?:[^\\s<>\\\\/?#]|\\ufeff)';
+/** The sign-in name and the site. Nobody has one this long, and a browser can take seconds to find that out. */
+const HOST = `(?:(?:${PIECE})*@)?(?:${PIECE}){1,${LONGEST}}(?!${PIECE})`;
 /** An address with its scheme, a bare one, or what a mail program wrote as "text <address>". Payment codes often have blanks in their names. */
 const FOUND = new RegExp(
 	`\\b(?:upi|gpay|tez|phonepe|paytmmp|paytm|bhim|cred|credpay):\\/\\/[^\\s<>]+(?:[ \\t][^\\n&<>]{0,100}(?:&[\\w.]+=[^\\s&<>]*)+)*` +
-		`|(?:(?:https?|ftp):[\\\\/]*|[a-z][a-z\\d+.-]{1,24}:\\/\\/)[^\\s<>"'“”‘’«»\`\\\\/?#]+(?:[\\\\/?#]${PART}*)?` +
+		`|(?:(?:https?|ftp):[\\\\/]*|[a-z][a-z\\d+.-]{1,24}:\\/\\/)${HOST}(?:[\\\\/?#]${PART}*)?` +
 		`|(?:javascript:|data:text\\/|intent:)${INSIDE}+` +
-		`|(?<![\\p{L}\\p{M}\\p{N}@._/-])(?:[\\p{L}\\p{M}\\p{N}_](?:[\\p{L}\\p{M}\\p{N}_\\u200b-\\u200d-]{0,62}[\\p{L}\\p{M}\\p{N}_])?\\.)+(?:xn--[a-z\\d-]+|[\\p{L}\\p{M}]{2,24})(?![\\p{L}\\p{N}]|[\\p{L}\\p{N}._%+-]{0,64}@)(?::\\d{2,5}(?!\\d))?(?:[/?#]${PART}*)?` +
+		`|(?<![\\p{L}\\p{M}\\p{N}@_/]|[\\p{L}\\p{M}\\p{N}_][.-])${NAME}(?:(?:[^\\s\\w<>\\\\/?#:@.-]|\\ufeff)+[.-]+${NAME})*(?::\\d{2,5}(?!\\d))?(?:[/?#]${PART}*)?` +
 		`|(?<![\\d.:/@-])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\d.]*\\d)(?::\\d{2,5})?(?:[/?#]${PART}*)?`,
 	'giu'
 );
+
+/** How far some apps take a bare name: over an emoji or quotes, too. After a comma, a list goes on with another one. */
+const BEYOND = new RegExp(`(?:[\\w.-]|(?![${MARKS}])[^\\x00-\\x7f\\s]|\\ufeff|[^\\s\\w<>\\\\/?#:.-]+(?=[.-])){1,300}(?::\\d{2,5})?(?:[/?#]${PART}*)?`, 'uy');
+/** With something in the name that not every app takes for part of it. */
+const UNUSUAL = /^[^\\/?#]*[\\/]*[^\\/?#]*[^\w.:@\\/?#-]/;
+/** Cut, but not in the name: a sign-in name in front of it can have thousands of characters. */
+const shortened = (link: string) => link.slice(0, /^[^\\/?#]*[\\/]*[^\\/?#]*/.exec(link)![0].length + LONGEST);
+const HAS_NAME = new RegExp(names.map(({ word }) => word).join('|'), 'i');
+/** Whether a bare name is meant as an address. "Sbikyc.In" is no word at the end of a sentence. */
+const isMeant = (name: string) => isAddress(name) || (HAS_NAME.test(name) && isAddress(name.toLowerCase()) && knownIn(name.split('.')[0]!)?.how === 'inside');
+/** Whether it opens a site of somebody we don't know. */
+const isElsewhere = (link: string) => !!siteAt(link) && !isReal(siteAt(link));
+
+interface Found {
+	link: string;
+	/** Where it is in the text. */
+	at: number;
+	end: number;
+}
+function linksIn(text: string): Found[] {
+	const found: Found[] = [];
+	let searches = 0;
+	FOUND.lastIndex = 0;
+	for (let match = FOUND.exec(text); match; match = FOUND.exec(text)) {
+		const from = match.index;
+		// What's in quotes ends where they do: "https://a.example","b.example".
+		const quote = /["'`]/.exec(text[from - 1] ?? '')?.[0];
+		const whole = shortened(quote ? match[0].split(new RegExp(`${quote}(?![.-])`), 1)[0]! : match[0]);
+		const tidy = tidyLink(whole);
+		const isBare = !/^[a-z][a-z\d+.-]*:/i.test(tidy);
+		let link = tidy;
+		// Apps don't agree on where a link ends. If one opens somebody else's site where another one opens a bank's, that's the one to look at.
+		if (isReal(siteAt(tidy)) && searches < MOST) {
+			BEYOND.lastIndex = from;
+			const all = withoutEnd(isBare ? BEYOND.exec(text)![0] : whole);
+			if (all !== tidy || UNUSUAL.test(all)) {
+				searches++;
+				link = readings(all).find(isElsewhere) ?? tidy;
+			}
+		}
+		const at = text.indexOf(link, from);
+		if (!isBare || isMeant(tidy)) found.push({ link, at, end: at + link.length });
+		if (whole.length < LONGEST) FOUND.lastIndex = Math.max(at + link.length, text.indexOf(tidy, from) + tidy.length);
+	}
+	return found;
+}
+/** What stands between the words that a message shows for a link and its address: "our page <" in a mail, and "our page](" in Markdown. */
+const isBetween = (text: string) => /^[^\p{L}\p{N}\s<>]*(?:\s*<|\]\()$/u.test(text);
+
+/** Written so that nobody opens it, but some apps make a link of what's in front of the bracket: "evil.example[.]sbi.co.in". */
+const BRACKETED = /(?<![\p{L}\p{N}.-])((?:https?:\/\/)?[\p{L}\p{N}.-]+)(?:\s?[[({]\s?(?:\.|dot|punkt|@|at\b)(?:\s?[\])}]\s?)?|\.[\])}])\S*/giu;
 
 /** A printed shop code (EMVCo), which has a line of its own. */
 const SHOP_CODE = /^000201\d{4}.{16,600}$/gm;
@@ -387,21 +469,21 @@ export function checkMessage(message: string, nameOf?: (script: string) => strin
 		if (like) like.others.push(checked.written);
 		else links.push(checked);
 	};
-	const text = refang(message.slice(0, MESSAGE_LIMIT)).replace(SHOP_CODE, (code) => {
+	const written = message.slice(0, MESSAGE_LIMIT).replace(BRACKETED, (all, link: string) => (isElsewhere(link) && !isElsewhere(refang(all)) ? link : all));
+	const text = refang(written).replace(SHOP_CODE, (code) => {
 		const isPayment = !!paymentIn(code);
 		if (isPayment) add(checkLink(code));
 		return isPayment ? '' : code;
 	});
-	const found = [...text.matchAll(FOUND)].map((match) => ({ link: tidyLink(match[0].slice(0, LONGEST)), at: match.index, end: match.index + match[0].length }));
+	const found = linksIn(text);
 	const done = new Set<string>();
 	for (const [i, { link, at, end }] of found.entries()) {
 		if (links.length >= LINK_LIMIT || done.size >= MOST) break;
-		if (!/^[a-z][a-z\d+.-]*:/i.test(link) && !isAddress(link)) continue;
-		// The text in front of <address> is what the message shows for it.
+		// The text in front of <address> is what the message shows for it. Some apps make a link of it, too.
 		const next = found[i + 1];
-		if (next && /^\s*<$/.test(text.slice(end, next.at))) continue;
+		if (next && isBetween(text.slice(end, next.at)) && !(isElsewhere(link) && isReal(siteAt(next.link)))) continue;
 		const before = found[i - 1];
-		const label = before && /^\s*<$/.test(text.slice(before.end, at)) && isAddress(before.link.replace(/^https?:\/\//i, '')) ? before.link : '';
+		const label = before && isBetween(text.slice(before.end, at)) && isAddress(before.link.replace(/^https?:\/\//i, '')) ? before.link : '';
 		if (done.has(`${label} ${link}`)) continue;
 		done.add(`${label} ${link}`);
 		add(checkLink(link, label, nameOf));

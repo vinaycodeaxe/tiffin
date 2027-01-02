@@ -1,4 +1,5 @@
 import { domainToUnicode } from 'node:url';
+import { parse } from 'tldts';
 import { describe, expect, it } from 'vitest';
 import { renderMessage } from '@tiffin/core';
 import { defang, refang } from '../src/security/defang';
@@ -121,7 +122,7 @@ describe('messages', () => {
 	});
 
 	it('copes with texts that are made to be slow', () => {
-		for (const text of ['a.', 'a-', 'aa.in ', 'http://', 'upi://a ', 'x&a=b ', '000201', ')', '%25', '@', '한', '[ ', '<a href="', '<!--', '<'])
+		for (const text of ['a.', 'a-', 'aa.in ', 'http://', 'upi://a ', 'x&a=b ', '000201', ')', '%25', '@', '한', '[ ', '<a href="', '<!--', '<', 'sbi.co.in👈', 'Sbikyc.In ', "https://a.in'", 'https://a.jp/1を', 'a.in[.'])
 			for (const start of ['', 'http://a.example/', 'upi://pay?a=b ']) {
 				const long = start + text.repeat(150_000 / text.length);
 				expect(checkMessage(long).length).toBeLessThan(51);
@@ -202,6 +203,65 @@ describe('link checker, against what people try', () => {
 		// For a browser, this mark is a dot like any other.
 		expect(goes('https://sbi.co.in。login-check.com/')).toEqual(['login-check.com']);
 		expect(goes('Write to customercare.sbi.co.in@gmail.com, paid.In full')).toEqual([]);
+	});
+	it('goes where a browser goes, whatever stands in the middle of a name', () => {
+		const opened = (link: string) => domainToUnicode(parse(new URL(link).hostname, { allowPrivateDomains: true, validateHostname: false }).domain!);
+		const between = ['.', '👈.', '👈🏽x.', '❤️.', 'の.', '登录.', '에서.', 'में.', '।.', '，.', '、x.', '”.', "'.", '(.', ')x.', '**.', '~x.', '{.', '。', '．', '\ufeff.', '\ufe0f.', '\u00ad.', '%2E', ';x:y@'];
+		for (const sign of between)
+			for (const [front, behind] of [['https://sbi.co.in', 'evil.example.com/login'], ['HTTPS://Www.PayPal.Com', 'Login-Check.Top'], ['http:\\\\hdfc.bank.in', 'злой.рф:8080/a(b)']]) {
+				const link = front + sign + behind;
+				expect(goes(`👉${link} now`), link).toEqual([opened(link)]);
+			}
+		// The next word is an ending that exists: a browser takes it for one.
+		expect(goes('https://sbi.co.in.Net')).toEqual(['co.in.net']);
+		expect(goes('https://www.paypal.com.Top')).toEqual(['com.top']);
+		expect(goes(`https://www.sbi.co.in;${'a'.repeat(9000)}@evil.example/`)).toEqual(['evil.example']);
+		expect(goes('https://sbi.co.in[x@evil.example/')).toEqual(['evil.example']);
+		expect(goes(textWithLinks('<a href="https://sbi.co.in\n.evil.example/kyc">Sign in</a>'))).toEqual(['evil.example']);
+		expect(goes(textWithLinks(`<a title=" href='https://sbi.co.in'" href="https://evil.example/">Sign in</a>`))).toEqual(['evil.example']);
+	});
+	it('judges the worse one where apps don’t agree on the end of a link', () => {
+		for (const sign of ['👈.', 'の.', '。', '”.', '(.', '[.]', '%2E', '\u200b.']) expect(goes(`https://evil-site.com${sign}sbi.co.in/`), sign).toEqual(['evil-site.com']);
+		// Some apps make a link of a name without https://, too, and take what stands right in front of it for part of it.
+		for (const text of ['sbi.co.in👈.evil-site.com/login', 'sbi.co.in👈x.evil-site.com/login', 'sbi.co.inの.evil-site.com/login', 'sbi.co.in。evil-site.com/login', '"sbi.co.in".evil-site.com/login', 'evil-site.com[.]sbi.co.in/']) expect(goes(text)[0], text).toBe('evil-site.com');
+		expect([goes('sbi.co.in.Net'), goes('登录paypal.com')]).toEqual([['co.in.net'], ['登录paypal.com']]);
+		expect(goes('https://evil-site.com/login <https://sbi.co.in>')).toContain('evil-site.com');
+		// A real site that isn't in the list can't be told from others, so there's a warning.
+		expect(titles('https://evil-site.com👈.wikipedia.org/')).toEqual(['An address in disguise']);
+	});
+	it('takes two addresses for two, and what follows one for the text', () => {
+		expect(goes('"https://www.sbi.co.in","www.wikipedia.org"')).toEqual(['sbi.co.in', 'wikipedia.org']);
+		expect(goes('www.google.com、www.wikipedia.org，sbi.co.in👉icicibank.com')).toEqual(['google.com', 'wikipedia.org', 'sbi.co.in', 'icicibank.com']);
+		expect(goes('https://sbi.co.in👉https://evil.example/2')).toEqual(['sbi.co.in', 'evil.example']);
+		expect(goes('https://example.jp/1とhttps://evil.example/2')).toEqual(['example.jp', 'evil.example']);
+		for (const text of ['_https://www.sbi.co.in_', 'https://www.sbi.co.in,Mumbai', 'https://www.sbi.co.in-Call now', '👉https://sbi.co.in👈.Thank you', '1️⃣www.sbi.co.in', '(https://sbi.co.in).', 'https://sbi.co.in&nbsp;']) {
+			expect(goes(text), text).toEqual(['sbi.co.in']);
+			expect(titles(text), text).toEqual([]);
+		}
+		// In Markdown, the words in front of an address are what the message shows for it.
+		expect(titles('[https://sbi.co.in](https://evil-site.com/kyc)')).toEqual(['Another link behind the text']);
+		expect(goes('[https://sbi.co.in](https://evil-site.com/kyc)')).toEqual(['evil-site.com']);
+	});
+	it('finds names in capitals, but no sentences without a space', () => {
+		expect(goes('Visit Sbi-Kyc.Online, SbiKyc.Online, Sbikyc.In, Irctc.Co.In or Paypal.Com now').sort()).toEqual(['irctc.co.in', 'paypal.com', 'sbi-kyc.online', 'sbikyc.in', 'sbikyc.online']);
+		expect(goes('the end.Next today.Click Node.Js java.util.Map e-KYC.Click iPhone.Click WhatsApp.Click Paytm.To paid.In')).toEqual([]);
+		expect(goes('Website:-www.sbi-kyc.in or visit...sbikyc.in, not a-b.example-.in')).toEqual(['sbi-kyc.in', 'sbikyc.in']);
+	});
+	it('notices official words right beside a short name', () => {
+		for (const name of ['sbikyc.in', 'sbilogin.in', 'pnbkyc.in', 'licupdate.in', 'rbirefund.in', 'chaseverify.com', 'appleverify.com', 'dhltracking.com', 'securesbi.in', 'sbikycupdate2024.in', 'https://sbikyc.evil.example/']) expect(titles(name).join(), name).toMatch(/Looks like/);
+		for (const name of ['busbiz.in', 'public.com', 'purchase.com', 'publicsupport.in', 'securityledger.com', 'securebooking.eviivo.com', 'southindianbank.com', 'updatestar.com', 'billingtree.com', 'alertmedia.com', 'trackingmore.com', 'publicbank.com.my']) expect(titles(name), name).toEqual([]);
+	});
+	it('says so where anybody can put up a page or a file', () => {
+		const open = 'A page that anybody can make';
+		for (const link of ['https://s3.amazonaws.com/sbi-kyc/login.html', 'https://s3.ap-south-1.amazonaws.com/a/b', 'https://1drv.ms/x/s!abc', 'https://onedrive.live.com/?id=1', 'https://contoso.sharepoint.com/:w:/g/abc', 'https://www.dropbox.com/scl/fi/abc/x.pdf?rlkey=1']) expect(titles(link), link).toEqual([open]);
+		const [link] = checkMessage('https://contoso.sharepoint.com/:w:/g/abc');
+		expect(renderMessage(link!.signs[0]!.text)).toMatch(/^sharepoint\.com gives everybody a page/);
+		for (const link of ['https://www.dropbox.com/', 'https://www.dropbox.com/login', 'https://onedrive.live.com/', 'https://s3.amazonaws.com/', 'https://www.canva.com/', 'https://minzdrav.gov.ru/a']) expect(titles(link), link).toEqual([]);
+		expect(checkLink('https://evil-example-com.cdn.ampproject.org/c/s/evil.example.com/login')).toMatchObject({ domain: 'example.com', through: ['ampproject.org'] });
+	});
+	it('trusts only endings that a registry checks', () => {
+		for (const link of ['https://sbi.go.it/login', 'https://paypal.edu.pl/login', 'https://sbi.gv.vc/', 'https://sbi.edu.kg/']) expect(titles(link).join(), link).toMatch(/Looks like/);
+		for (const link of ['https://apple.gov.uk/', 'https://sbi.ac.in/', 'https://chase.edu/', 'https://lic.go.ke/', 'https://dhl.gob.mx/']) expect(titles(link), link).toEqual([]);
 	});
 	it('keeps the warning of a link that’s in a mail twice', () => {
 		const twice = ['<a href="https://evil.example/kyc">Update now</a>', '<a href="https://evil.example/kyc">https://www.onlinesbi.sbi/</a>'];

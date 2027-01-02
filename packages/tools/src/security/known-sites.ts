@@ -32,7 +32,7 @@ const banks: KnownSite[] = [
 	{ name: 'Canara Bank', at: 'canarabank.bank.in', also: 'canarabank.com canarabank.in', words: 'canarabank' },
 	{ name: 'Union Bank of India', at: 'unionbankofindia.bank.in', also: 'unionbankofindia.co.in', words: 'unionbankofindia' },
 	{ name: 'Bank of India', at: 'bankofindia.bank.in', also: 'bankofindia.co.in', words: 'bankofindia' },
-	{ name: 'Indian Bank', at: 'indianbank.bank.in', also: 'indianbank.in', words: 'indianbank' },
+	{ name: 'Indian Bank', at: 'indianbank.bank.in', also: 'indianbank.in', words: 'indianbank', not: 'southindianbank.com' },
 	{ name: 'IDBI Bank', at: 'idbi.bank.in', also: 'idbibank.in idbibank.co.in idbi.com', words: 'idbibank', alone: 'idbi' },
 	{ name: 'IDFC FIRST Bank', at: 'idfcfirst.bank.in', also: 'idfcfirstbank.com idfcbank.com idfcfr.in', words: 'idfc' },
 	{ name: 'IndusInd Bank', at: 'indusind.bank.in', also: 'indusind.com', words: 'indusind' },
@@ -99,7 +99,7 @@ const international: KnownSite[] = [
 	{ name: 'Docusign', at: 'docusign.com', also: 'docusign.net docusign.ca docusign.co.uk', words: 'docusign' },
 	{ name: 'Adobe', at: 'adobe.com', also: '.adobe adobelogin.com adobe.io adobedtm.com adobesign.com adobestock.com adobeaemcloud.com adobe.net adobedc.net adobeconnect.com adobepass.com adoberesources.net adobeprojectm.com adobeprimetime.com adobetag.com adobe.co.jp adobe.de adobe.ly', words: 'adobe', not: 'abode adobo adore doradobet' },
 	{ name: 'eBay', at: 'ebay.com', also: 'ebay.* ebay.co.uk ebay.com.au ebayimg.com ebaystatic.com ebay-kleinanzeigen.de ebayinc.com ebaydesc.com ebayadservices.com ebay-us.com', alone: 'ebay' },
-	{ name: 'Booking.com', at: 'booking.com', also: 'booking.cn bookingholdings.com', words: 'bookingcom', alone: 'booking', not: 'bookings' },
+	{ name: 'Booking.com', at: 'booking.com', also: 'booking.cn bookingholdings.com', words: 'bookingcom', alone: 'booking', not: 'bookings securebooking' },
 	{ name: 'DHL', at: 'dhl.com', also: 'dhl.* dhl.co.uk dhl.co.in dhlecommerce.com dhlparcel.nl dhlexpress.com', alone: 'dhl' },
 	{ name: 'FedEx', at: 'fedex.com', also: 'fedex.in', words: 'fedex' },
 	{ name: 'USPS', at: 'usps.com', also: 'usps.gov', words: 'usps' },
@@ -111,11 +111,11 @@ const international: KnownSite[] = [
 	{ name: 'Correos', at: 'correos.es', also: 'correosexpress.com', alone: 'correos', not: 'correios' },
 	{ name: 'Correios', at: 'correios.com.br', alone: 'correios', not: 'correos' },
 	{ name: 'InPost', at: 'inpost.pl', also: 'inpost.* inpost.co.uk', alone: 'inpost', not: 'ilpost ipost' },
-	{ name: 'Allegro', at: 'allegro.pl', also: 'allegro.* allegro.com allegrolokalnie.pl', words: 'allegrolokalnie', alone: 'allegro' },
+	{ name: 'Allegro', at: 'allegro.pl', also: 'allegro.* allegro.com allegrolokalnie.pl', words: 'allegrolokalnie', alone: 'allegro', not: 'allegrologin.com' },
 	{ name: 'Coinbase', at: 'coinbase.com', words: 'coinbase' },
 	{ name: 'Binance', at: 'binance.com', also: 'binance.us binance.org binance.vision', words: 'binance' },
 	{ name: 'MetaMask', at: 'metamask.io', also: 'metamask.com', words: 'metamask' },
-	{ name: 'Ledger', at: 'ledger.com', also: 'ledger.fr ledgerwallet.com', words: 'ledgerlive ledgerwallet', alone: 'ledger' },
+	{ name: 'Ledger', at: 'ledger.com', also: 'ledger.fr ledgerwallet.com', words: 'ledgerlive ledgerwallet', alone: 'ledger', not: 'securityledger.com' },
 	{ name: 'Trezor', at: 'trezor.io', words: 'trezor' },
 	{ name: 'Trust Wallet', at: 'trustwallet.com', words: 'trustwallet' },
 	{ name: 'Airbnb', at: 'airbnb.com', also: 'airbnb.* airbnb.co.in airbnb.co.uk airbnb.com.au airbnb.com.br airbnb.co.kr', words: 'airbnb' },
@@ -149,11 +149,12 @@ export const shorteners = new Set(
 	1kx.in gmy.su i8.ae cutit.org linko.page short.io 3.ly b.link did.li tinyurl.is heylink.me l.linklyhq.com shortlink.de`.split(/\s+/)
 );
 
-/** Where anybody can put up a page or a form. Most such services are in the Public Suffix List, and so needn't be here. */
+/** Where anybody can put up a page, a form or a file. Most such services are in the Public Suffix List, and so needn't be here. */
 export const openHosts = new Set(
 	`sites.google.com docs.google.com forms.gle script.google.com drive.google.com forms.office.com forms.microsoft.com
 	form.jotform.com jotform.com typeform.com telegra.ph linktr.ee canva.com notion.so ipfs.io dweb.link tally.so
-	formstack.com surveymonkey.com airtable.com evernote.com`.split(/\s+/)
+	formstack.com surveymonkey.com airtable.com evernote.com onedrive.live.com 1drv.ms sharepoint.com dropboxusercontent.com
+	dropbox.com/s dropbox.com/sh dropbox.com/scl dropbox.com/l dropbox.com/t dropbox.com/request`.split(/\s+/)
 );
 
 /** What false addresses are often made of, to sound official: 40 times as common among reported links as among the 100,000 most visited sites. */

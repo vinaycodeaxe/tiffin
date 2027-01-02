@@ -94,7 +94,9 @@ To get your refund of Rs 4,999 open upi://pay?pa=refund.desk@example&pn=KYC%20Re
 					const bitmap = await createImageBitmap(file);
 					const codes = await scanImage(bitmap, assetUrl);
 					bitmap.close();
-					values.push(...codes.map((code) => code.value));
+					// A browser leaves line breaks in a link out, while here they'd end it.
+					const inOneLine = (link: string) => link.replace(/[\t\n\r]+(?!https?:)/gi, '');
+					values.push(...codes.map(({ value }) => value.replace(/^https?:[^ ]+$/i, inOneLine)));
 					if (!codes.length) {
 						isScreenshot = true;
 						problem = phrase(

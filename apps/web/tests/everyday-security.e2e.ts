@@ -335,6 +335,7 @@ test('Chmod calculator keeps boxes, number, letters and command together @smoke'
 	await letters.fill('drwxrwxrwt  12 root  wheel  384 Jan  2 10:00 tmp');
 	await letters.blur();
 	await shows('1777', 'rwxrwxrwt', 'chmod 1777 folder');
+	await expect(page.getByText('chmod -R a=rwX,+t folder', { exact: true })).toBeVisible();
 	await expect(page.getByRole('radio', { name: 'A folder' })).toBeChecked();
 	await expect(page.getByText('Risky', { exact: true })).toHaveCount(0);
 
@@ -351,7 +352,8 @@ test('Chmod calculator keeps boxes, number, letters and command together @smoke'
 	expect(await clipboard()).toBe('chmod -R g-w,o= "My folder"');
 	await box('Group Can write').check();
 	await shows('770', 'rwxrwx---', 'chmod -R 770 "My folder"');
-	await expect(page.getByText('chmod -R ug=rwX,o= "My folder"', { exact: true })).toBeVisible();
+	// macOS leaves the sticky bit unless it's named.
+	await expect(page.getByText('chmod -R ug=rwX,o=,-t "My folder"', { exact: true })).toBeVisible();
 	await button(page, 'Copy command').click();
 	expect(await clipboard()).toBe('chmod -R 770 "My folder"');
 
@@ -360,6 +362,17 @@ test('Chmod calculator keeps boxes, number, letters and command together @smoke'
 	await shows('770', 'rwxrwx---', 'chmod 770 folder');
 	await page.getByRole('button', { name: /^600/ }).click();
 	await shows('600', 'rw-------', 'chmod 600 file');
+	// Linux takes setgid from a folder only with five digits, and macOS with any number.
+	await page.getByRole('button', { name: /^2775/ }).click();
+	await shows('2775', 'rwxrwsr-x', 'chmod 2775 folder');
+	await box('setgid').uncheck();
+	await shows('775', 'rwxrwxr-x', 'chmod 00775 folder');
+	await expect(page.getByText('chmod ug=rwx,o=rx,g-s folder', { exact: true })).toBeVisible();
+	await box('setgid').check();
+	await command.fill('chmod 755 folder');
+	await expect(page.getByText('It makes 2755 out of 2775.')).toBeVisible();
+	await button(page, 'Copy command').click();
+	expect(await clipboard()).toBe('chmod 2755 folder');
 	await button(page, 'Reset').click();
 	await shows('755', 'rwxr-xr-x', 'chmod 755 file');
 });
