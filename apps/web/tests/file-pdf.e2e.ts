@@ -287,9 +287,7 @@ test(
 	}
 );
 
-test('reports cropped PDF boxes, properties and resources but never opens attachments', async ({
-	page
-}) => {
+test('reports cropped PDF boxes, properties, fonts and what’s inside', async ({ page }) => {
 	await page.goto(inspect);
 	await input(page).setInputFiles(pdfFile('private-fake.pdf', Buffer.from('plain text')));
 	await expect(page.getByRole('alert')).toContainText('not PDF');
@@ -297,9 +295,11 @@ test('reports cropped PDF boxes, properties and resources but never opens attach
 	locked.addPage();
 	locked.encrypt({ userPassword: 'test-only' });
 	await input(page).setInputFiles(pdfFile('private-locked.pdf', Buffer.from(await locked.save())));
-	await expect(page.getByRole('alert')).toContainText(/locked.*unlocked/);
+	await expect(page.getByText('“private-locked.pdf” is locked with a password.')).toBeVisible();
 	await input(page).setInputFiles(await geometry());
-	await expect(page.getByText('Attachments: 1')).toBeVisible();
+	await expect(page.getByRole('region', { name: /^Files inside it/ })).toContainText(
+		/private-attachment\.txt\s*3 B/
+	);
 	await expect(page.getByRole('table', { name: 'Font details' })).toContainText('Helvetica');
 	await expect(page.getByText('FixtureAuthor')).toBeVisible();
 	await page.getByRole('combobox', { name: 'Page' }).selectOption({ index: 1 });
@@ -307,7 +307,6 @@ test('reports cropped PDF boxes, properties and resources but never opens attach
 	await expect(page.getByRole('region', { name: 'Page details' })).toContainText(
 		'[18, 36, 450, 590]'
 	);
-	await expect(page.locator('main')).not.toContainText('private-attachment');
 	await button(page, 'Clear').click();
 	await expect(page.getByText('FixtureAuthor')).toHaveCount(0);
 });

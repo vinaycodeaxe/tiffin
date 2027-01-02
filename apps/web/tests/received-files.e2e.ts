@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { PDFDocument, PDFString } from '@cantoo/pdf-lib';
 import type { Page } from '@playwright/test';
 import {
 	pack,
@@ -279,4 +280,81 @@ test('Email header analyser opens files, and says when there’s nothing to see'
 	await expect(page.getByRole('alert')).toContainText('“photo.eml” isn’t an email file.');
 	await page.getByLabel('Paste the headers').fill('Hello, is this mail real?');
 	await expect(page.getByRole('alert')).toContainText('There are no email headers in this text.');
+});
+
+test('PDF inspector shows what a PDF would do before anybody opens it @smoke', async ({ page }) => {
+	await page.goto('tools/pdf-inspector');
+	await button(page, 'Try a sample').click();
+	const signs = page.getByRole('region', { name: /^Signs of a harmful file/ });
+	// What the links say takes another engine, and comes a moment later.
+	await expect(signs.locator('.signs li')).toHaveText([
+		'Files inside it can run a program when somebody opens them: invoice-4821.pdf.js',
+		'A script runs by itself and can contact the internet: hxxps://files[.]sign-in[.]example/late',
+		'One link covers most of page 1. Wherever somebody clicks there, files[.]sign-in[.]example opens.',
+		'A link says “Pay at www.power.example”, but it opens pay[.]cheap-host[.]example.'
+	]);
+	await expect(signs).toContainText('What to do now');
+	const itself = page.getByRole('region', { name: 'What it does by itself' });
+	await expect(itself).toContainText('When it’s opened');
+	await itself.getByText('Show the code').click();
+	await expect(itself.getByRole('region', { name: 'Code' })).toContainText(
+		"app.alert('Your invoice is overdue.');"
+	);
+	const links = page.getByRole('region', { name: /^Where its links go/ }).getByRole('listitem');
+	await expect(links).toHaveCount(2);
+	await expect(links.first()).toContainText('Covers most of a page');
+	await expect(links.last()).toContainText('Its text names another address');
+	await expect(page.getByRole('region', { name: /^Files inside it/ })).toContainText(
+		'Can run something'
+	);
+	await expect(page.locator('main .findings a')).toHaveCount(0);
+	await layout(page);
+
+	const text = (await save(page, 'Save as text')).data.toString();
+	expect(text).toMatch(
+		/^invoice-4821\.pdf\nIt has signs of a harmful file\nSHA-256: [\da-f]{64}\n\nSigns/
+	);
+	expect(text).toContain(
+		'- hxxps://pay[.]cheap-host[.]example/now | Pay at www.power.example | Page 1'
+	);
+	const json = JSON.parse((await save(page, 'Save as JSON')).data.toString()) as object;
+	expect(json).toMatchObject({
+		signs: ['runs', 'net', 'cover', 'other'],
+		actions: [{ kind: 'script', when: 'open', byItself: true, can: ['net', 'message'] }],
+		links: [{ pages: [1] }, { says: ['Pay at www.power.example'], namesAnotherSite: true }],
+		files: [{ name: 'invoice-4821.pdf.js', size: 36, runs: true }]
+	});
+	await nothingStored(page, /invoice-4821|sign-in\.example/i);
+	await button(page, 'Clear').click();
+	await expect(signs).toHaveCount(0);
+});
+
+test('PDF inspector opens locked PDFs, and alarms nobody about ordinary ones', async ({ page }) => {
+	const doc = await PDFDocument.create();
+	const sheet = doc.addPage([400, 600]);
+	sheet.drawText('Read the terms', { x: 50, y: 500, size: 14 });
+	const link = { Type: 'Annot', Subtype: 'Link', Rect: [48, 496, 160, 516] };
+	const action = { S: 'URI', URI: PDFString.of('https://fine.example/terms') };
+	sheet.node.addAnnot(doc.context.register(doc.context.obj({ ...link, A: action })));
+	doc.encrypt({ userPassword: 'open me' });
+	await page.goto('tools/pdf-inspector');
+	await pick(page, 'terms.pdf', await doc.save());
+	const password = page.getByLabel('Password');
+	await expect(password).toBeFocused();
+	await password.fill('open you');
+	await password.press('Enter');
+	await expect(page.getByRole('alert')).toHaveText(/^That password didn't work/);
+	await expect(password).toBeFocused();
+	await layout(page);
+	await password.fill('open me');
+	await password.press('Enter');
+	await expect(page.getByText('It does nothing by itself')).toBeVisible();
+	const signs = page.getByRole('region', { name: 'Signs of a harmful file' });
+	await expect(signs).toContainText('No warning signs found. That doesn’t prove it’s safe.');
+	await expect(signs).not.toContainText('What to do now');
+	const links = page.getByRole('region', { name: /^Where its links go/ });
+	await expect(links.getByRole('listitem')).toHaveText(
+		'Read the terms hxxps://fine[.]example/terms Page 1'
+	);
+	await nothingStored(page, /fine\.example|open me/i);
 });
