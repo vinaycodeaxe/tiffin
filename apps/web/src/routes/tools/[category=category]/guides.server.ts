@@ -4,6 +4,8 @@ interface Guide {
 	title: string;
 	/** Opens the page and describes it in search results. */
 	summary: string;
+	/** For search results only, and so in English, when the summary leaves out words that people search for. */
+	description?: string;
 	/** What people come to do, in their words, with the tool that does it, or that tool's page for one size. */
 	jobs: { label: string; tool: string; page?: `/tools/${string}` }[];
 	/** What's worth knowing before choosing a tool here. */
@@ -192,13 +194,14 @@ export const guides: Record<Category, Guide> = {
 	security: {
 		title: 'Security & privacy tools',
 		summary:
-			'Make strong passwords, encrypt files, remove hidden details before you share something and check that a download is intact. Your secrets stay on your device.',
+			'Check suspicious links, apps and emails, make strong passwords, encrypt files, and remove hidden details before you share something. There’s practice for beginners, and tools for your own website and network. Your secrets stay on your device.',
+		description:
+			'Check phishing links, APK files and email headers. Open PCAP recordings and server logs, encrypt files and remove hidden metadata. Nothing is uploaded.',
 		jobs: [
 			{ label: 'Create a strong password', tool: 'security.password' },
+			{ label: 'Look into an app before you install it', tool: 'security.apk' },
+			{ label: 'See who really sent an email', tool: 'security.email-headers' },
 			{ label: 'Remove your name from a document’s properties', tool: 'security.scrub' },
-			{ label: 'Clean a network recording before you share it', tool: 'security.har' },
-			{ label: 'Check the dates in an SSL certificate file', tool: 'security.certificate' },
-			{ label: 'Remove tracking from a link', tool: 'security.clean-link' },
 			{ label: 'Take personal details out of a text', tool: 'security.text-redactor' }
 		],
 		notes: [

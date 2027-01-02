@@ -17,7 +17,7 @@
 	path={data.path}
 	title={pageTitle(`${tr(data.guide.title)} — ${tr(data.blurb)}`)}
 	breadcrumb={{ parent: '/tools', name: tr(data.title) }}
-	description={tr(data.guide.summary)}
+	description={data.guide.description ?? tr(data.guide.summary)}
 />
 
 <CategoryBar items={data.bar} current={data.id} />
