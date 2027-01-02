@@ -17,10 +17,7 @@
 	const ANY = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!#$%&*+-=?@_';
 	/** What people build passwords from, to try that out with something made up. */
 	const PIECES: [label: string, choices: string[] | (() => string)][] = [
-		[
-			uiLabel('First name'),
-			['Rahul', 'Priya', 'Maria', 'David', 'Fatima', 'Anna', 'Amit', 'Lucas']
-		],
+		[uiLabel('A name'), ['Rahul', 'Priya', 'Maria', 'David', 'Fatima', 'Anna', 'Amit', 'Lucas']],
 		[uiLabel('A place'), ['Mumbai', 'Delhi', 'Paris', 'Berlin', 'Cairo', 'Lagos', 'Tokyo', 'Goa']],
 		[uiLabel('A word'), ['tiger', 'sunshine', 'cricket', 'coffee', 'dragon', 'flower', 'summer']],
 		[uiLabel('A year'), () => String(1960 + randomInt(65))],

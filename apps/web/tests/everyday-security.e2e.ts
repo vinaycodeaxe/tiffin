@@ -116,7 +116,7 @@ test('Password strength checker marks what makes a password easy, and keeps noth
 	await expect(field).toHaveValue('');
 
 	// One that's built like it, so that nobody has to type their own.
-	for (const piece of ['First name', 'A symbol', 'A year']) await button(page, piece).click();
+	for (const piece of ['A name', 'A symbol', 'A year']) await button(page, piece).click();
 	await expect(field).toHaveValue(/^[A-Z][a-z]+[^\w\s]?_?(?:19|20)\d\d$/);
 	await expect(parts).toHaveText([/A name/, /A symbol/, /A year/]);
 	await field.press('ControlOrMeta+a');
@@ -297,7 +297,7 @@ test('Chmod calculator keeps boxes, number, letters and command together @smoke'
 }) => {
 	await page.goto('tools/chmod-calculator');
 	await layout(page);
-	const [number, letters, command] = ['Number', 'Letters', 'Command'].map((name) =>
+	const [number, letters, command] = ['Number', 'Letters and dashes', 'Command'].map((name) =>
 		page.getByRole('textbox', { name, exact: true })
 	) as [Locator, Locator, Locator];
 	const box = (name: string) => page.getByRole('checkbox', { name });

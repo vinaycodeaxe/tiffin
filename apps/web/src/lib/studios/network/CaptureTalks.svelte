@@ -44,7 +44,7 @@
 		sorts={[
 			{ value: 'start', label: uiLabel('In order of time'), down: false },
 			{ value: 'bytes', label: uiLabel('Largest first'), down: true },
-			{ value: 'length', label: uiLabel('Longest first'), down: true }
+			{ value: 'length', label: uiLabel('Longest lasting first'), down: true }
 		]}
 	>
 		{#snippet row(one: Rows['talks'])}

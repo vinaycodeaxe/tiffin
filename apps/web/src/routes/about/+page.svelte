@@ -358,7 +358,7 @@
 						<th scope="col">{tr('Component')}</th><th scope="col">{tr('Licence')}</th><th
 							scope="col"
 						>
-							{tr('Source')}
+							{tr('Source code')}
 						</th>
 					</tr>
 				</thead>

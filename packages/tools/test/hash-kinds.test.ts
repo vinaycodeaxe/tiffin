@@ -65,11 +65,11 @@ describe('formats of their own', () => {
 
 	it('say how they were made', () => {
 		expect(parts('$2b$12$CTmUbUmngokD8e8f2Acyh.Rl4lY5mLQZVxyGNYC5pV0m3jPuVVqWq')).toEqual({ 'Cost factor': '12 (2^12 = 4,096)', Salt: 'CTmUbUmngokD8e8f2Acyh.' });
-		expect(parts('$argon2id$v=19$m=65536,t=3,p=4$Wf/piTkRTuR9E9pusO+HfQ$aGVsbG8gd29ybGQgaGVsbG8gd29ybGQ')).toEqual({ 'Memory needed': '64 MB', Rounds: '3', 'Parallel threads': '4', Salt: 'Wf/piTkRTuR9E9pusO+HfQ' });
+		expect(parts('$argon2id$v=19$m=65536,t=3,p=4$Wf/piTkRTuR9E9pusO+HfQ$aGVsbG8gd29ybGQgaGVsbG8gd29ybGQ')).toEqual({ 'Memory needed': '64 MB', Iterations: '3', 'Parallel threads': '4', Salt: 'Wf/piTkRTuR9E9pusO+HfQ' });
 		// The cost of scrypt, as crypt() writes it: C is 14, and 6.... is 8.
 		expect(parts(`$7$C6..../....SodiumChloride$${'a'.repeat(43)}`)).toEqual({ 'Cost factor': 'N = 2^14 = 16,384, r = 8, p = 1', Salt: 'SodiumChloride' });
-		expect(parts(`$P$B${'a'.repeat(30)}`)).toMatchObject({ Rounds: '2^13 = 8,192' });
-		expect(parts(`$5$salt$${'a'.repeat(43)}`)).toMatchObject({ Rounds: '5,000' });
+		expect(parts(`$P$B${'a'.repeat(30)}`)).toMatchObject({ Iterations: '2^13 = 8,192' });
+		expect(parts(`$5$salt$${'a'.repeat(43)}`)).toMatchObject({ Iterations: '5,000' });
 	});
 
 	it('are measured by what OWASP advises', () => {
@@ -150,7 +150,7 @@ describe('no hash at all', () => {
 		expect(named('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhc2hhIn0.f1nXZ3V_Hrr6ee-AFCTLaHRnrkiKmio2t3JqwL32guY')![0]).toBe('JSON Web Token');
 		expect(parts('48656c6c6f2066726f6d2054696666696e')).toEqual({ Text: 'Hello from Tiffin' });
 		expect(parts('SGVsbG8gZnJvbSBUaWZmaW4sIGEgdGV4dCBpbiBCYXNlNjQ=')).toEqual({ Text: 'Hello from Tiffin, a text in Base64' });
-		expect(named('{noop}tiffin')![0]).toBe('Plain text');
+		expect(named('{noop}tiffin')![0]).toBe('Password in plain text');
 		for (const line of ['hello', 'What kind of hash is this?', 'PWDSALTEDHASH', 'daemon:*:19700:0:99999:7:::', '4111111111111111', '1234567890', '20270102143105', 'Order 12345678 of 2027-01-02, a facade', '$unknown$abc', '9876543210', '…', 'नमस्ते']) expect(identify(line)!.guesses, line).toEqual([]);
 		for (const line of ['', '   ']) expect(identify(line)).toBeNull();
 	});

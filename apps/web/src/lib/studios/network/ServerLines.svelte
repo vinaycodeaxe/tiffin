@@ -27,7 +27,7 @@
 </script>
 
 <section class="card pane" aria-labelledby="log-lines">
-	<h2 id="log-lines" tabindex="-1">{tr('Lines')}</h2>
+	<h2 id="log-lines" tabindex="-1">{tr('Log lines')}</h2>
 	<form
 		onsubmit={(event) => {
 			event.preventDefault();
@@ -60,7 +60,7 @@
 		<p role="status">{tr('Lines: {count}', { count: desk.count.toLocaleString() })}</p>
 		{#if desk.lines.length}
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex (arrow keys scroll it) -->
-			<ol tabindex="0" aria-label={tr('Lines')}>
+			<ol tabindex="0" aria-label={tr('Log lines')}>
 				{#each desk.lines as line (`${line.file}:${line.number}`)}
 					<li>
 						<span class="muted">

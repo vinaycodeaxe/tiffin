@@ -78,7 +78,7 @@
 					<dd><bdi dir="ltr">{span(overview.start, overview.end)}</bdi></dd>
 				</div>
 				<div>
-					<dt>{tr('Lines')}</dt>
+					<dt>{tr('Log lines')}</dt>
 					<dd>
 						{overview.files.reduce((sum, { lines }) => sum + lines, 0).toLocaleString()} ·
 						<bdi>{formatBytes(overview.files.reduce((sum, { size }) => sum + size, 0))}</bdi>
@@ -143,7 +143,7 @@
 					}
 					options={[
 						{ value: 'overview', label: uiLabel('Overview'), icon: 'layout-dashboard' },
-						{ value: 'lines', label: uiLabel('Lines'), icon: 'list' },
+						{ value: 'lines', label: uiLabel('Log lines'), icon: 'list' },
 						{ value: 'block', label: uiLabel('Block list'), icon: 'shield' }
 					]}
 				/>

@@ -57,7 +57,7 @@
 		{/if}
 	</div>
 {:else}
-	<p>{tr('None')}</p>
+	<p>{tr('No cookies')}</p>
 {/each}
 
 <style>

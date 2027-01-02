@@ -28,7 +28,7 @@
 			[['title', uiLabel('Job title')]],
 			[
 				['org', uiLabel('Company')],
-				['place', uiLabel('Place')]
+				['place', uiLabel('Town or city')]
 			],
 			[
 				['from', uiLabel('Start date'), 'Apr 2021'],
@@ -39,7 +39,7 @@
 			[['title', uiLabel('Course or degree')]],
 			[
 				['org', uiLabel('School or college')],
-				['place', uiLabel('Place')]
+				['place', uiLabel('Town or city')]
 			],
 			[
 				['from', uiLabel('Start date'), '2014'],
@@ -66,7 +66,7 @@
 			[['title', uiLabel('Title')]],
 			[
 				['org', uiLabel('Organisation')],
-				['place', uiLabel('Place')]
+				['place', uiLabel('Town or city')]
 			],
 			[
 				['from', uiLabel('Start date')],

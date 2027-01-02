@@ -179,7 +179,7 @@ test.describe('Server log analyser', () => {
 		);
 		await layout(page);
 
-		await button(page, 'Lines: Attempts answered with success: 1').click();
+		await button(page, 'Log lines: Attempts answered with success: 1').click();
 		await expect(page.getByText('Lines: 1', { exact: true })).toBeVisible();
 		await expect(page.getByRole('list').filter({ hasText: 'backup.zip' })).toContainText(
 			'"GET /backup.zip HTTP/1.1" 200 48213077'

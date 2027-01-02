@@ -176,7 +176,7 @@
 				</label>
 			</div>
 			<label>
-				{tr('Place')}
+				{tr('Town or city')}
 				<input class="input" dir="auto" maxlength={most.place} bind:value={now.place} />
 			</label>
 			<label>

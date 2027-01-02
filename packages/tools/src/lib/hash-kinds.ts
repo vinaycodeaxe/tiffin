@@ -34,7 +34,7 @@ export interface Identified {
 }
 
 const COST = uiLabel('Cost factor');
-const ROUNDS = uiLabel('Rounds');
+const ROUNDS = uiLabel('Iterations');
 const MEMORY = uiLabel('Memory needed');
 const LANES = uiLabel('Parallel threads');
 const SALT = uiLabel('Salt');
@@ -231,7 +231,7 @@ function pieceKinds(text: string, alone = true): Guess[] {
 	if (spring) {
 		const [, id, rest] = spring;
 		const inside = pieceKinds(rest!)[0];
-		const plain: Guess = { name: uiLabel('Plain text'), sure: true, why: '', parts: [] };
+		const plain: Guess = { name: uiLabel('Password in plain text'), sure: true, why: '', parts: [] };
 		const own: Guess = id === 'noop' ? plain : inside?.sure ? inside : { ...plain, name: { scrypt: 'scrypt', pbkdf2: 'PBKDF2', sha256: salted('SHA-256') }[id!] ?? id!, passwords: id === 'sha256' ? 'fast' : undefined };
 		return [{ ...own, where: 'Spring Security', why: phrase('It starts with {sign}.', { sign: `{${id}}` }), note: id === 'noop' ? OPEN : SPRING }];
 	}

@@ -68,7 +68,7 @@
 			<div>
 				<dt>{tr('Extension')}</dt>
 				<dd>
-					{report.extension ? `.${report.extension}` : tr('None')}{report.expected
+					{report.extension ? `.${report.extension}` : tr('No extension')}{report.expected
 						? ` (${report.expected})`
 						: ''}
 				</dd>

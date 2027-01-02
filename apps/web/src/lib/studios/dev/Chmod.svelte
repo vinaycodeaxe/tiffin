@@ -148,7 +148,7 @@
 
 <div class="studio">
 	<Segmented
-		label={tr('What it’s for')}
+		label={tr('File or folder')}
 		bind:value={
 			() => (isFolder ? 'folder' : 'file'),
 			(next) => {
@@ -222,7 +222,7 @@
 			<section class="card pane" aria-label={tr('The same in other words')}>
 				<div class="pair">
 					{@render field('number', tr('Number'))}
-					{@render field('letters', tr('Letters'))}
+					{@render field('letters', tr('Letters and dashes'))}
 				</div>
 				{@render field('command', tr('Command'))}
 				{#if error}<p class="problem" id="chmod-error" role="alert">{tr(error)}</p>{/if}

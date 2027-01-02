@@ -74,14 +74,14 @@
 
 {#snippet lines(text: string, show: () => unknown)}
 	<button type="button" class="main" onclick={show}>
-		<bdi dir="ltr">{text}</bdi><span class="visually-hidden">: {tr('Lines')}</span>
+		<bdi dir="ltr">{text}</bdi><span class="visually-hidden">: {tr('Log lines')}</span>
 	</button>
 {/snippet}
 
 <Findings
 	id="log-look"
 	{told}
-	leads={uiLabel('Lines')}
+	leads={uiLabel('Log lines')}
 	onopen={(i: number) => desk.show(...linesBehind(overview.findings[i]!))}
 />
 
