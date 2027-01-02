@@ -210,6 +210,31 @@ test.describe('secret scanner', () => {
 		await expect(note).toHaveCount(0);
 		const old = page.getByRole('listitem').filter({ hasText: 'shop/old.js:1' });
 		await expect(old.first()).toContainText('Only in old versions');
+		if (browserName !== 'chromium') return;
+
+		// Now only the folder .git, as the browser's own window hands it over.
+		const files = readdirSync(`${root}/.git`, { recursive: true, withFileTypes: true })
+			.map((e) => [e, join(e.parentPath, e.name)] as const)
+			.filter(([e, path]) => e.isFile() && !path.includes('/hooks/'))
+			.map(([, path]) => [path.slice(root.length + 1), readFileSync(path).toString('base64')]);
+		await button(page, 'Start over').click();
+		await page.evaluate(async (files) => {
+			const root = await navigator.storage.getDirectory();
+			for (const [path, text] of files) {
+				let at = root;
+				const parts = path!.split('/');
+				for (const name of parts.slice(0, -1))
+					at = await at.getDirectoryHandle(name, { create: true });
+				const file = await at.getFileHandle(parts.at(-1)!, { create: true });
+				const out = await file.createWritable();
+				await out.write(Uint8Array.from(atob(text!), (c) => c.charCodeAt(0)));
+				await out.close();
+			}
+			Object.assign(window, { showDirectoryPicker: () => root.getDirectoryHandle('.git') });
+		}, files);
+		await button(page, 'Choose folder').click();
+		await expect(page.getByText('old.js:1', { exact: true })).toBeVisible();
+		await expect(all).toBeVisible();
 	});
 
 	test('reads a folder that the browser hands over, a ZIP and pasted code', async ({
@@ -234,11 +259,14 @@ test.describe('secret scanner', () => {
 				};
 				await write('src/a.js', `const a = '${text}';`);
 				await write('node_modules/b/b.js', `const b = '${text}2';`);
+				await write('.git', 'gitdir: /home/anna/main/.git/worktrees/shop\n');
 				Object.assign(window, { showDirectoryPicker: () => root.getDirectoryHandle('shop') });
 			}, key(4));
 			await button(page, 'Choose folder').click();
 			await expect(page.getByText('shop/src/a.js:1')).toBeVisible();
 			await expect(page.getByRole('heading', { name: 'Secrets found: 1' })).toBeVisible();
+			await expect(page.getByText('The Git history of this project is in another')).toBeVisible();
+			await layout(page);
 			await button(page, 'Start over').click();
 		}
 		const files = page.getByRole('main').locator('input[type=file]').first();

@@ -2,7 +2,7 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { uiLabel, type TFile, type UiMessage } from '@tiffin/core';
-	import { isSkippedFolder } from '@tiffin/tools/security/leaks/files';
+	import { isInSkipped } from '@tiffin/tools/security/leaks/files';
 	import type { Progress, Result } from '@tiffin/tools/security/leaks/run';
 	import { loadAhead } from '#lib/ahead.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -97,7 +97,7 @@
 	/** Small files are read here, which is faster than handing them over. The worker reads large ones in parts. */
 	const content = async (blob: Blob) => {
 		try {
-			return blob.size > 4e6 ? blob : new Uint8Array(await blob.arrayBuffer());
+			return blob.size > 1e6 ? blob : new Uint8Array(await blob.arrayBuffer());
 		} catch {
 			return null;
 		}
@@ -111,11 +111,7 @@
 	}
 
 	/** Leaves out at once what wouldn't be read, so that it isn't even handed to the worker. */
-	const wanted = ({ path }: PlacedFile) =>
-		!path
-			.split('/')
-			.slice(1, -1)
-			.some((name) => isSkippedFolder(name));
+	const wanted = ({ path }: PlacedFile) => !isInSkipped(path.slice(path.indexOf('/') + 1));
 	async function choose() {
 		const picker = (
 			globalThis as unknown as {
@@ -140,8 +136,8 @@
 		const found = await Promise.all(handles);
 		const folders = found.filter((h) => h?.kind === 'directory') as FileSystemDirectoryHandle[];
 		const rest = entries.filter((_, i) => found[i]?.kind !== 'directory');
-		const files = await filesOf(rest, () => mine !== turn);
-		if (mine === turn) scan({ folders, files });
+		const { files, unread } = await filesOf(rest, () => mine !== turn);
+		if (mine === turn) scan({ folders, files, unread });
 	}
 	async function clear() {
 		end();

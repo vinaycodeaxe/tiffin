@@ -1,11 +1,18 @@
 /// <reference lib="webworker" />
 // Looks through a project off the main thread. What's read stays in this worker, and goes away with it.
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
-import { isSkippedFile, isSkippedFolder, type Data } from '@tiffin/tools/security/leaks/files';
+import {
+	isSkippedFile,
+	isSkippedFolder,
+	keptIn,
+	type Data
+} from '@tiffin/tools/security/leaks/files';
 import type { Folder } from '@tiffin/tools/security/leaks/git';
 import {
+	countElsewhere,
 	isGitFile,
 	listTree,
+	projectOf,
 	scanTree,
 	textTree,
 	zipTree,
@@ -22,6 +29,8 @@ export type SecretsRequest =
 			/** Files that the page has, by their places in the folder that was chosen. */
 			paths?: string[];
 			folders?: FileSystemDirectoryHandle[];
+			/** How much of what was dropped the page couldn't open. */
+			unread?: number;
 			text?: string;
 			sample?: boolean;
 			/** Also look at old versions. */
@@ -84,6 +93,7 @@ self.onmessage = async ({ data }: MessageEvent<SecretsRequest>) => {
 			}
 		}
 		if (plain.length) trees.push(listTree(plain));
+		if (data.unread) trees.push({ ...listTree([]), unread: () => data.unread! });
 		response = {
 			type: 'done',
 			result: await scanTree(join(trees), {
@@ -114,34 +124,83 @@ function join(trees: Tree[]): Tree {
 			? trees.reduce((sum, t) => sum + t.total!, 0)
 			: undefined,
 		skipped: () => trees.reduce((sum, t) => sum + t.skipped(), 0),
-		histories: () => trees.flatMap((t) => t.histories())
+		unread: () => trees.reduce((sum, t) => sum + (t.unread?.() ?? 0), 0),
+		histories: () => trees.flatMap((t) => t.histories()),
+		async elsewhere() {
+			let sum = 0;
+			for (const tree of trees) sum += (await tree.elsewhere?.()) ?? 0;
+			return sum;
+		}
 	};
 }
 
+type Handle = FileSystemFileHandle | FileSystemDirectoryHandle;
 /** A folder that the browser lets us read by ourselves. Installed packages aren't even opened. */
 function folderTree(root: FileSystemDirectoryHandle): Tree {
 	let skipped = 0;
+	let unread = 0;
 	const histories: { root: string; git: Folder }[] = [];
-	async function* walk(folder: FileSystemDirectoryHandle, path: string): AsyncGenerator<Entry> {
-		const inside: FileSystemDirectoryHandle[] = [];
-		for await (const handle of folder.values()) {
-			const whole = `${path}/${handle.name}`;
-			if (handle.kind === 'directory') {
-				if (handle.name === '.git') {
-					histories.push({ root: `${path}/`, git: gitFolder(handle) });
-					const config = await handle.getFileHandle('config').catch(() => null);
-					if (config) yield { path: `${whole}/config`, open: () => config.getFile() };
-				} else if (isSkippedFolder(handle.name, whole)) skipped++;
-				else inside.push(handle);
-			} else if (isSkippedFile(whole) || isGitFile(whole)) skipped++;
-			else yield { path: whole, open: () => handle.getFile() };
+	/** Folders of Git with a HEAD, and files that only say where such a folder is. */
+	const heads: string[] = [];
+	const links: Entry[] = [];
+
+	async function list(folder: FileSystemDirectoryHandle): Promise<Map<string, Handle>> {
+		const inside = new Map<string, Handle>();
+		try {
+			for await (const handle of folder.values()) {
+				inside.set(handle.name, handle);
+				if (stopped) break;
+			}
+		} catch {
+			// It's gone, or we aren't allowed to. The others can still be read.
+			unread++;
 		}
-		for (const handle of inside) yield* walk(handle, `${path}/${handle.name}`);
+		return inside;
+	}
+	async function* walk(folder: FileSystemDirectoryHandle, path: string): AsyncGenerator<Entry> {
+		const inside = await list(folder);
+		const entry = (whole: string, file: FileSystemFileHandle): Entry => ({
+			path: whole,
+			inside: whole.slice(root.name.length + 1),
+			open: () => file.getFile()
+		});
+		if (inside.get('HEAD')?.kind === 'file' && inside.get('objects')?.kind === 'directory') {
+			histories.push({ root: projectOf(`${path}/`), git: gitFolder(folder) });
+			heads.push(`${path}/`);
+			const [config, modules, trees] = ['config', 'modules', 'worktrees'].map((n) => inside.get(n));
+			if (config?.kind === 'file') yield entry(`${path}/config`, config);
+			if (modules?.kind === 'directory') yield* walk(modules, `${path}/modules`);
+			if (trees?.kind === 'directory')
+				for (const name of (await list(trees)).keys()) heads.push(`${path}/worktrees/${name}/`);
+			return;
+		}
+		const folders: FileSystemDirectoryHandle[] = [];
+		for (const [name, handle] of inside) {
+			const whole = `${path}/${name}`;
+			if (handle.kind === 'directory') {
+				if (!isSkippedFolder(name, whole)) folders.push(handle);
+				else {
+					skipped++;
+					for (const kept of keptIn(name)) {
+						const file = await handle.getFileHandle(kept).catch(() => null);
+						if (file) yield entry(`${whole}/${kept}`, file);
+					}
+				}
+			} else if (isSkippedFile(whole) || isGitFile(whole)) skipped++;
+			else {
+				const file = entry(whole, handle);
+				if (name === '.git') links.push(file);
+				yield file;
+			}
+		}
+		for (const handle of folders) yield* walk(handle, `${path}/${handle.name}`);
 	}
 	return {
 		entries: () => walk(root, root.name),
 		skipped: () => skipped,
-		histories: () => histories
+		unread: () => unread,
+		histories: () => histories,
+		elsewhere: () => countElsewhere(links, heads)
 	};
 }
 
