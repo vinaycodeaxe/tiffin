@@ -171,7 +171,7 @@ test(
 		);
 		await page.getByRole('button', { name: es['Apply requirements'] }).click();
 		await expect(page).toHaveURL(`${baseURL}es/${app}`);
-		await expect(pdf).toContainText(es['Not added yet']!);
+		await expect(pdf).toContainText(es['Not added yet']);
 		await expect(page.locator('input[type=file]')).toHaveCount(1);
 		await expect(page.getByRole('table')).toHaveCount(0);
 	}

@@ -73,10 +73,15 @@
 				? cell.slice(0, 100)
 				: cell;
 	let client: SqlClient | undefined;
-	onDestroy(() => client?.dispose());
+	let closed = false;
+	onDestroy(() => {
+		closed = true;
+		client?.dispose();
+	});
 
 	/** Every question gets the shop's tables as they were, whatever the last one did to them. */
 	async function serve() {
+		if (closed) throw new DOMException('closed', 'AbortError');
 		client ??= new SqlClient();
 		for (const { table, headers, rows } of level.tables ?? [])
 			await client.load(table, headers, rows);
@@ -121,7 +126,8 @@
 		error = '';
 		try {
 			const shown = await next;
-			if (mine !== turn) return;
+			// By now the next level can have its own window, and the button that fills it.
+			if (closed || mine !== turn) return;
 			view = shown;
 			({ address } = shown);
 			const boxes = shown.page.parts.flatMap((part) => (part.is === 'form' ? part.boxes : []));
@@ -144,6 +150,7 @@
 	}
 
 	onMount(() => {
+		fill = undefined;
 		void show(browser.start(), false);
 		// The database is there by the time that somebody has typed something.
 		if (level.tables) void serve().catch(() => {});

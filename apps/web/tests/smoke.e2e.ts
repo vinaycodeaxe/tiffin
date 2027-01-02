@@ -1029,7 +1029,9 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		await page.getByRole('button', { name: 'Download all (.zip)' }).click();
 		await expect(page.getByText("Couldn't put the files in a ZIP")).toBeVisible();
 
-		// The recipe builder still needs the catalogue. A failed preload isn't reported until the link is followed.
+		// The recipe builder doesn't arrive either. A failed preload isn't reported until the link is followed.
+		const pages = /\/_app\/immutable\/nodes\//;
+		await page.route(pages, (route) => route.abort());
 		const failed = /^Tiffin: unexpected error at \S*\/recipes\/new/;
 		const reported: string[] = [];
 		page.on('console', (m) => failed.test(m.text()) && reported.push(m.text()));
@@ -1043,7 +1045,8 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		await expect(page.getByText('Something went wrong on this page.')).toBeVisible();
 		expect(reported.length).toBeGreaterThan(0);
 
-		// Starter recipes now bring just their own steps, so the missing catalogue doesn't break them.
+		// Starter recipes bring just their own steps, so the missing catalogue doesn't break them.
+		await page.unroute(pages);
 		await page.goto('recipes/privacy-clean-photos');
 		await expect(page.getByRole('list', { name: 'Recipe steps' }).getByRole('link')).toHaveCount(5);
 	});

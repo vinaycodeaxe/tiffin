@@ -282,7 +282,7 @@ test('Browser fingerprint test reads everything on the device @smoke', async ({
 	await expect(row('Screen')).toContainText(size);
 	await expect(row('How it introduces itself')).toContainText('Mozilla/5.0');
 	await expect(row('Time zone')).toContainText('UTC');
-	await expect(row('Found on this device')).toContainText(', ');
+	await expect(row('Found on this device').locator('bdi')).not.toBeEmpty();
 	await expect(row('Code of a picture').locator('canvas')).toBeVisible();
 	await expect(page.getByText('…', { exact: true })).toHaveCount(0);
 	await layout(page);

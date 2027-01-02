@@ -406,7 +406,7 @@ test(
 			['gitignore', ignore],
 			['keyboard shortcuts', shortcut],
 			['browser features', features],
-			['morse code', codec],
+			['morse code', 'tools/morse-code-translator'],
 			['base32', codec],
 			['ascii values', codec],
 			['http status codes', 'tools/url-encode-decode'],

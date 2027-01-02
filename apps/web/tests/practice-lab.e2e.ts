@@ -6,6 +6,10 @@ import { saveImage } from './publishing';
 
 const lab = 'tools/web-security-practice-lab';
 
+interface Counted {
+	counts: { started: number };
+}
+
 test('a beginner finds and repairs all ten mistakes', async ({ page }) => {
 	test.setTimeout(180_000);
 	const dialogs: string[] = [];
@@ -123,6 +127,36 @@ test('a question that floods the page or stays open does no harm', async ({ page
 	await search('Darjeeling');
 	await expect(shop.getByText('Darjeeling First Flush')).toBeVisible();
 	await expect(page.getByText("The SQL engine couldn't start")).toBeHidden();
+});
+
+test('a level that was left while its database was loading leaves the next one alone', async ({
+	page
+}) => {
+	// The database answers late, as on a slow phone.
+	await page.addInitScript(() => {
+		const counts = { started: 0 };
+		Object.assign(window, { counts });
+		window.Worker = class extends Worker {
+			constructor(url: string | URL, options?: WorkerOptions) {
+				super(url, options);
+				if (options?.name === 'tiffin-sql') counts.started++;
+			}
+			override postMessage(message: unknown) {
+				setTimeout(() => super.postMessage(message), 300);
+			}
+		};
+	});
+	await page.goto(lab);
+	await page.getByRole('button', { name: 'Start', exact: true }).click();
+	await page.getByRole('button', { name: /^6: / }).click();
+	await page.getByRole('button', { name: /^7: / }).click();
+	await page.waitForTimeout(3000);
+	expect(await page.evaluate(() => (window as never as Counted).counts.started)).toBe(1);
+	await page.getByRole('button', { name: 'Show a hint' }).click();
+	for (let more = 1; more < 3; more++)
+		await page.getByRole('button', { name: 'Show the next hint' }).click();
+	await page.getByRole('button', { name: 'Fill it in for me' }).click();
+	await expect(page.getByLabel('Your comment')).toHaveValue("<script>alert('Hello')</script>");
 });
 
 test('cookies and a token can be changed by hand', async ({ page }) => {
