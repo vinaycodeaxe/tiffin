@@ -8,6 +8,8 @@ import ts from 'typescript-eslint';
 
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
+// `pnpm lint` checks the Svelte files apart from all others. TypeScript builds the whole project again at each switch
+// between the two, so together they take many times as long.
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
 	{
