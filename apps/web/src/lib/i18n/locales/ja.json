@@ -5596,7 +5596,6 @@
 	"Mode": "モード",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "モデルファイルは {value} からダウンロードされ、実行時に第三者からダウンロードされることはありません。各ファイルは SHA-256 ハッシュで固定されています。「翻訳」と「要約する」は Google Chrome に組み込まれたモデルを使用し、そのダウンロードと管理は Chrome 自体が行います。",
 	"Models from Tiffin's model host": "Tiffin のモデル配信元から取得したモデル",
-	"Modified": "更新",
 	"Modulo (%)": "剰余 (%)",
 	"Modulo needs a non-zero divisor.": "剰余の計算には 0 以外の除数が必要です。",
 	"Monday": "月曜日",

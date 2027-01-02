@@ -5596,7 +5596,6 @@
 	"Mode": "النمط",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "تُنزَّل ملفات النماذج من {value}، ولا تُنزَّل من أي جهة خارجية أثناء التشغيل. لكل ملف بصمة SHA-256 محدّدة مسبقًا. تستخدم أداتا الترجمة والتلخيص النموذج المدمج في Google Chrome، ويتولى Chrome تنزيله وإدارته.",
 	"Models from Tiffin's model host": "نماذج من خادم نماذج Tiffin",
-	"Modified": "عُدِّل",
 	"Modulo (%)": "باقي القسمة (%)",
 	"Modulo needs a non-zero divisor.": "يتطلب باقي القسمة مقسومًا عليه لا يساوي صفرًا.",
 	"Monday": "الاثنين",

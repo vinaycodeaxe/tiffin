@@ -76,7 +76,7 @@ const CORE_FIELDS: Record<string, string> = {
 	creator: uiLabel('Author'),
 	lastModifiedBy: uiLabel('Last edited by'),
 	title: 'Title',
-	subject: 'Subject',
+	subject: uiLabel('Document subject'),
 	keywords: 'Keywords',
 	description: uiLabel('Comments'),
 	category: 'Category',
@@ -84,8 +84,8 @@ const CORE_FIELDS: Record<string, string> = {
 	identifier: uiLabel('Identifier'),
 	version: uiLabel('Version'),
 	revision: uiLabel('Revision number'),
-	created: uiLabel('Created'),
-	modified: uiLabel('Modified'),
+	created: uiLabel('Created on'),
+	modified: uiLabel('Modified on'),
 	lastPrinted: uiLabel('Last printed')
 };
 
@@ -404,12 +404,12 @@ function markupAnnots(doc: PDFDocument): PDFDict[] {
 const PDF_FIELDS: Record<(typeof PROPERTIES)[number], string> = {
 	Title: 'Title',
 	Author: uiLabel('Author'),
-	Subject: 'Subject',
+	Subject: uiLabel('Document subject'),
 	Keywords: 'Keywords',
 	Creator: uiLabel('Made with'),
 	Producer: uiLabel('PDF producer'),
-	CreationDate: uiLabel('Created'),
-	ModDate: uiLabel('Modified')
+	CreationDate: uiLabel('Created on'),
+	ModDate: uiLabel('Modified on')
 };
 
 /** The value of a property. Not every program writes dates the way it should. */

@@ -5596,7 +5596,6 @@
 	"Mode": "模式",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "模型文件从 {value} 下载，运行时绝不会从第三方下载。每个文件都通过 SHA-256 哈希值校验。翻译和摘要功能使用 Google Chrome 内置的模型，由 Chrome 自行下载和管理。",
 	"Models from Tiffin's model host": "来自 Tiffin 模型服务器的模型",
-	"Modified": "修改",
 	"Modulo (%)": "取模 (%)",
 	"Modulo needs a non-zero divisor.": "取模运算的除数不能为零。",
 	"Monday": "星期一",

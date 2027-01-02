@@ -5596,7 +5596,6 @@
 	"Mode": "Режим",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "Файлы моделей загружаются с {value} и никогда не загружаются со сторонних серверов во время работы. Каждый закреплён хешем SHA-256. Перевод и краткое изложение используют модель, встроенную в Google Chrome: Chrome сам загружает её и управляет ею.",
 	"Models from Tiffin's model host": "Модели с сервера моделей Tiffin",
-	"Modified": "Изменено",
 	"Modulo (%)": "Остаток от деления (%)",
 	"Modulo needs a non-zero divisor.": "Для остатка от деления нужен ненулевой делитель.",
 	"Monday": "Понедельник",

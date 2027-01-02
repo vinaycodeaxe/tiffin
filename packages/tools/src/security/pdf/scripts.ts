@@ -11,7 +11,7 @@ const CAN: [Ability, RegExp, UiMessage][] = [
 	['net', parts('launch~URL|get~URL|goto~URL|submit~Form|mail~(?:Msg|Doc|Form)|\\bSO~AP\\b|\\bNet\\.H~TTP|\\bAD~BC\\b|Collab\\.(?:get|store|collect)|XML~Http~Request'), uiLabel('Contact the internet, or send something')],
 	['file', parts('(?:export|open)Data~Object|open~Doc\\s*\\(|import~(?:Data~Object|An~FDF|AnX~FDF|Text~Data|XFA~Data)|save~As\\s*\\(|n~Launch'), uiLabel('Open or save a file')],
 	['hidden', parts('\\bun~esc~ape\\s*\\(|\\bev~al\\s*\\(|from~Char~Code|(?:%u[\\da-f]{4}){8}|(?:\\\\x[\\da-f]{2}){20}'), uiLabel('Hide what it does: part of its code is encoded')],
-	['print', /\bprint\s*\(|execMenuItem\s*\(\s*["']Print/i, uiLabel('Print')],
+	['print', /\bprint\s*\(|execMenuItem\s*\(\s*["']Print/i, uiLabel('Print the PDF')],
 	['look', /\bapp\.(?:viewerVersion|viewerType|viewerVariation|platform|language|plugIns)|\bidentity\.|\bsecurity\./i, uiLabel('Find out which program and computer you use')],
 	['show', /\.display\s*=|\.hidden\s*=|getOCGs|\.pageNum\s*=|gotoNamedDest|\.fullScreen/i, uiLabel('Show or hide parts of a page')],
 	['fields', /getField|event\.(?:value|rc|change)|resetForm|calculateNow|\bAF[A-Z]\w+\s*\(|\brawValue\b/, uiLabel('Read, check or fill in fields')],

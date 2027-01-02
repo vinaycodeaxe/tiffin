@@ -5596,7 +5596,6 @@
 	"Mode": "Mod",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "Model dosyaları {value} adresinden indirilir; çalışma sırasında asla üçüncü taraflardan indirilmez. Her biri SHA-256 özetiyle sabitlenmiştir. Çeviri ve özetleme araçları, Chrome'un kendisinin indirip yönettiği, Google Chrome'da yerleşik modeli kullanır.",
 	"Models from Tiffin's model host": "Tiffin’in model sunucusundan gelen modeller",
-	"Modified": "Değiştirildi",
 	"Modulo (%)": "Mod (%)",
 	"Modulo needs a non-zero divisor.": "Modulo'nun sıfır olmayan bir bölücüye ihtiyacı var.",
 	"Monday": "Pazartesi",

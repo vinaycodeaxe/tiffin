@@ -5596,7 +5596,6 @@
 	"Mode": "మోడ్",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "మోడల్ ఫైళ్లు {value} నుంచి డౌన్‌లోడ్ అవుతాయి, వాడే సమయంలో మూడో పక్షాల నుంచి ఎప్పుడూ కాదు. ప్రతి ఫైల్‌ను SHA-256 హ్యాష్‌తో సరిచూస్తాం. “అనువదించండి”, “సారాంశం” Google Chromeలో ఉన్న మోడల్‌ను వాడతాయి, దాన్ని Chrome స్వయంగా డౌన్‌లోడ్ చేసి నిర్వహిస్తుంది.",
 	"Models from Tiffin's model host": "Tiffin మోడల్ హోస్ట్ నుంచి వచ్చిన మోడల్‌లు",
-	"Modified": "సవరించబడింది",
 	"Modulo (%)": "మాడ్యులో (%)",
 	"Modulo needs a non-zero divisor.": "మాడ్యులోకు సున్నా కాని భాజకం అవసరం.",
 	"Monday": "సోమవారం",

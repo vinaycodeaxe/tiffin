@@ -119,8 +119,11 @@
 				{@const count = pdf.doc.getPageCount()}
 				<p>
 					{#if pair}<strong>{i === 0 ? tr('Fronts') : tr('Backs')}:</strong>{/if}
-					<bdi>{pdf.file.name}</bdi> · {count}
-					{count === 1 ? tr('page') : tr('pages')} · <bdi>{formatBytes(pdf.file.blob.size)}</bdi>
+					<bdi>{pdf.file.name}</bdi> ·
+					{tr(count === 1 ? '{count} page · {size}' : '{count} pages · {size}', {
+						count,
+						size: formatBytes(pdf.file.blob.size)
+					})}
 				</p>
 			{/each}
 		</div>

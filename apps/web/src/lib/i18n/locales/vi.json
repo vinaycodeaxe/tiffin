@@ -5596,7 +5596,6 @@
 	"Mode": "Chế độ",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "Các tệp mô hình được tải xuống từ {value}, không bao giờ từ bên thứ ba khi ứng dụng đang chạy. Mỗi tệp được kiểm tra bằng mã băm SHA-256 cố định. Các công cụ dịch và tóm tắt văn bản dùng mô hình tích hợp sẵn trong Google Chrome, do Chrome tự tải xuống và quản lý.",
 	"Models from Tiffin's model host": "Mô hình từ máy chủ mô hình của Tiffin",
-	"Modified": "Sửa đổi",
 	"Modulo (%)": "Phép chia lấy dư (%)",
 	"Modulo needs a non-zero divisor.": "Số chia trong phép lấy dư phải khác không.",
 	"Monday": "Thứ Hai",

@@ -60,7 +60,7 @@ describe('office metadata', () => {
 			'Last edited by': 'Ravi & Co',
 			Title: 'Q3 plan',
 			'Revision number': '7',
-			Created: '2025-01-02T03:04:05Z',
+			'Created on': '2025-01-02T03:04:05Z',
 			Company: 'Acme Pvt Ltd',
 			Template: 'Normal.dotm',
 			'Total editing time': '42 min',
@@ -345,7 +345,7 @@ describe('pdf metadata', () => {
 		const drawing = context.stream('0 0 9 9 re f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 9, 9], 'PTEX.FileName': PDFString.of('./plots/priya.pdf'), 'PTEX.InfoDict': { ModDate: PDFString.of('Mon 5 Jan 2026') } });
 		node.set(PDFName.of('Resources'), context.obj({ XObject: { A: context.register(drawing) }, Properties: { MC0: context.register(context.obj(about('Meera'))) } }));
 		const bytes = await doc.save();
-		expect(said(await inspectPdf(bytes, 'a.pdf'))).toEqual(['Title: Meera.doc, Asha.doc, Ravi.doc', 'Author: Meera, Asha, Ravi', 'Created: 2026-01-02T03:04:05.000Z', 'Modified: Mon 5 Jan 2026', 'File path: ./plots/priya.pdf']);
+		expect(said(await inspectPdf(bytes, 'a.pdf'))).toEqual(['Title: Meera.doc, Asha.doc, Ravi.doc', 'Author: Meera, Asha, Ravi', 'Created on: 2026-01-02T03:04:05.000Z', 'Modified on: Mon 5 Jan 2026', 'File path: ./plots/priya.pdf']);
 		const clean = await scrubPdf(bytes, 'a.pdf');
 		expect(await inspectPdf(clean, 'a.pdf')).toEqual([]);
 		const inside = await insidePdf(clean);

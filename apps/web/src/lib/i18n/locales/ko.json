@@ -5596,7 +5596,6 @@
 	"Mode": "모드",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "모델 파일은 {value}에서 다운로드되며, 실행 중에 제3자로부터 다운로드되는 일은 없습니다. 각 파일은 SHA-256 해시로 고정됩니다. 번역과 요약은 Google Chrome에 내장된 모델을 사용하며, 이 모델은 Chrome이 직접 다운로드하고 관리합니다.",
 	"Models from Tiffin's model host": "Tiffin 모델 호스트에서 받은 모델",
-	"Modified": "수정됨",
 	"Modulo (%)": "모듈로 (%)",
 	"Modulo needs a non-zero divisor.": "나머지 연산의 제수는 영이 아니어야 합니다.",
 	"Monday": "월요일",

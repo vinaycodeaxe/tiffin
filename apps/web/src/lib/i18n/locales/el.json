@@ -5596,7 +5596,6 @@
 	"Mode": "Λειτουργία",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "Τα αρχεία μοντέλων λαμβάνονται από {value}, ποτέ από τρίτους κατά τη χρήση. Καθένα επαληθεύεται με κατακερματισμό SHA-256. Η μετάφραση και η σύνοψη χρησιμοποιούν το μοντέλο που είναι ενσωματωμένο στο Google Chrome, το οποίο κατεβάζει και διαχειρίζεται το ίδιο το Chrome.",
 	"Models from Tiffin's model host": "Μοντέλα από τον διακομιστή μοντέλων του Tiffin",
-	"Modified": "Τροποποιήθηκε",
 	"Modulo (%)": "Υπόλοιπο διαίρεσης (%)",
 	"Modulo needs a non-zero divisor.": "Το υπόλοιπο διαίρεσης χρειάζεται μη μηδενικό διαιρέτη.",
 	"Monday": "Δευτέρα",

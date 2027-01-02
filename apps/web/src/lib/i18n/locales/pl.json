@@ -5596,7 +5596,6 @@
 	"Mode": "Tryb",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "Pliki modeli są pobierane z {value}, nigdy z serwerów innych firm podczas działania aplikacji. Każdy plik jest weryfikowany za pomocą ustalonego skrótu SHA-256. Narzędzia „Przetłumacz tekst” i „Streść tekst” korzystają z modelu wbudowanego w Google Chrome, który Chrome sam pobiera i którym sam zarządza.",
 	"Models from Tiffin's model host": "Modele z serwera modeli Tiffin",
-	"Modified": "Zmodyfikowany",
 	"Modulo (%)": "Modulo (%)",
 	"Modulo needs a non-zero divisor.": "Modulo potrzebuje niezerowego dzielnika.",
 	"Monday": "Poniedziałek",

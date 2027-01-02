@@ -29,12 +29,12 @@
 	const PROPERTIES: Record<keyof ReturnType<typeof inspectPdf>['properties'], string> = {
 		Title: uiLabel('Title'),
 		Author: uiLabel('Author'),
-		Subject: uiLabel('Subject'),
+		Subject: uiLabel('Document subject'),
 		Keywords: uiLabel('Keywords'),
 		Creator: uiLabel('Made with'),
 		Producer: uiLabel('PDF producer'),
-		Created: uiLabel('Created'),
-		Modified: uiLabel('Modified')
+		Created: uiLabel('Created on'),
+		Modified: uiLabel('Modified on')
 	};
 	let pdf = $state.raw<ReviewPdf>();
 	let actions = $state.raw<Report>();
@@ -217,8 +217,10 @@
 					<h2><bdi>{pdf.file.name}</bdi></h2>
 					<p><strong>{tr(answer)}</strong></p>
 					<p class="muted">
-						{count}
-						{count === 1 ? tr('page') : tr('pages')} · <bdi>{formatBytes(pdf.file.blob.size)}</bdi>
+						{tr(count === 1 ? '{count} page · {size}' : '{count} pages · {size}', {
+							count,
+							size: formatBytes(pdf.file.blob.size)
+						})}
 					</p>
 				</div>
 			{/if}

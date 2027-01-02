@@ -5596,7 +5596,6 @@
 	"Mode": "Modo",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "Os arquivos dos modelos são baixados de {value}, nunca de terceiros durante o uso. Cada um é fixado por um hash SHA-256. “Traduzir texto” e “Resumir texto” usam o modelo integrado ao Google Chrome, que o próprio Chrome baixa e gerencia.",
 	"Models from Tiffin's model host": "Modelos do servidor de modelos do Tiffin",
-	"Modified": "Modificado",
 	"Modulo (%)": "Módulo (%)",
 	"Modulo needs a non-zero divisor.": "Modulo precisa de um divisor diferente de zero.",
 	"Monday": "Segunda-feira",

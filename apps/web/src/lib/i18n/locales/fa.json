@@ -5596,7 +5596,6 @@
 	"Mode": "حالت",
 	"Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.": "فایل‌های مدل از {value} بارگیری می‌شوند و هنگام اجرا هرگز از شخص ثالث گرفته نمی‌شوند. هر کدام با هش SHA-256 تثبیت شده است. «ترجمه» و «خلاصه کردن» از مدل داخل Google Chrome استفاده می‌کنند که خود Chrome آن را بارگیری و مدیریت می‌کند.",
 	"Models from Tiffin's model host": "مدلها از میزبان مدل Tiffin",
-	"Modified": "تغییریافته",
 	"Modulo (%)": "باقیمانده (%)",
 	"Modulo needs a non-zero divisor.": "این تابع نیازمند یک تقسیم‌کننده غیر صفر است.",
 	"Monday": "دوشنبه",
