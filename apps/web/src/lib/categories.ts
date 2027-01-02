@@ -349,10 +349,32 @@ export const toolGroups: Partial<Record<Category, ToolGroup[]>> = {
 				'security.clean-link'
 			]
 		},
-		{ id: 'suspicious', title: 'Check something suspicious', tools: ['security.checksum'] },
-		{ id: 'inside', title: 'Look inside files', tools: ['security.file-type'] },
-		{ id: 'network', title: 'Your network and servers', tools: [] },
-		{ id: 'website', title: 'Your website and code', tools: ['security.certificate'] },
+		{
+			id: 'suspicious',
+			title: 'Check something suspicious',
+			tools: ['security.email-headers', 'security.apk', 'security.macros', 'security.checksum']
+		},
+		{
+			id: 'inside',
+			title: 'Look inside files',
+			tools: ['security.file-type', 'security.hex', 'security.stego', 'security.yara']
+		},
+		{
+			id: 'network',
+			title: 'Your network and servers',
+			tools: ['security.server-log', 'security.pcap', 'security.evtx', 'security.nmap']
+		},
+		{
+			id: 'website',
+			title: 'Your website and code',
+			tools: [
+				'security.headers',
+				'security.secrets',
+				'security.certificate',
+				'security.make-certificate',
+				'security.hash-kind'
+			]
+		},
 		{ id: 'practice', title: 'Puzzles and practice', tools: ['security.privacy-ctf'] }
 	],
 	calculator: [
