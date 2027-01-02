@@ -25,9 +25,9 @@
 
 	const downloads = studioDownloads();
 	const WEIGHTS = {
-		3: { text: uiLabel('High'), tone: 'danger' },
-		2: { text: uiLabel('Medium'), tone: 'warning' },
-		1: { text: uiLabel('Low'), tone: 'neutral' }
+		3: { text: uiLabel('High risk'), tone: 'danger' },
+		2: { text: uiLabel('Medium risk'), tone: 'warning' },
+		1: { text: uiLabel('Low risk'), tone: 'neutral' }
 	} as const;
 	const REPORTS: Record<ReportKind, string> = {
 		csv: 'text/csv',

@@ -24,7 +24,7 @@
 	const KINDS: Record<Piece['kind'], { text: string; icon: string }> = {
 		key: { text: uiLabel('Private key'), icon: 'key-round' },
 		request: { text: uiLabel('Signing request'), icon: 'file-text' },
-		certificate: { text: uiLabel('Certificate'), icon: 'file-badge' }
+		certificate: { text: uiLabel('Digital certificate'), icon: 'file-badge' }
 	};
 	const VERDICTS: Record<Verdict, { text: string; icon: string }> = {
 		all: { text: uiLabel('Yes. They all belong to the same key.'), icon: 'circle-check' },

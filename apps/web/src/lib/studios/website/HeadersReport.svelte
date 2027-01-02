@@ -53,12 +53,12 @@
 	});
 
 	const STATES: Record<State, { text: string; tone: 'warning' | 'neutral' | 'local' }> = {
-		missing: { text: uiLabel('Missing'), tone: 'warning' },
-		weak: { text: uiLabel('Weak'), tone: 'warning' },
+		missing: { text: uiLabel('Not sent'), tone: 'warning' },
+		weak: { text: uiLabel('Too weak'), tone: 'warning' },
 		shown: { text: uiLabel('Visible to all'), tone: 'neutral' },
 		old: { text: uiLabel('No longer used'), tone: 'neutral' },
 		good: { text: uiLabel('Set well'), tone: 'local' },
-		info: { text: uiLabel('Good to know'), tone: 'neutral' }
+		info: { text: uiLabel('Worth knowing'), tone: 'neutral' }
 	};
 	const checks = $derived(result?.checks ?? []);
 	const steps = $derived(nextSteps(checks));
@@ -293,7 +293,7 @@
 									{#each notesFor(d.name) as note, j (j)}
 										<p class="note" class:strong={note.weight > 1}>
 											{#if note.weight > 1}
-												<Icon name="triangle-exclamation-point" size={16} label={tr('Weak')} />
+												<Icon name="triangle-exclamation-point" size={16} label={tr('Too weak')} />
 											{:else}<Icon name="info" size={16} />{/if}
 											<span>
 												{#if note.value && typeof note.text === 'string'}
