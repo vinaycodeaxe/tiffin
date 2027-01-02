@@ -27,11 +27,13 @@ export function formatDelta(before: number, after: number): string {
 }
 
 export function formatDuration(ms: number): string {
-	if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
-	const s = ms / 1000;
-	if (s < 60) return `${s.toFixed(s < 10 ? 1 : 0)} s`;
+	// Rounded first, and then divided: otherwise there can be 60 seconds left over.
+	if (Math.round(ms) < 1000) return `${Math.max(0, Math.round(ms))} ms`;
+	if (Math.round(ms / 100) < 100) return `${(ms / 1000).toFixed(1)} s`;
+	const s = Math.round(ms / 1000);
+	if (s < 60) return `${s} s`;
 	const m = Math.floor(s / 60);
-	const rem = Math.round(s % 60);
+	const rem = s % 60;
 	if (m < 60) return `${m} min${rem ? ` ${rem} s` : ''}`;
 	const h = Math.floor(m / 60);
 	return `${h} h ${m % 60} min`;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accepts, kindOf, overlaps, renameFile, sniffMime, uniqueNames } from '../src/mime';
-import { formatBytes } from '../src/format';
+import { formatBytes, formatDuration } from '../src/format';
 import { formatPageRanges, parsePageRanges } from '../src/page-ranges';
 import { detectDevice, engineOf } from '../src/device';
 import { detectPlatform } from '../src/platform';
@@ -96,6 +96,11 @@ describe('format', () => {
 		expect(formatBytes(-1)).toBe('—');
 	});
 
+	it('formats durations, and never has 60 left over', () => {
+		expect([0, 999.4, 999.6, 9949, 9960, 59_400, 59_700, 60_000, 479_700, 3_599_700, 7_260_000].map(formatDuration)).toEqual([
+			'0 ms', '999 ms', '1.0 s', '9.9 s', '10 s', '59 s', '1 min', '1 min', '8 min', '1 h 0 min', '2 h 1 min'
+		]);
+	});
 	it('parses page ranges', () => {
 		expect(parsePageRanges('1-3, 5', 10)).toEqual([0, 1, 2, 4]);
 		expect(parsePageRanges('8-', 10)).toEqual([7, 8, 9]);
