@@ -115,7 +115,7 @@
 					</label>
 					<label class="alpha">
 						<span>
-							{tr('Opacity')} <output class="mono">{Math.round(color.alpha * 100)}%</output>
+							{tr('Opacity')} <span class="mono">{Math.round(color.alpha * 100)}%</span>
 						</span>
 						<input
 							type="range"

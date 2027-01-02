@@ -184,7 +184,7 @@
 		<h2 class="h">{tr('Options')}</h2>
 		{#if mode === 'password'}
 			<label class="field">
-				<span class="label">{tr('Length')} <output class="mono">{length}</output></span>
+				<span class="label">{tr('Length')} <span class="mono">{length}</span></span>
 				<input type="range" min="8" max="64" bind:value={length} />
 			</label>
 			<div class="checks">
@@ -200,7 +200,7 @@
 			</label>
 		{:else}
 			<label class="field">
-				<span class="label">{tr('Words')} <output class="mono">{words}</output></span>
+				<span class="label">{tr('Words')} <span class="mono">{words}</span></span>
 				<input type="range" min="3" max="10" bind:value={words} />
 			</label>
 			<label class="field">
