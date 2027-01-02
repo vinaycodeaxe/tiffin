@@ -59,6 +59,7 @@ const related: Record<string, string[]> = {
 		'media.visualiser',
 		'data.ctf-results'
 	],
+	'security.subnet': ['dev.base', 'dev.curl', 'security.certificate', 'dev.url'],
 	'security.password': [
 		'security.password-check',
 		'security.totp',

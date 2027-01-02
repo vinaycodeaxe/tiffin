@@ -69,3 +69,32 @@ export const passwordCheck = defineTool({
 		]
 	}
 });
+
+export const subnet = defineTool({
+	id: 'security.subnet',
+	version: 1,
+	title: 'Subnet calculator',
+	summary: 'Work out IPv4 and IPv6 networks, split them, and compare ranges and lists.',
+	category: 'security',
+	keywords: ['subnet calculator', 'cidr calculator', 'ip calculator', 'ipv4', 'ipv6', 'subnet mask', 'wildcard mask', 'vlsm calculator', 'ip range to cidr', 'cidr to ip range', 'network address', 'broadcast address', 'supernet', 'merge cidr', 'overlapping subnets', 'aws subnet', 'azure subnet', 'ccna'],
+	icon: 'network',
+	kind: 'studio',
+	accepts: [],
+	produces: ['text/csv'],
+	batch: 'none',
+	env: 'main',
+	ui: 'subnet',
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Subnet calculator — IPv4, IPv6, CIDR, VLSM and ranges',
+		answer: 'Enter an address with its size, such as 192.168.1.10/24, and see the network, its range, mask and number of devices, bit by bit. Split a network into equal parts or by how many devices each one needs, and turn ranges and lists into as few networks as possible.',
+		steps: ['Enter an address and its size as /24 or as a mask. Or move the slider.', 'Split the network, or switch to ranges and lists to merge them and find overlaps.', 'Copy the link to share the plan, or download it as CSV.'],
+		limits: ['It only calculates. It doesn’t look at your network or contact any address.', 'Up to 65,536 parts, and 5,000 lines in a list.', 'What AWS, Azure and Google Cloud keep for themselves is from their documents of 2 January 2027.'],
+		faq: [
+			{ q: 'What does /24 mean?', a: 'The first 24 of the 32 bits are the same for every address in the network. The other 8 are for its devices, which makes 2⁸ = 256 addresses. Two of them stand for the network itself and for all devices, so 254 are left.' },
+			{ q: 'How do I split a network for 50, 20 and 10 devices?', a: 'Choose “By number of devices” and enter 50, 20, 10. The largest part comes first and gets a /26, then a /27 and a /28. That way no addresses are lost between the parts.' },
+			{ q: 'Why does AWS give me fewer addresses?', a: 'It keeps the first four and the last one of every subnet: for the network, its router, DNS, later use and the broadcast. Azure keeps five as well, and Google Cloud four.' }
+		]
+	}
+});

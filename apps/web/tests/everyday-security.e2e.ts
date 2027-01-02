@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { captureClipboard, expect, test } from './fixtures';
+import { captureClipboard, downloaded, expect, test } from './fixtures';
 import { layout, nothingStored } from './layout';
 import { narrow } from './publishing';
 
@@ -125,4 +125,75 @@ test('Password strength checker marks what makes a password easy, and keeps noth
 	await button(page, 'Clear').click();
 	await expect(field).toBeFocused();
 	await expect(field).toHaveValue('');
+});
+
+test('Subnet calculator works out a network, splits it, and its link brings everything back @smoke', async ({
+	page
+}) => {
+	await page.goto('tools/subnet-calculator');
+	await layout(page);
+	const fact = (label: string) =>
+		page.locator('dl > div').filter({ hasText: label }).getByRole('definition');
+	const address = page.getByLabel('Address and size');
+	await address.fill('10.0.1.77/22');
+	await expect(fact('Network')).toHaveText('10.0.0.0/22');
+	await expect(fact('For devices').first()).toHaveText('10.0.0.1 – 10.0.3.254');
+	await expect(fact('Left for devices')).toHaveText('1,022 = 2¹⁰ − 2');
+	await expect(
+		page.getByRole('img', { name: 'The first 22 bits name the network, the other 10 the device.' })
+	).toBeVisible();
+	await page.getByLabel('Used in').selectOption('AWS');
+	await expect(page.getByText('AWS keeps 5 addresses of every subnet for itself')).toBeVisible();
+	await expect(fact('Left for devices')).toHaveText('1,019 = 2¹⁰ − 5');
+
+	await page.getByRole('radio', { name: 'By number of devices' }).click();
+	await page.getByLabel('Devices in each part').fill('Office 200, Guests 60, 20');
+	const rows = page.getByRole('region', { name: 'Parts' }).getByRole('row');
+	await expect(rows).toHaveCount(4);
+	await expect(rows.nth(1)).toContainText('10.0.0.0/24');
+	await expect(rows.nth(2)).toContainText('10.0.1.0/25');
+	await expect(page.getByText('Still free: 10.0.1.160/27')).toBeVisible();
+	await layout(page);
+	const [file] = await Promise.all([
+		page.waitForEvent('download'),
+		button(page, 'Download CSV').click()
+	]);
+	expect((await downloaded(file)).toString()).toContain(
+		'Office,200,10.0.0.0/24,10.0.0.4 – 10.0.0.254,10.0.0.255,251\r\n'
+	);
+
+	// The link has all of it.
+	await expect(page).toHaveURL(/net=10\.0\.1\.77%2F22&cloud=aws&by=need&needs=Office\+200/);
+	await page.reload();
+	await expect(address).toHaveValue('10.0.1.77/22');
+	await expect(rows).toHaveCount(4);
+
+	await address.fill('10.0.1.300/22');
+	await expect(page.getByRole('alert')).toContainText('In “10.0.1.300”, a number is over 255.');
+	await button(page, 'Reset').click();
+	await expect(address).toHaveValue('192.168.1.10/24');
+	// The slider does the same as the number, with a keyboard, too.
+	await page.getByRole('slider').focus();
+	await page.keyboard.press('ArrowRight');
+	await expect(address).toHaveValue('192.168.1.10/25');
+});
+
+test('Subnet calculator merges ranges and lists, and finds overlaps', async ({ page }) => {
+	await page.goto('tools/subnet-calculator');
+	await page.getByRole('radio', { name: 'Ranges and lists' }).click();
+	const list = page.getByLabel('Networks, addresses or ranges, one on each line');
+	await list.fill('10.0.0.5 - 10.0.0.20\n10.0.0.16/29\n2001:db8::/33\n2001:db8:8000::/33');
+	await expect(page.locator('.chips li')).toHaveText([
+		'10.0.0.5/32',
+		'10.0.0.6/31',
+		'10.0.0.8/29',
+		'10.0.0.16/29',
+		'2001:db8::/32'
+	]);
+	await expect(
+		page.getByText('10.0.0.5 - 10.0.0.20 and 10.0.0.16/29 have some addresses in common.')
+	).toBeVisible();
+	await page.getByLabel('Is this address in the list?').fill('2001:db8:9000::1');
+	await expect(page.getByText('Yes, in 2001:db8:8000::/33.')).toBeVisible();
+	await layout(page);
 });
