@@ -25,6 +25,7 @@
 	import { throwIfAborted, u8Part } from '@tiffin/tools/lib/util';
 	import { openZip, type OpenZip } from '@tiffin/tools/lib/zip';
 	import { loadAhead } from '#lib/ahead.js';
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { assetUrl } from '#lib/paths.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -211,7 +212,11 @@
 		status = 'Laying out the chat…';
 		try {
 			const hidden = hide
-				? withoutPhones(chat, (number) => tr('Person {number}', { number }), tr('[number hidden]'))
+				? withoutPhones(
+						chat,
+						(number) => plain(tr('Person {number}', { number })),
+						plain(tr('[number hidden]'))
+					)
 				: undefined;
 			const clean = hidden?.clean ?? ((text: string) => text);
 			const messages = hidden ? between(hidden.chat.messages, from, to) : chosen;
@@ -227,10 +232,12 @@
 					title,
 					about: [
 						people.length > 12
-							? tr('{names} and {count} more', {
-									names: people.slice(0, 12).join(', '),
-									count: people.length - 12
-								})
+							? plain(
+									tr('{names} and {count} more', {
+										names: people.slice(0, 12).join(', '),
+										count: people.length - 12
+									})
+								)
 							: people.join(', '),
 						first === last ? first : `${first} – ${last}`
 					],
@@ -244,10 +251,10 @@
 					// A document's name says what it is; a photo's is only a number. iPhones put one before both.
 					media: (kind, name) =>
 						name && /^(document|contact)$/.test(kind)
-							? `${tr(KINDS[kind])}: ${clean(name.replace(/^\d{8}-/, ''))}`
-							: tr(KINDS[kind]),
-					edited: tr('edited'),
-					page: (number, count) => tr('Page {number} of {count}', { number, count }),
+							? `${plain(tr(KINDS[kind]))}: ${clean(name.replace(/^\d{8}-/, ''))}`
+							: plain(tr(KINDS[kind])),
+					edited: plain(tr('edited')),
+					page: (number, count) => plain(tr('Page {number} of {count}', { number, count })),
 					emoji: drawEmoji,
 					picture: reader?.read ?? (() => Promise.resolve(null)),
 					paint: drawLines

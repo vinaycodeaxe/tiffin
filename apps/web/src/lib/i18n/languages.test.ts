@@ -1,14 +1,76 @@
+import { phrase, renderMessage, type MessageValues } from '@tiffin/core';
 import { expect, it } from 'vitest';
-import { keepSizes } from './languages';
+import { plain, shield } from './languages';
 
-it('keeps the width in front of the height where people read from right to left', () => {
-	const shown = (text: string) => keepSizes(text).replace('\u2066', '[').replace('\u2069', ']');
-	expect(shown('أطلس · 1080 × 1920 px')).toBe('أطلس · [1080 × 1920] px');
-	expect(shown('جواز سفر — 3.5×4.5 cm، 20–50 KB')).toBe('جواز سفر — [3.5×4.5] cm، 20–50 KB');
-	expect(shown('عکس ۴۰۰۰\u00a0×\u00a0۳۰۰۰ پیکسلی')).toBe('عکس [۴۰۰۰\u00a0×\u00a0۳۰۰۰] پیکسلی');
-	// A formula of numbers stays together, and one with words in it runs like the words.
-	expect(shown('25 ÷ 200 × 100 · مثلًا')).toBe('[25 ÷ 200 × 100] · مثلًا');
+/** A text as tr() makes it where people read from right to left. [ … | runs from left to right, < … | the other way. */
+const shown = (text: string, values?: MessageValues) =>
+	renderMessage(phrase(text, values), undefined, shield)
+		.replaceAll('\u2066', '[')
+		.replaceAll('\u2067', '<')
+		.replaceAll('\u2069', '|');
+
+it('keeps an inserted value apart from the text around it', () => {
+	const name = '2027-invoice.xlsm';
+	expect(shown('تم حفظ {name}', { name })).toBe('تم حفظ [2027-invoice.xlsm|');
+	expect(shown('{name}: {n} صفحة', { name, n: 12 })).toBe('[2027-invoice.xlsm|: [12| صفحة');
+	expect(shown('افتح «{name}».', { name: 'فاتورة 3.pdf' })).toBe('افتح «<فاتورة 3.pdf|».');
+	expect(shown('{missing} {empty}', { empty: '' })).toBe('[{missing}| ');
+});
+
+it('runs a translated value like its language, even if it begins with “PDF”', () => {
+	const title = 'PDF کا سائز کم کریں';
+	expect(shown('اگلا: {title}', { title })).toBe(`اگلا: <${title}|`);
+	const size = phrase('حجم {size}', { size: '25 MB' });
+	expect(shown('التالي: {size}', { size })).toBe('التالي: <حجم [25 MB||');
+});
+
+it('takes along what touches a value', () => {
+	const cases: [string, MessageValues, string][] = [
+		['بمعدل {rate}% لكل سنة', { rate: 7.5 }, 'بمعدل [7.5%| لكل سنة'],
+		['الخطوة {index}/{count}: {title}', { index: 3, count: 12, title: 'x' }, 'الخطوة [3/12|: [x|'],
+		['المدة {h}:{m}.', { h: 7, m: 32 }, 'المدة [7:32|.'],
+		['من -{a} إلى {b}', { a: 5, b: 9 }, 'من [-5| إلى [9|'],
+		['الشبكة /{prefix} هي', { prefix: 24 }, 'الشبكة [/24| هي'],
+		['كم/{unit}، وما-{n}', { unit: 'h', n: 2 }, 'كم/[h|، وما-[2|'],
+		['الإجمالي: ₹{total}.', { total: '1,200' }, 'الإجمالي: [₹1,200|.'],
+		['هو UTC{own}، لكن', { own: '+05:30' }, 'هو [UTC+05:30|، لكن'],
+		['المقطع BEGIN:{name} غير مغلق', { name: 'VCARD' }, 'المقطع [BEGIN:VCARD| غير مغلق'],
+		['توقع </{name}> هنا', { name: 'p' }, 'توقع [</p>| هنا'],
+		['بين {from}:00 و{to}:59', { from: 9, to: 17 }, 'بين [9:00| و[17:59|'],
+		['عند {scale}×، {w}×{h}', { scale: 4, w: 80, h: 60 }, 'عند [4×|، [80×60|'],
+		['{count}{value} مطابقة', { count: 12, value: '+' }, '[12+| مطابقة']
+	];
+	for (const [text, values, expected] of cases) expect(shown(text, values)).toBe(expected);
+});
+
+it('leaves out what only joins a value to the text before it', () => {
+	const values = { name: 'a.mp4', value: ' · 25 MB' };
+	expect(shown('«{name}»{value}', values)).toBe('«[a.mp4|» · [25 MB|');
+	expect(shown('لا يمكن{value}.', { value: ' و3 أخرى' })).toBe('لا يمكن <و3 أخرى|.');
+});
+
+it('keeps the width in front of the height', () => {
+	expect(shown('أطلس · 1080 × 1920 px')).toBe('أطلس · [1080 × 1920| px');
+	expect(shown('جواز — 3.5×4.5 cm، 20–50 KB')).toBe('جواز — [3.5×4.5| cm، 20–50 KB');
+	expect(shown('عکس ۴۰۰۰\u00a0×\u00a0۳۰۰۰ پیکسلی')).toBe('عکس [۴۰۰۰\u00a0×\u00a0۳۰۰۰| پیکسلی');
+	expect(shown('نحو {w} × {h} بكسل', { w: 1080, h: 1920 })).toBe('نحو [1080 × 1920| بكسل');
+	expect(shown('ورق {size}', { size: 'مخصص 210 × 297' })).toBe('ورق <مخصص [210 × 297||');
+});
+
+it('keeps a formula of numbers together, but not one with words in it', () => {
+	expect(shown('25 ÷ 200 × 100 · مثلًا')).toBe('[25 ÷ 200 × 100| · مثلًا');
+	expect(shown('{a} ÷ {b} × 100 · مثلًا', { a: 25, b: 200 })).toBe('[25 ÷ 200 × 100| · مثلًا');
 	expect(shown('أجر آخر شهر ÷ 26 × 15 × سنوات الخدمة')).toBe(
 		'أجر آخر شهر ÷ 26 × 15 × سنوات الخدمة'
 	);
+	expect(shown('{n} ضغطة ÷ {size} ÷ {m} دقيقة', { n: 90, size: 5, m: 2 })).toBe(
+		'[90| ضغطة ÷ [5| ÷ [2| دقيقة'
+	);
+});
+
+it('takes the marks out of what leaves the page', () => {
+	const text = phrase('\u200f{name}: {count}', { name: 'a.pdf', count: 3 });
+	expect(plain(renderMessage(text, undefined, shield))).toBe('a.pdf: 3');
+	// This one belongs to Persian words.
+	expect(plain('می\u200cشود')).toBe('می\u200cشود');
 });

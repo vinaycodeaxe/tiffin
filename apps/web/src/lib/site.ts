@@ -1,4 +1,5 @@
 import type { ToolPath } from './i18n/tool-pages';
+import { plain } from './i18n/languages.js';
 
 export const SITE = {
 	name: 'Tiffin',
@@ -23,5 +24,5 @@ export function publicUrl(path: `/${string}`): string {
 
 /** "Merge PDF | Tiffin" */
 export function pageTitle(title?: string): string {
-	return title ? `${title} | ${SITE.name}` : `${SITE.name} — ${SITE.tagline}`;
+	return title ? `${plain(title)} | ${SITE.name}` : `${SITE.name} — ${SITE.tagline}`;
 }

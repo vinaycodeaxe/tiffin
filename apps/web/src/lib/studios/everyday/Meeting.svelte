@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { untrack } from 'svelte';
 	import { phrase, ToolError, type TFile } from '@tiffin/core';
@@ -279,7 +280,7 @@
 			{/each}
 		</dl>
 		<div class="actions no-print">
-			<CopyButton text={summary} size="md" label={tr('Copy this time')} />
+			<CopyButton text={plain(summary)} size="md" label={tr('Copy this time')} />
 		</div>
 
 		<h3>{tr('The whole day')}</h3>

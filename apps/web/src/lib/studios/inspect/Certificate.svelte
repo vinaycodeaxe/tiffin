@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { ToolError, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
@@ -524,7 +525,7 @@
 					</dl>
 				{/each}
 				<div class="task-actions save">
-					<CopyButton text={() => details(item, i)} label={tr('Copy details')} />
+					<CopyButton text={() => plain(details(item, i))} label={tr('Copy details')} />
 					<Button
 						size="sm"
 						icon="download"

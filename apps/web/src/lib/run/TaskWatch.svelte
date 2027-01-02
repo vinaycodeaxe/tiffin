@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { navigating, page } from '$app/state';
+	import { plain } from '#lib/i18n/languages.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { holdFiles } from '#lib/storage/held-files.js';
 	import { offerBell, ring } from './bell.js';
@@ -31,7 +32,7 @@
 		if (at !== 'review' && at !== 'ready' && at !== 'failed') return;
 		untrack(() => {
 			const text = tr(outcome(task));
-			void ring(task, text, `${nameOf(task)} · ${task.title}`);
+			void ring(task, plain(text), plain(`${nameOf(task)} · ${task.title}`));
 			// On its own page, that says it.
 			if (!task.place) tasks.say(`${task.title}, ${nameOf(task)}: ${text}`);
 		});

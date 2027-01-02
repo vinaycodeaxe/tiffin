@@ -1,7 +1,7 @@
 import { CODE_CACHE } from '#lib/cache-names.js';
 import { page } from '$app/state';
 import { phrase, renderMessage, type MessageValues, type UiMessage } from '@tiffin/core';
-import { direction, isolate, keepSizes, type Locale } from './languages';
+import { direction, shield, type Locale } from './languages';
 
 interface Index {
 	schema: string;
@@ -176,8 +176,10 @@ class Language {
 
 export const language = new Language();
 
-/** What reads from left to right in every language, such as a size or a position. Sizes in tr() already do. */
-export const ltr = (text: string) => (direction(language.current) === 'rtl' ? isolate(text) : text);
+const fromRight = () => direction(language.current) === 'rtl';
+
+/** For what code puts together and reads from left to right in every language, such as a position. In tr(), values do. */
+export const ltr = (text: string) => (fromRight() ? `\u2066${text}\u2069` : text);
 
 /** Only the build and the matching tool guide supply slots. Dynamic keys always require exact text. */
 export function tr(
@@ -185,33 +187,21 @@ export function tr(
 	values?: MessageValues,
 	slot?: number
 ): string {
-	const text = translate(source, values, slot);
-	return direction(language.current) === 'rtl' ? keepSizes(text) : text;
-}
-
-function translate(
-	source: UiMessage | undefined | null,
-	values?: MessageValues,
-	slot?: number
-): string {
 	if (!source) return '';
+	const message = values ? phrase(source, values) : source;
+	const fill = fromRight() ? shield : undefined;
 	if (import.meta.env.SSR) {
 		const copy = page.data.prerendered?.copy;
-		return renderMessage(values ? phrase(source, values) : source, (key) => {
+		const lookup = (key: string) => {
 			const trimmed = key.trim();
 			return copy && Object.hasOwn(copy, trimmed)
 				? key.replace(trimmed, () => copy[trimmed]!)
 				: key;
-		});
+		};
+		return renderMessage(message, lookup, fill);
 	}
 	const dict = language.messages;
-	if (typeof source === 'string' && !values) {
-		if (!dict) return source;
-		return slot === undefined ? dict.lookup(source) : (dict.values[slot] ?? source);
-	}
-	const message = values ? phrase(source, values) : source;
-	if (!dict || slot === undefined) return renderMessage(message, dict?.lookup);
-	return renderMessage(message, (key) =>
-		key === source ? (dict.values[slot] ?? key) : dict.lookup(key)
-	);
+	if (!dict || slot === undefined) return renderMessage(message, dict?.lookup, fill);
+	const lookup = (key: string) => (key === source ? (dict.values[slot] ?? key) : dict.lookup(key));
+	return renderMessage(message, lookup, fill);
 }
