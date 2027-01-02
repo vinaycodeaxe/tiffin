@@ -76,7 +76,13 @@ const related: Record<string, string[]> = {
 		'dev.jwt',
 		'dev.base64'
 	],
-	'security.secrets': ['dev.gitignore', 'security.har', 'security.headers', 'dev.jwt'],
+	'security.secrets': [
+		'dev.gitignore',
+		'security.har',
+		'security.headers',
+		'security.ssh-key',
+		'dev.jwt'
+	],
 	'security.headers': [
 		'security.make-certificate',
 		'security.certificate',
@@ -86,7 +92,14 @@ const related: Record<string, string[]> = {
 	],
 	'security.make-certificate': [
 		'security.certificate',
+		'security.ssh-key',
 		'security.headers',
+		'security.password',
+		'security.note'
+	],
+	'security.ssh-key': [
+		'security.make-certificate',
+		'security.secrets',
 		'security.password',
 		'security.note'
 	],

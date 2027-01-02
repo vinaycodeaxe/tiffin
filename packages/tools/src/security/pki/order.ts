@@ -118,7 +118,7 @@ export async function make(wish: Wish): Promise<Made> {
 }
 
 /** All files in one ZIP. */
-export async function zipOf({ files }: Made): Promise<Uint8Array<ArrayBuffer>> {
+export async function zipOf(files: MadeFile[]): Promise<Uint8Array<ArrayBuffer>> {
 	const { zipSync, strToU8 } = await import('fflate');
 	return zipSync(Object.fromEntries(files.map((f) => [f.name, strToU8(f.text)])));
 }

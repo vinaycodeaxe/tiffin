@@ -414,3 +414,75 @@ test.describe('self-signed certificate generator', () => {
 		expect(() => createSecureContext({ pfx: bytes, passphrase: 'Papaya 12' })).not.toThrow();
 	});
 });
+
+test.describe('SSH key generator', () => {
+	/** The same as in a terminal. Passphrases are made for this test only. */
+	const keygen = (cwd: string, ...args: string[]) =>
+		execFileSync('ssh-keygen', args, { cwd, encoding: 'utf8' }).trim();
+
+	test('makes a key that ssh-keygen opens @smoke', async ({ page }, info) => {
+		await page.goto('tools/ssh-key-generator');
+		await page.getByLabel('Name for the key (optional)').fill('anna@laptop');
+		await page.getByLabel('Passphrase for the key (optional)').fill('Mango 4711');
+		await layout(page);
+		await button(page, 'Make the SSH key').click();
+		await expect(page.locator('.result')).toBeFocused();
+		await expect(page.getByText('Keep it secret')).toHaveCount(2);
+		await layout(page);
+		const secret = await save(page, 'Download id_ed25519');
+		const open = (await save(page, 'Download id_ed25519.pub')).text.trim();
+		expect((await save(page, 'Download id_ed25519.ppk')).text).toContain(
+			'Key-Derivation: Argon2id'
+		);
+		await expect(page.getByRole('region', { name: 'Public key' })).toHaveText(open);
+		const folder = info.outputPath();
+		writeFileSync(join(folder, secret.name), secret.text, { mode: 0o600 });
+		expect(keygen(folder, '-y', '-P', 'Mango 4711', '-f', secret.name)).toBe(open);
+		writeFileSync(join(folder, 'open.pub'), open);
+		const print = /SHA256:\S+/.exec(keygen(folder, '-l', '-f', 'open.pub'))![0];
+		await expect(page.getByText(print)).toBeVisible();
+		await page.getByText('Windows', { exact: true }).click();
+		await expect(page.getByText('Move-Item "$HOME\\Downloads\\id_ed25519"')).toBeVisible();
+		await nothingStored(page, /anna@laptop|Mango|PRIVATE/);
+		await button(page, 'Change the details').click();
+		await expect(page.getByLabel('Kind of key')).toBeFocused();
+	});
+
+	test('looks at keys, and turns one into another form', async ({ page }, info) => {
+		await page.goto('tools/ssh-key-generator');
+		await button(page, 'Try a sample').click();
+		await expect(page.getByText('Keys found: 5')).toBeVisible();
+		const list = page.getByRole('region', { name: 'Look at keys that you have' });
+		const entry = (name: string) => list.getByRole('listitem').filter({ hasText: name });
+		await expect(entry('anna@old-computer')).toContainText('RSA 1024');
+		await expect(entry('anna@phone')).toContainText('The key is cut short or was changed');
+		await layout(page);
+		const table = await save(page, 'Download CSV');
+		expect(table.text).toContain('RSA 1024,anna@old-computer');
+
+		await list.getByRole('button', { name: 'Clear' }).click();
+		const folder = info.outputPath();
+		keygen(folder, '-q', '-t', 'rsa', '-b', '2048', '-N', 'Papaya', '-C', 'nas', '-f', 'id_rsa');
+		const open = readFileSync(join(folder, 'id_rsa.pub'), 'utf8').trim();
+		const input = list.locator('input[type=file]');
+		await input.setInputFiles(join(folder, 'id_rsa'));
+		await expect(entry('RSA 2048')).toContainText('SHA256:');
+		await list.getByLabel('Passphrase', { exact: true }).fill('Papaya');
+		await list.getByRole('button', { name: 'Open', exact: true }).click();
+		await expect(list.getByRole('region', { name: 'Public key' })).toHaveText(open);
+		await list.getByText('Save it in another form').click();
+		await list.getByLabel('File format').selectOption('PuTTY (.ppk)');
+		await layout(page);
+		const ppk = await save(page, 'Download id_rsa.ppk');
+		expect(ppk.text).toMatch(/^PuTTY-User-Key-File-3: ssh-rsa\nEncryption: none\nComment: nas\n/);
+
+		await list.getByRole('button', { name: 'Clear' }).click();
+		await input.setInputFiles({ name: 'nas.ppk', mimeType: '', buffer: Buffer.from(ppk.text) });
+		await expect(entry('nas')).toContainText('It has no passphrase');
+		await list.getByText('Save it in another form').click();
+		await list.getByLabel('New passphrase (optional)').fill('Guava 9');
+		const back = await save(page, 'Download nas');
+		writeFileSync(join(folder, 'back'), back.text, { mode: 0o600 });
+		expect(keygen(folder, '-y', '-P', 'Guava 9', '-f', 'back')).toBe(open);
+	});
+});

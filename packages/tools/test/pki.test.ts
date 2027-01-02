@@ -152,7 +152,7 @@ describe('certificates', () => {
 	});
 	it('packs all files in a ZIP, with names that are safe', async () => {
 		const made = await make(wish({ names: '*.home.arpa' }));
-		const files = unzipSync(await zipOf(made));
+		const files = unzipSync(await zipOf(made.files));
 		expect(Object.keys(files)).toEqual(['wildcard.home.arpa.crt', 'wildcard.home.arpa.key']);
 		expect(Buffer.from(files['wildcard.home.arpa.key']!).toString()).toBe(text(made, 'wildcard.home.arpa.key'));
 		expect((await make(wish({ names: '::1' }))).files[0]!.name).toBe('1.crt');
