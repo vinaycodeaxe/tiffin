@@ -38,8 +38,16 @@ export const entries: EntryGenerator = () =>
 
 // Public links can start a different task with a new file. Results handoffs cannot.
 const related: Record<string, string[]> = {
+	'security.hex': [
+		'security.file-type',
+		'security.checksum',
+		'archive.extract',
+		'image.exif',
+		'security.privacy-ctf'
+	],
 	'security.file-type': [
 		'security.checksum',
+		'security.hex',
 		'security.scrub',
 		'security.spreadsheet',
 		'image.exif'
