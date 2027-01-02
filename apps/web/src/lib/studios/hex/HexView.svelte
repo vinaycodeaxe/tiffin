@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { messageDescription, type UiMessage } from '@tiffin/core';
+	import { goneMessage, isGone } from '@tiffin/tools/lib/gone';
 	import type { HexDocument } from '@tiffin/tools/lib/hex-document';
 	import { hexByte, readHex } from '@tiffin/tools/lib/hex-text';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
@@ -28,7 +29,10 @@
 		other?: Second;
 		/** On a touch screen: the next tap chooses everything up to there. */
 		extending?: boolean;
-		oncopy: () => void;
+		/** Whether it worked. */
+		oncopy: () => Promise<boolean>;
+		/** The bytes that were copied as this text. */
+		copied: (text: string) => Uint8Array | undefined;
 		/** Keys that other parts of the page act on. */
 		onfind: (step: -1 | 0 | 1) => void;
 		ongoto: () => void;
@@ -42,6 +46,7 @@
 		other,
 		extending = $bindable(false),
 		oncopy,
+		copied,
 		onfind,
 		ongoto
 	}: Props = $props();
@@ -279,7 +284,7 @@
 			}
 			failed = '';
 		} catch (error) {
-			failed = messageDescription(error);
+			failed = isGone(error) ? goneMessage : messageDescription(error);
 		}
 		reading = false;
 	}
@@ -361,6 +366,14 @@
 		extending = false;
 	}
 
+	/** Takes the chosen bytes out once they're on the clipboard, unless others are chosen by then. */
+	async function cut() {
+		const from = editor;
+		const { start, end, version } = from;
+		if (!(await oncopy())) return;
+		if (from.start === start && from.end === end && from.version === version) from.remove();
+	}
+
 	function onkeydown(event: KeyboardEvent) {
 		const { key, shiftKey } = event;
 		const command = (event.ctrlKey || event.metaKey) && !event.getModifierState('AltGraph');
@@ -389,11 +402,9 @@
 				if (letter === 'y' || (letter === 'z' && shiftKey)) editor.redo();
 				else if (letter === 'z') editor.undo();
 				else if (letter === 'a') editor.all();
-				else if (letter === 'c') oncopy();
-				else if (letter === 'x') {
-					oncopy();
-					editor.remove();
-				} else if (letter === 'f') onfind(0);
+				else if (letter === 'c') void oncopy();
+				else if (letter === 'x') void cut();
+				else if (letter === 'f') onfind(0);
 				else if (letter === 'g') ongoto();
 				else return false;
 				return;
@@ -419,7 +430,11 @@
 		if (!text) return;
 		event.preventDefault();
 		event.stopPropagation();
-		editor.type((editor.side === 'hex' ? readHex(text) : null) ?? new TextEncoder().encode(text));
+		editor.type(
+			copied(text) ??
+				(editor.side === 'hex' ? readHex(text) : null) ??
+				new TextEncoder().encode(text)
+		);
 		void reveal(editor.cursor);
 	}
 

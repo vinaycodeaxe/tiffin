@@ -90,14 +90,10 @@ function looker({ bytes: needle, other, mask, kind }: Needle, sure?: (bytes: Uin
 	};
 }
 
-/** Whether the highest byte comes first in the text that goes on around this place. If nothing tells, it's the lowest, as in most files. */
-function isBig(bytes: Uint8Array, at: number, length: number): boolean {
-	let start = at;
-	let end = at + length;
-	while (bytes[start - 2] === 0 && bytes[start - 1]! >= 32) start -= 2;
+/** Where text with the highest byte first ends, if it goes on from here. */
+function endOfBig(bytes: Uint8Array, end: number): number {
 	while (bytes[end] === 0 && bytes[end + 1]! >= 32) end += 2;
-	// With the lowest byte first, the last letter has its zero after it, and the one in front belongs to something else.
-	return bytes[end] !== 0;
+	return end;
 }
 
 function textFinder(text: string, matchCase: boolean): Finder {
@@ -113,14 +109,21 @@ function textFinder(text: string, matchCase: boolean): Finder {
 		after: Math.max(...needles.map(({ bytes }) => bytes.length)),
 		find(bytes, from, to, hit) {
 			const found: [number, number, number][] = [];
-			for (const look of looks) look(bytes, from, to, (at, length, kind) => void found.push([at, length, kind]));
+			// UTF-16 text also fits from the other end, one byte later, which can be the first place after these.
+			for (const look of looks) look(bytes, from, to + 1, (at, length, kind) => void found.push([at, length, kind]));
 			found.sort((a, b) => a[0] - b[0]);
 			let end = from;
+			/** Where the text ends that the last one was in. Most of the others are in the same. */
+			let last = 0;
 			for (const [i, [at, length, kind]] of found.entries()) {
+				if (at >= to) break;
 				if (at < end) continue;
-				// UTF-16 text also fits from the other end, one byte later.
 				const next = found[i + 1];
-				if (kind === 2 && next?.[2] === 1 && next[0] === at + 1 && !isBig(bytes, at, length)) continue;
+				if (kind === 2 && next?.[2] === 1 && next[0] === at + 1) {
+					if (at + length > last || (last - at) % 2) last = endOfBig(bytes, at + length);
+					// With the lowest byte first, the last letter has its zero after it, and the one in front belongs to something else. If nothing tells, it's the lowest, as in most files.
+					if (bytes[last] === 0) continue;
+				}
 				if (hit(at, length, kind)) return Infinity;
 				end = at + length;
 			}

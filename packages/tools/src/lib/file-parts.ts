@@ -25,7 +25,7 @@ export interface FilePart {
 
 export interface FileParts {
 	parts: FilePart[];
-	/** Whether there were more than `PARTS_MOST`. */
+	/** Whether there can be more: after the first `PARTS_MOST`, or where a damaged file would have taken too long. */
 	more: boolean;
 }
 export const PARTS_MOST = 1000;
@@ -34,16 +34,31 @@ export const PARTS_MOST = 1000;
 class Short extends Error {}
 
 class Reader {
-	private left: number;
-	constructor(private readonly source: PageSource) {
-		this.left = 500_000 + source.size / 32;
-	}
+	/** How much each format may still read, so that one of them can't use up what the others need. */
+	private readonly budgets = new Map<string, { left: number }>();
+	private budget = { left: 0 };
+	private free = 0;
+	/** Whether a format had to stop early. */
+	spent = false;
+	constructor(private readonly source: PageSource) {}
 	get size(): number {
 		return this.source.size;
 	}
+	/** What's read from here on is for this format. Most places are ruled out by a few reads. These are free, as a table of numbers can have millions of such places. */
+	turn(format = ''): void {
+		let budget = this.budgets.get(format);
+		if (!budget) this.budgets.set(format, (budget = { left: 500_000 + this.size / 32 }));
+		this.budget = budget;
+		this.free = 16;
+	}
 	bytes(at: number, length: number): Uint8Array {
-		this.left -= 1 + (length >> 8);
-		if (!(at >= 0 && at + length <= this.size) || this.left < 0) throw new Short();
+		if (!(at >= 0 && at + length <= this.size)) throw new Short();
+		const cost = 1 + (length >> 8);
+		this.free -= cost;
+		if (this.free < 0 && (this.budget.left -= cost) < 0) {
+			this.spent = true;
+			throw new Short();
+		}
 		return this.source.read(at, length);
 	}
 	/** A whole number with its higher bytes first. */
@@ -105,7 +120,7 @@ function jpeg(file: Reader, at: number): Found {
 	let scans = 0;
 	for (let p = at + 2, marks = 0; ; marks++) {
 		// It can break off, but not before it's clear what it is.
-		if (marks > 2 && p + 4 > file.size) return { least: 1 };
+		if (marks > 2 && p + 4 > file.size) return scans && p + 2 <= file.size && file.text(p, 2) === '\xff\xd9' ? { end: p + 2 } : { least: 1 };
 		const [first, kind] = file.bytes(p, 2) as unknown as [number, number];
 		if (first !== 0xff || kind < 0xc0 || kind === 0xd8) return scans ? { end: p } : null;
 		if (kind === 0xff) {
@@ -244,7 +259,9 @@ function boxes(file: Reader, at: number): Found {
 		// The last one can go up to the end of the file, wherever that is.
 		open = !size;
 		if (open) break;
-		p += size === 1 ? file.big(p + 8, 8) : size;
+		const length = size === 1 ? file.big(p + 8, 8) : size;
+		if (size === 1 && length < 16) break;
+		p += length;
 	}
 	const kinds: [RegExp, string, string, PartSort][] = [
 		[/^(hei[cxms]|hev[cmxs]|mif1|msf1)/, 'HEIC', 'heic', 'picture'], [/^avi[fs]/, 'AVIF', 'avif', 'picture'], [/^qt/, 'MOV', 'mov', 'video'], [/^M4[AB]/, 'M4A', 'm4a', 'sound'],
@@ -868,6 +885,7 @@ export async function fileParts(blob: Blob, source: PageSource, progress?: (done
 			const from = at - (format.key ?? 0) - (format.back ?? 0);
 			if (from < 0 || start < 0 || !starts(bytes, start, format.sign) || (until.get(format.name) ?? 0) > from) continue;
 			let found: Found;
+			file.turn(format.name);
 			try {
 				found = format.read ? format.read(file, from) : {};
 			} catch (error) {
@@ -887,6 +905,7 @@ export async function fileParts(blob: Blob, source: PageSource, progress?: (done
 		const last = Math.min(to, bytes.length - 1);
 		for (let i = from; i < last; i++) {
 			if (!marked[(bytes[i]! << 8) | bytes[i + 1]!]) continue;
+			file.turn();
 			try {
 				look(bytes, i, zero + i - from);
 			} catch (error) {
@@ -895,21 +914,21 @@ export async function fileParts(blob: Blob, source: PageSource, progress?: (done
 		}
 	}
 	const out = settled(parts, file.size);
-	// What follows the file itself, and isn't any of the known ones.
-	const end = Math.max(...out.map(({ at, length }) => at + length));
-	if (!more && out[0]?.at === 0 && out[0].exact && end < file.size && !empty(file, end)) out.push({ at: end, length: file.size - end, exact: true, name: '', ext: 'bin', sort: 'rest', depth: 0 });
-	return { parts: out, more };
+	file.turn();
+	// What follows the file itself, and isn't any of the known ones. Fewer than four bytes between two of them only fill up.
+	if (!more && out[0]?.at === 0 && out[0].exact)
+		for (let i = 1, end = out[0].length; i <= out.length; i++) {
+			const at = out[i]?.at ?? file.size;
+			if (at - end > (i < out.length ? 3 : 0) && !empty(file, end, at)) out.splice(i++, 0, { at: end, length: at - end, exact: true, name: '', ext: 'bin', sort: 'rest', depth: 0 });
+			end = Math.max(end, at + (out[i]?.length ?? 0));
+		}
+	return { parts: out, more: more || file.spent };
 }
 
-/** Whether only zeros come from here on, as where a disk or a tape is filled up. */
-function empty(file: Reader, at: number): boolean {
-	try {
-		file.scan(at, (bytes) => (bytes.some((byte) => byte) ? 0 : undefined), 0);
-		return false;
-	} catch (error) {
-		if (error instanceof Short) return true;
-		throw error;
-	}
+/** Whether there are only zeros, as where a disk or a tape is filled up. */
+function empty(file: Reader, at: number, to: number): boolean {
+	for (; at < to; at += 65_536) if (file.bytes(at, Math.min(65_536, to - at)).some((byte) => byte)) return false;
+	return true;
 }
 
 /** Puts them in order, gives those without an end one, and finds out which is inside of which. */

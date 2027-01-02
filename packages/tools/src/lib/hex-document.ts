@@ -3,10 +3,13 @@
  * list of pieces, each of them a part of the file or bytes that were typed. So changes, undo and the saved copy cost the
  * same for a few bytes and for many gigabytes.
  */
+import { repeated } from './hex-text';
 
 interface Piece {
 	/** Typed or pasted bytes, or nothing for a part of the file. */
 	data: Uint8Array | null;
+	/** The same bytes where many pieces have them, so that a copy has them only once. */
+	shared?: Blob;
 	/** Where the piece starts in its data or in the file. */
 	start: number;
 	length: number;
@@ -39,8 +42,10 @@ export interface Range {
 const PAGE = 64 * 1024;
 /** How many of them stay in memory: 8 MB. */
 const PAGES = 128;
+/** A part that's filled with the same bytes is made of pieces of about this size. */
+const BLOCK = 4 * 1024 * 1024;
 
-const part = (piece: Piece, from: number, to: number): Piece => ({ data: piece.data, start: piece.start + from, length: to - from });
+const part = (piece: Piece, from: number, to: number): Piece => ({ ...piece, start: piece.start + from, length: to - from });
 
 export class HexDocument {
 	size: number;
@@ -75,11 +80,11 @@ export class HexDocument {
 		this.saved = this.done.length;
 	}
 
-	/** Puts `bytes` in the place of `count` bytes. Past the end, there are fewer to take away. */
-	replace(at: number, count: number, bytes: Uint8Array): void {
+	/** Puts `bytes` in the place of `count` bytes, over and over if `length` is more than they have. Past the end, there are fewer to take away. */
+	replace(at: number, count: number, bytes: Uint8Array, length = bytes.length): void {
 		if (at < 0 || at > this.size) return;
 		count = Math.max(0, Math.min(count, this.size - at));
-		if (!count && !bytes.length) return;
+		if (!count && !length) return;
 		const { index, within } = this.pieceAt(at);
 		const out: Piece[] = [];
 		// How far the pieces that go reach from here. Some of the first and of the last one comes back.
@@ -91,9 +96,11 @@ export class HexDocument {
 		}
 		const added: Piece[] = [];
 		if (within) added.push(part(out[0]!, 0, within));
-		if (bytes.length) added.push({ data: bytes.slice(), start: 0, length: bytes.length });
+		const data = length > bytes.length ? repeated(bytes, Math.min(length, Math.ceil(BLOCK / bytes.length) * bytes.length)) : bytes.slice();
+		const shared = length > data.length ? new Blob([data]) : undefined;
+		for (let done = 0; done < length; done += data.length) added.push({ data, shared, start: 0, length: Math.min(data.length, length - done) });
 		if (reach > count) added.push(part(out.at(-1)!, out.at(-1)!.length - (reach - count), out.at(-1)!.length));
-		const edit: Edit = { at, removed: count, added: bytes.length, index, out, in: added };
+		const edit: Edit = { at, removed: count, added: length, index, out, in: added };
 		this.do(edit);
 		// The way back to what was saved is gone with the steps that were taken back.
 		if (this.saved > this.done.length) this.saved = -1;
@@ -162,7 +169,7 @@ export class HexDocument {
 
 	/** The document as it is now. It's made of parts of the file, so it takes no memory to speak of. */
 	blob(): Blob {
-		return (this.whole ??= new Blob(this.pieces.map(({ data, start, length }) => (data ? data.subarray(start, start + length) : this.file.slice(start, start + length)) as BlobPart)));
+		return (this.whole ??= new Blob(this.pieces.map(({ data, shared, start, length }) => (data && !shared ? data.subarray(start, start + length) : (shared ?? this.file).slice(start, start + length)) as BlobPart)));
 	}
 
 	/** Bytes from the document, or fewer at its end. */

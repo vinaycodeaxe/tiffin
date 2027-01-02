@@ -111,8 +111,12 @@ test('listens to the microphone until you stop', async ({ page }) => {
 		'No microphone API in this build'
 	);
 	await page.getByText('From a sound', { exact: true }).click();
+	// The sample's answer may still be on its way. It's not what the microphone hears.
+	await button(page, 'Try a sample').click();
 	await button(page, 'Use the microphone').click();
 	await expect(page.getByText('Listening.')).toBeVisible();
+	await page.waitForTimeout(700);
+	await expect(page.getByText('CQ CQ')).toBeHidden();
 	await expect(page.getByText('TEA IS READY', { exact: true })).toBeVisible({ timeout: 30_000 });
 	await button(page, 'Stop').click();
 	expect(

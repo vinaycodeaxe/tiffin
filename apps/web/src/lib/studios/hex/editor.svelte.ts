@@ -127,14 +127,16 @@ export class HexEditor {
 
 	/** The same bytes over and over, as far as the chosen part goes. */
 	fill(bytes: Uint8Array): void {
-		if (!bytes.length || !this.count) return;
-		this.put(
-			Uint8Array.from({ length: this.count }, (_, i) => bytes[i % bytes.length]!),
-			'overwrite'
-		);
+		const { start, count } = this;
+		if (!bytes.length || !count) return;
+		this.doc.replace(start, count, bytes, count);
+		this.changed();
+		this.choose(start, count);
 	}
 
 	remove(before = false): void {
+		// Half a byte is taken back, and the one in front of it stays.
+		if (before && this.half) return this.undo();
 		if (before && this.count < 2) {
 			if (!this.start) return;
 			this.move(this.start - 1);

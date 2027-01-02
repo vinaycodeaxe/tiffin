@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STRING_LENGTH, stringKinds, strings } from '../src/lib/hex-strings';
+import { STRING_LENGTH, stringKinds, strings, wholeText } from '../src/lib/hex-strings';
 
 const utf8 = (text: string) => [...new TextEncoder().encode(text)];
 const utf16 = (text: string, big = false) => Array.from({ length: text.length }, (_, i) => text.charCodeAt(i)).flatMap((c) => (big ? [c >> 8, c & 255] : [c & 255, c >> 8]));
@@ -42,6 +42,26 @@ describe('text inside a file', () => {
 		const long = new Uint8Array(edge + 50).fill(0x61);
 		const { at, length, text, total } = await strings(new Blob([long]), 4);
 		expect([at[0], length[0], text[0]!.length, total]).toEqual([0, edge + 50, STRING_LENGTH, 1]);
+	});
+
+	it('knows all of a long text, also where a sign in it divides it', async () => {
+		const words = 'The hills are far away. '.repeat(1000);
+		for (const before of [0, 4 * 1024 * 1024 - 100]) {
+			const blob = new Blob([new Uint8Array(before), `©${words}© 2027\n`]);
+			const found = await strings(blob, 4);
+			expect([...found.at].map((at, i) => [at - before, found.length[i], found.text[i]!.length]), `${before}`).toEqual([[2, 24_000, STRING_LENGTH], [24_004, 5, 5]]);
+			expect(await new Blob([await wholeText(blob, found, 0), await wholeText(blob, found, 1)]).text()).toBe(`${words} 2027`);
+		}
+		for (const big of [false, true]) {
+			const blob = new Blob([Uint8Array.from(utf16(words, big))]);
+			const found = await strings(blob, 4);
+			expect([found.at[0], found.length[0], stringKinds[found.kind[0]!], found.total]).toEqual([0, 48_000, big ? 'UTF-16 BE' : 'UTF-16 LE', 1]);
+			expect(await wholeText(blob, found, 0)).toBe(words);
+		}
+	});
+
+	it('leaves out a last byte that’s no letter', async () => {
+		expect((await strings(new Blob([Uint8Array.from([...utf16('Windows'), 7])]), 4)).length[0]).toBe(14);
 	});
 
 	it('makes no words of bytes that only look like letters', async () => {
