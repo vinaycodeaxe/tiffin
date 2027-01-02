@@ -1,5 +1,5 @@
 /** One picture to hide something in, and one to look into. Both stay open in the worker with all their pixels. */
-import { detectDevice, phrase, ToolError, type TFile } from '@tiffin/core';
+import { detectDevice, phrase, ToolError, type TFile, type UiMessage } from '@tiffin/core';
 import { cachedPages } from '@tiffin/tools/lib/file-pages';
 import { fileParts } from '@tiffin/tools/lib/file-parts';
 import { createCanvas, ctx2d, decodeImage } from '@tiffin/tools/lib/image';
@@ -92,11 +92,14 @@ export async function hide({
 
 /** What can go to the page: files as blobs, and no pixels. */
 type OnPage<T> = T extends { file: Uint8Array } ? Omit<T, 'file'> & { file: Blob } : T;
-export type Shown = { text: string } | { name: string; blob: Blob };
+/** Of a text that's too long to be shown, `text` is the start and `blob` has all of it. */
+export type Shown = { text: string; blob?: Blob } | { name: string; blob: Blob };
 export interface Seen extends Omit<Looked, 'extras' | 'raster'> {
 	extras: OnPage<Extra>[];
 	/** Something hidden with this tool. */
 	ours: Shown | 'locked' | null;
+	/** Why that can't be read any more. */
+	damaged?: UiMessage;
 	width: number;
 	height: number;
 	/** Letters for the channels, and how many bits each has. Empty if nothing could draw it. */
@@ -106,7 +109,9 @@ export interface Seen extends Omit<Looked, 'extras' | 'raster'> {
 	exact: boolean;
 }
 const shown = (hidden: Hidden): Shown =>
-	'text' in hidden ? hidden : { name: hidden.name, blob: new Blob([hidden.data]) };
+	'text' in hidden
+		? { text: hidden.text, blob: hidden.data && new Blob([hidden.data], { type: 'text/plain' }) }
+		: { name: hidden.name, blob: new Blob([hidden.data]) };
 
 let seen: { raster: Raster; exact: boolean } | undefined;
 const current = () => {
@@ -149,13 +154,21 @@ export async function look({ file }: { file: TFile }): Promise<Seen> {
 	}
 	const exact = !!raster || /^(GIF|WebP|AVIF|JPEG XL)$/.test(rest.format);
 	if (drawn) seen = { raster: drawn, exact };
-	const found = drawn && exact ? await reveal(drawn).catch(() => null) : null;
+	let damaged: UiMessage | undefined;
+	const found =
+		drawn && exact
+			? await reveal(drawn).catch((error: unknown) => {
+					if (error instanceof ToolError) damaged = error.description;
+					return null;
+				})
+			: null;
 	return {
 		...rest,
 		extras: extras.map((extra) =>
 			'file' in extra ? { ...extra, file: new Blob([extra.file], { type: PNG }) } : extra
 		),
 		ours: found && found !== 'locked' ? shown(found) : found,
+		damaged,
 		width: drawn?.width ?? 0,
 		height: drawn?.height ?? 0,
 		channels: drawn?.channels ?? '',

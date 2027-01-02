@@ -91,13 +91,15 @@ export const pieceData = (bytes: Uint8Array, { at, length }: PngPiece): Uint8Arr
 export function unpack(data: Uint8Array, most = Infinity): Uint8Array {
 	const parts: Uint8Array[] = [];
 	let size = 0;
+	// Each byte can become a thousand. Taken in at once, they'd go far beyond a small limit.
+	const step = Math.min(65_536, Math.max(1024, Math.ceil(most / 1024)));
 	// Two bytes of zlib's own come first. Its checksum at the end doesn't matter here.
 	const inflate = new Inflate((part) => {
 		if (size < most) parts.push(part);
 		size += part.length;
 	});
 	try {
-		for (let at = 2; at < data.length && size < most; at += 65_536) inflate.push(data.subarray(at, at + 65_536), at + 65_536 >= data.length);
+		for (let at = 2; at < data.length && size < most; at += step) inflate.push(data.subarray(at, at + step), at + step >= data.length);
 	} catch {
 		// What came before the damage is good.
 	}
@@ -107,9 +109,10 @@ export function unpack(data: Uint8Array, most = Infinity): Uint8Array {
 /** Bytes of a row, without the one that says how it's written. */
 const rowBytes = (width: number, { depth, colour }: PngHeader) => Math.ceil((width * CHANNELS[colour]!.length * depth) / 8);
 
-/** The data of the picture, still row by row as it was written. */
+/** The data of the picture, still row by row as it was written. Nothing if it's too large to be shown. */
 export function pictureData(bytes: Uint8Array, png: Png): Uint8Array {
 	const { width, height } = png.header;
+	if (width * Math.max(1, height) > PIXELS_MOST) return new Uint8Array(0);
 	// Four times as many rows as it says can hide, and what's more isn't a picture.
 	const most = (rowBytes(width, png.header) + 1) * Math.min(height * 4 + 4096, Math.ceil(PIXELS_MOST / Math.max(1, width))) + 64;
 	return unpack(joinBytes(png.pieces.filter(({ type }) => type === 'IDAT').map((piece) => pieceData(bytes, piece))), most);

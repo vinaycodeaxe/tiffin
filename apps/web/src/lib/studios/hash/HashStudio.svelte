@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { uiLabel, type UiMessage } from '@tiffin/core';
-	import { identifiedCsv, identify, type Guess } from '@tiffin/tools/lib/hash-kinds';
+	import { identifiedCsv, identifyLines, type Guess } from '@tiffin/tools/lib/hash-kinds';
 	import { plain } from '#lib/i18n/languages.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -45,18 +45,17 @@
 	let most = $state(SHOWN);
 	let field = $state<HTMLTextAreaElement>();
 	const lines = $derived(text.split('\n'));
-	const found = $derived(
-		lines.slice(0, LINES).flatMap((line, i) => {
-			const one = identify(line);
-			return one ? [{ line: i + 1, ...one }] : [];
-		})
-	);
+	const look = identifyLines();
+	const found = $derived(look(lines.slice(0, LINES)));
 	/** How often each kind is there, the most frequent first. */
 	const kinds = $derived.by(() => {
-		const names = found.map(({ guesses: [first] }) => tr(first?.name ?? 'Unknown'));
-		return [...new Set(names)]
-			.map((name) => ({ name, count: names.filter((other) => other === name).length }))
-			.sort((a, b) => b.count - a.count);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- made anew each time
+		const counts = new Map<string, number>();
+		for (const { guesses } of found) {
+			const name = tr(guesses[0]?.name ?? 'Unknown');
+			counts.set(name, (counts.get(name) ?? 0) + 1);
+		}
+		return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
 	});
 
 	function sample() {

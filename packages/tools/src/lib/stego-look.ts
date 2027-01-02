@@ -32,6 +32,8 @@ export type Extra =
 export interface Looked {
 	format: string;
 	extras: Extra[];
+	/** There are more of them. */
+	more: boolean;
 	/** Readable text anywhere but in the picture's own data. */
 	words: { at: number; text: string }[];
 	/** The picture's numbers, for formats that are read here. The browser draws the others. */
@@ -41,6 +43,10 @@ export interface Looked {
 /** As much of a text as is shown, and as many of them. */
 const TEXT_MOST = 20_000;
 const WORDS_MOST = 2000;
+/** Nobody looks through more pieces than these. */
+const PIECES_MOST = 200;
+/** Whether another piece may be looked at. */
+type Room = () => boolean;
 
 /** The pieces of PNG that have a meaning, in the standard or in common programs. */
 const KNOWN = new Set('IHDR PLTE IDAT IEND tRNS cHRM gAMA iCCP sBIT sRGB tEXt zTXt iTXt bKGD hIST pHYs sPLT tIME eXIf acTL fcTL fdAT cICP mDCV mDCv cLLI cLLi iDOT CgBI oFFs pCAL sCAL sTER gIFg gIFx vpAg orNT caBX'.split(' '));
@@ -55,7 +61,8 @@ async function readable(bytes: Uint8Array, least = 4): Promise<string> {
 
 function pngText(type: string, data: Uint8Array): { title: string; text: string } {
 	const end = Math.max(0, data.indexOf(0));
-	const title = latin(data.subarray(0, end));
+	// The standard allows 79 letters.
+	const title = latin(data.subarray(0, Math.min(end, 80)));
 	if (type === 'tEXt') return { title, text: latin(data.subarray(end + 1)) };
 	if (type === 'zTXt') return { title, text: latin(unpack(data.subarray(end + 2), TEXT_MOST)) };
 	// A language and a translated title come first, each with a zero after it.
@@ -65,28 +72,31 @@ function pngText(type: string, data: Uint8Array): { title: string; text: string 
 	return { title, text: new TextDecoder().decode(packed ? unpack(own, TEXT_MOST) : own) };
 }
 
-async function lookPng(bytes: Uint8Array, png: Png): Promise<{ extras: Extra[]; raster?: Raster }> {
+async function lookPng(bytes: Uint8Array, png: Png, room: Room): Promise<{ extras: Extra[]; raster?: Raster }> {
 	const extras: Extra[] = [];
-	const { header } = png;
-	const was = { width: header.width, height: header.height };
-	const data = pictureData(bytes, png);
-	const unsound = png.pieces.filter(({ sound }) => !sound).map(({ type }) => type);
+	const was = { width: png.header.width, height: png.header.height };
+	const unsound = [...new Set(png.pieces.filter(({ sound }) => !sound).map(({ type }) => type))];
 	// The checksum knows the size best. Without its help, the data tells how many rows there are.
 	const marked = unsound.includes('IHDR') ? sizeByChecksum(bytes) : null;
+	const header = { ...png.header, ...marked };
+	const data = pictureData(bytes, { ...png, header });
 	const rows = rowsIn(data, header);
 	const is = marked ?? (rows > header.height ? { width: header.width, height: rows } : was);
 	const differs = is.width !== was.width || is.height !== was.height;
 	if (png.unsigned) extras.push({ kind: 'start', file: repairPng(bytes, png, is) });
 	if (differs) extras.push({ kind: 'size', was, is, file: repairPng(bytes, png, is) });
-	else if (unsound.length) extras.push({ kind: 'checksum', where: unsound, file: repairPng(bytes, png, is) });
+	else if (unsound.length) extras.push({ kind: 'checksum', where: unsound.slice(0, 20), file: repairPng(bytes, png, is) });
 
 	for (const piece of png.pieces) {
 		const { type, at, length } = piece;
+		const isText = ['tEXt', 'zTXt', 'iTXt'].includes(type);
+		if (!isText && type !== 'eXIf' && KNOWN.has(type)) continue;
+		if (!room()) break;
 		const own = pieceData(bytes, piece);
-		if (['tEXt', 'zTXt', 'iTXt'].includes(type)) {
+		if (isText) {
 			const { title, text } = pngText(type, own);
 			extras.push({ kind: 'text', where: type, title, text: text.slice(0, TEXT_MOST) });
-		} else if (type === 'eXIf' || !KNOWN.has(type)) {
+		} else {
 			const text = await readable(own);
 			if (text) extras.push({ kind: 'text', where: type, title: '', text });
 			else if (type !== 'eXIf') extras.push({ kind: 'piece', where: type, at: at + 8, length });
@@ -98,11 +108,12 @@ async function lookPng(bytes: Uint8Array, png: Png): Promise<{ extras: Extra[]; 
 	return { extras, ...(fits && { raster: readRaster(data, fixed, palette && pieceData(bytes, palette)) }) };
 }
 
-async function lookJpeg(bytes: Uint8Array): Promise<Extra[]> {
+async function lookJpeg(bytes: Uint8Array, room: Room): Promise<Extra[]> {
 	const extras: Extra[] = [];
 	for (const { marker, start, end } of jpegSegments(bytes).segments) {
 		const own = bytes.subarray(start + 4, end);
 		if (marker === 0xfe) {
+			if (!room()) break;
 			const text = (await readable(own, 3)) || latin(own.filter((byte) => byte > 31));
 			if (text.trim()) extras.push({ kind: 'text', where: 'COM', title: '', text });
 			continue;
@@ -111,13 +122,14 @@ async function lookJpeg(bytes: Uint8Array): Promise<Extra[]> {
 		const name = latin(own.subarray(0, 40)).split('\0')[0]!;
 		// How the picture is stored, and its colours.
 		if (/^(JFIF|JFXX|ICC_PROFILE|MPF|Adobe|http:\/\/ns\.adobe\.com\/xmp\/extension\/)$/.test(name)) continue;
+		if (!room()) break;
 		const text = await readable(startsWithAscii(own, 0, 'Exif\0\0') ? own.subarray(6) : own.subarray(name.length));
 		if (text) extras.push({ kind: 'text', where: `APP${marker - 0xe0}`, title: name.slice(0, 40), text });
 	}
 	return extras;
 }
 
-function lookGif(bytes: Uint8Array): Extra[] {
+function lookGif(bytes: Uint8Array, room: Room): Extra[] {
 	const extras: Extra[] = [];
 	const colours = (flags: number) => (flags & 0x80 ? 6 << (flags & 7) : 0);
 	let p = 13 + colours(bytes[10] ?? 0);
@@ -134,7 +146,9 @@ function lookGif(bytes: Uint8Array): Extra[] {
 		if (kind === 0x21) {
 			const type = bytes[p++];
 			const own = blocks();
-			if (type === 0xfe || type === 1) extras.push({ kind: 'text', where: type === 1 ? 'Plain Text' : 'Comment', title: '', text: latin(own) });
+			if (type !== 0xfe && type !== 1) continue;
+			if (!room()) break;
+			extras.push({ kind: 'text', where: type === 1 ? 'Plain Text' : 'Comment', title: '', text: latin(own) });
 		} else if (kind === 0x2c) {
 			p += 10 + colours(bytes[p + 8] ?? 0);
 			blocks();
@@ -143,7 +157,7 @@ function lookGif(bytes: Uint8Array): Extra[] {
 	return extras;
 }
 
-async function lookWebp(bytes: Uint8Array): Promise<Extra[]> {
+async function lookWebp(bytes: Uint8Array, room: Room): Promise<Extra[]> {
 	const extras: Extra[] = [];
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	for (let p = 12; p + 8 <= bytes.length; ) {
@@ -151,6 +165,7 @@ async function lookWebp(bytes: Uint8Array): Promise<Extra[]> {
 		const length = view.getUint32(p + 4, true);
 		if (!/^[\x20-\x7e]{4}$/.test(type)) break;
 		if (!['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP'].includes(type)) {
+			if (!room()) break;
 			const own = bytes.subarray(p + 8, p + 8 + length);
 			const text = await readable(own);
 			if (text) extras.push({ kind: 'text', where: type.trim(), title: '', text });
@@ -207,15 +222,20 @@ export async function lookInto(bytes: Uint8Array<ArrayBuffer>): Promise<Looked> 
 
 	let extras: Extra[] = [];
 	let raster: Raster | undefined;
-	if (png) ({ extras, raster } = await lookPng(bytes, png));
-	else if (format === 'JPEG') extras = await lookJpeg(bytes);
-	else if (format === 'GIF') extras = lookGif(bytes);
-	else if (format === 'WebP') extras = await lookWebp(bytes);
+	let looked = 0;
+	const room = () => ++looked <= PIECES_MOST;
+	if (png) ({ extras, raster } = await lookPng(bytes, png, room));
+	else if (format === 'JPEG') extras = await lookJpeg(bytes, room);
+	else if (format === 'GIF') extras = lookGif(bytes, room);
+	else if (format === 'WebP') extras = await lookWebp(bytes, room);
 	else if (format === 'BMP') ({ extras, raster } = lookBmp(bytes));
 
 	// Small previews and colour tables belong to photos. Anything else that's whole doesn't.
 	const inside = parts.filter(({ at, sort, depth, name }) => at > 0 && at < end && depth === 1 && sort !== 'rest' && !(format !== 'PNG' && ['JPEG', 'TIFF'].includes(name)));
-	for (const { at, length, name, ext } of inside) extras.push({ kind: 'inside', at, length, name, ext });
+	for (const { at, length, name, ext } of inside) {
+		if (!room()) break;
+		extras.push({ kind: 'inside', at, length, name, ext });
+	}
 	if (end < bytes.length && bytes.subarray(end).some((byte) => byte)) {
 		const first = parts.find(({ at, sort }) => at >= end && sort !== 'rest');
 		// Unless the known file starts right away, what's in front of it counts as well.
@@ -226,6 +246,13 @@ export async function lookInto(bytes: Uint8Array<ArrayBuffer>): Promise<Looked> 
 	extras = extras.filter((extra) => extra.kind !== 'text' || /[^\s\x00-\x1f]/.test(extra.text));
 	const skip = packedParts(bytes, format, png).map(([from, to]) => [from, Math.min(to, end)] as const);
 	const found = await strings(blob, 6);
-	const words = [...found.text.entries()].map(([i, text]) => ({ at: found.at[i]!, text })).filter(({ at }) => !skip.some(([from, to]) => at >= from && at < to));
-	return { format, extras, words: words.slice(0, WORDS_MOST), ...(raster && { raster }) };
+	const words: Looked['words'] = [];
+	// Both are in the order of their places.
+	let next = 0;
+	for (let i = 0; i < found.text.length && words.length < WORDS_MOST; i++) {
+		const at = found.at[i]!;
+		while (next < skip.length && skip[next]![1] <= at) next++;
+		if (next === skip.length || at < skip[next]![0]) words.push({ at, text: found.text[i]! });
+	}
+	return { format, extras, more: looked > PIECES_MOST, words, ...(raster && { raster }) };
 }
