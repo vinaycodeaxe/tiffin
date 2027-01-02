@@ -46,7 +46,7 @@ const related: Record<string, string[]> = {
 	'security.file-type': ['security.checksum', 'security.hex', 'security.yara', 'security.scrub', 'security.spreadsheet', 'image.exif', 'security.apk', 'security.macros'],
 	'security.text-redactor': ['security.mask', 'pdf.redact', 'security.clean-link', 'pdf.to-text', 'image.screenshot', 'security.privacy-ctf'],
 	'security.privacy-ctf': ['security.practice-lab', 'security.cipher', 'image.screenshot', 'security.spreadsheet', 'security.text-redactor', 'media.visualiser', 'data.ctf-results'],
-	'security.clean-link': ['dev.url', 'security.har', 'security.text-redactor', 'security.mask'],
+	'security.clean-link': ['security.link-check', 'dev.url', 'security.har', 'security.text-redactor', 'security.mask'],
 	'security.har': ['security.headers', 'security.secrets', 'security.clean-link', 'security.text-redactor', 'dev.curl', 'security.mask'],
 	'security.pcap': ['security.nmap', 'security.evtx', 'security.har', 'security.certificate'],
 	'security.nmap': ['security.pcap', 'security.server-log', 'security.certificate', 'dev.format'],
@@ -119,7 +119,7 @@ const related: Record<string, string[]> = {
 	'utility.timer': ['calc.duration', 'calc.pace', 'media.metronome', 'utility.wheel', 'text.typing', 'utility.flashcards'],
 	'utility.draw': ['utility.wheel', 'calc.statistics', 'text.list', 'calc.integers', 'utility.word-search'],
 	'utility.wheel': ['utility.draw', 'utility.timer', 'text.list', 'text.clean'],
-	'utility.qr': ['utility.barcode', 'utility.invoice', 'image.to-svg', 'image.svg-to-png', 'data.contacts', 'utility.email-signature'],
+	'utility.qr': ['utility.barcode', 'security.link-check', 'utility.invoice', 'image.to-svg', 'image.svg-to-png', 'data.contacts', 'utility.email-signature'],
 	'utility.paper': ['utility.word-search', 'utility.flashcards', 'pdf.layout', 'pdf.nup'],
 	'utility.word-search': ['utility.flashcards', 'utility.paper', 'utility.certificates', 'utility.draw', 'text.list'],
 	'utility.certificates': ['data.csv-studio', 'utility.flashcards', 'utility.word-search', 'image.social-card', 'pdf.edit-sign'],
@@ -252,7 +252,7 @@ const related: Record<string, string[]> = {
 	'text.styled': ['text.unicode', 'text.case', 'text.caption', 'text.placeholder', 'dev.font-specimen'],
 	'text.caption': ['text.thread', 'text.styled', 'text.count', 'text.list'],
 	'text.placeholder': ['text.count', 'text.styled', 'text.markdown', 'data.sample-data'],
-	'text.list': ['text.repetition', 'text.clean', 'text.caption', 'text.markdown'],
+	'text.list': ['text.clean', 'security.link-check', 'text.repetition', 'text.caption', 'text.markdown'],
 	'text.clean': ['text.case', 'text.list', 'text.repetition', 'text.unicode'],
 	'text.case': ['text.styled', 'text.clean', 'text.unicode', 'text.caption'],
 	'text.markdown': ['office.to-markdown', 'text.count', 'text.repetition', 'text.list', 'text.placeholder', 'text.handwriting'],
@@ -267,7 +267,14 @@ const related: Record<string, string[]> = {
 	'security.make-certificate': ['security.certificate', 'security.ssh-key', 'security.headers', 'security.password', 'security.note'],
 	'security.ssh-key': ['security.make-certificate', 'security.secrets', 'security.password', 'security.note'],
 	'security.practice-lab': ['security.cipher', 'security.privacy-ctf', 'dev.jwt', 'data.sql', 'security.certificate', 'security.har'],
-	'security.cipher': ['security.practice-lab', 'dev.codec', 'security.note', 'security.privacy-ctf']
+	'security.cipher': ['security.practice-lab', 'dev.codec', 'security.note', 'security.privacy-ctf'],
+	'dev.chmod': ['dev.cron', 'dev.regex', 'dev.curl', 'dev.gitignore', 'security.certificate'],
+	'security.fingerprint': ['dev.browser', 'security.clean-link', 'utility.screen-test', 'security.har'],
+	'security.cvss': ['security.certificate', 'security.har', 'security.link-check', 'security.subnet'],
+	'security.subnet': ['dev.base', 'dev.curl', 'security.certificate', 'dev.url'],
+	'security.password': ['security.password-check', 'security.totp', 'security.note', 'security.encrypt'],
+	'security.password-check': ['security.password', 'security.totp', 'security.link-check', 'security.encrypt'],
+	'security.link-check': ['utility.qr', 'archive.email', 'security.clean-link', 'image.ocr']
 };
 
 function guideLink(id: string, locale?: ToolLocale) {

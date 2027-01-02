@@ -1,18 +1,7 @@
 import words from './eff-wordlist.txt?raw';
-import { phrase, type UiMessage } from '@tiffin/core';
+import { randomInt } from './random';
 
 const LIST = words.split('\n').map((w) => w.trim()).filter(Boolean);
-
-/** Unbiased random integer in [0, max) from the OS CSPRNG (rejection sampling). */
-export function randomInt(max: number): number {
-	if (max <= 0 || max > 2 ** 32) throw new RangeError('max out of range');
-	const limit = Math.floor(2 ** 32 / max) * max;
-	const buf = new Uint32Array(1);
-	for (;;) {
-		crypto.getRandomValues(buf);
-		if (buf[0]! < limit) return buf[0]! % max;
-	}
-}
 
 export const SETS = {
 	lower: 'abcdefghijklmnopqrstuvwxyz',
@@ -73,26 +62,3 @@ export function generatePassphrase(o: PassphraseOptions): { value: string; bits:
 }
 
 export const WORDLIST_SIZE = LIST.length;
-
-/** Crack-time estimate for a typed password (zxcvbn-ts, loaded on demand). */
-export async function strength(password: string): Promise<{ score: 0 | 1 | 2 | 3 | 4; crackTime: string; estimate: UiMessage; warning: string; suggestions: string[] }> {
-	const [{ ZxcvbnFactory }, common, en] = await Promise.all([
-		import('@zxcvbn-ts/core'),
-		import('@zxcvbn-ts/language-common'),
-		import('@zxcvbn-ts/language-en')
-	]);
-	const zxcvbn = new ZxcvbnFactory({
-		dictionary: { ...common.dictionary, ...en.dictionary },
-		graphs: common.adjacencyGraphs,
-		translations: en.translations
-	});
-	const r = zxcvbn.check(password);
-	const { base, display } = r.crackTimes.offlineSlowHashingXPerSecond;
-	return {
-		score: r.score,
-		crackTime: display,
-		estimate: base === null ? display : phrase(display.replace(String(base), '{base}'), { base }),
-		warning: r.feedback.warning ?? '',
-		suggestions: r.feedback.suggestions
-	};
-}

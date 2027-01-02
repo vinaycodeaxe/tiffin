@@ -114,10 +114,12 @@ test('reviews only selected note categories, revokes exports and rejects bad fil
 	const pick = (buffer: Buffer) =>
 		input.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer });
 	await pick(Buffer.from(notes));
-	await expect(list).toHaveValue('#Sun');
-	await page.getByLabel('Web links', { exact: true }).check();
-	await page.getByLabel('Email addresses', { exact: true }).check();
-	const expected = '#Sun\nhello@example.test\nhttps://example.test/sky';
+	await expect(list).toHaveValue(
+		'hello@example.test\nhttps://example.test/sky\nhttps://example.test/sky?draft=1'
+	);
+	await page.getByLabel('Web links', { exact: true }).uncheck();
+	await page.getByLabel('Hashtags', { exact: true }).check();
+	const expected = '#Sun\nhello@example.test';
 	await expect(list).toHaveValue(expected);
 	await expect(page.getByText(/Duplicates removed: 1/)).toBeVisible();
 	await accessibleStudio(page);
@@ -128,9 +130,75 @@ test('reviews only selected note categories, revokes exports and rejects bad fil
 	await page.getByRole('button', { name: 'Clear', exact: true }).click();
 	await expect(list).toHaveValue('');
 	expect(await active()).toBe(0);
-	await pick(Buffer.alloc(64_001, 65));
-	await expect(page.getByRole('alert')).toContainText('64 KB');
+	await pick(Buffer.alloc(1_000_001, 65));
+	await expect(page.getByRole('alert')).toContainText('1000 KB');
 	await pick(Buffer.from([0xff, 0xff]));
 	await expect(page.getByRole('alert')).toContainText('UTF-8');
 	await expect(page.getByRole('button', { name: 'Download TXT' })).toHaveCount(0);
+});
+
+test('collects addresses, hashes and CVE numbers, and writes addresses safely @smoke', async ({
+	page
+}) => {
+	await page.goto('tools/text-list-extractor');
+	const clipboard = await captureClipboard(page);
+	const list = page.getByLabel('Unique items', { exact: true });
+	await page.getByRole('button', { name: 'Try a sample' }).click();
+	// There's no phone number in the sample.
+	for (const kind of ['IP addresses', 'Domains', 'File hashes', 'CVE numbers', 'Phone numbers'])
+		await page.getByLabel(kind, { exact: true }).check();
+	await expect(list).toHaveValue(
+		[
+			'billing@parcel-fee.example.net',
+			'parcel-fee.example.net',
+			'https://parcel-fee.example.net/pay?id=4471',
+			'203.0.113.7',
+			'2001:db8::7',
+			'login.parcel-fee.example.net',
+			'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+			'CVE-2014-0160',
+			'security@example.org',
+			'example.org',
+			'https://example.org/report#phishing'
+		].join('\n')
+	);
+	await accessibleStudio(page);
+	await page.getByLabel('Write addresses so that nobody opens them by accident').check();
+	await page.getByRole('button', { name: 'Copy result' }).click();
+	const safe = (await clipboard())!;
+	expect(safe.split('\n').slice(0, 4)).toEqual([
+		'billing[@]parcel-fee[.]example[.]net',
+		'parcel-fee[.]example[.]net',
+		'hxxps://parcel-fee[.]example[.]net/pay?id=4471',
+		'203[.]0[.]113[.]7'
+	]);
+	// And back: a list like that is read like ordinary addresses.
+	await page.getByLabel('Your notes').fill(safe);
+	await page.getByLabel('Write addresses so that nobody opens them by accident').uncheck();
+	await expect(list).toHaveValue(/^billing@parcel-fee\.example\.net\n.*\nhttps:\/\/parcel-fee/);
+
+	// Part of a page brings the addresses behind its links along. Cells of a spreadsheet also come as a picture.
+	const paste = (types: Record<string, string>, isPicture = false) =>
+		page.getByLabel('Your notes').evaluate(
+			(el: HTMLTextAreaElement, [types, isPicture]) => {
+				el.select();
+				const clipboardData = new DataTransfer();
+				for (const [type, data] of Object.entries(types)) clipboardData.setData(type, data);
+				if (isPicture) clipboardData.items.add(new File(['x'], 'image.png', { type: 'image/png' }));
+				const event = new ClipboardEvent('paste', {
+					clipboardData,
+					bubbles: true,
+					cancelable: true
+				});
+				return el.dispatchEvent(event);
+			},
+			[types, isPicture] as const
+		);
+	await page.getByLabel('Domains', { exact: true }).uncheck();
+	const html =
+		'<p>See <a href="https://example.org/a?b=1&amp;c=2">our page</a> or <a href="mailto:asha@example.com?subject=Hi">write</a></p>';
+	expect(await paste({ 'text/html': html, 'text/plain': 'See our page or write' })).toBe(false);
+	await expect(list).toHaveValue('https://example.org/a?b=1&c=2\nasha@example.com');
+	expect(await paste({ 'text/plain': 'asha@example.com\t12' }, true)).toBe(true);
+	await expect(page.getByRole('alert')).toHaveCount(0);
 });

@@ -189,10 +189,34 @@
 			use: 'Password strength'
 		},
 		{
+			name: 'Wikidata',
+			by: 'Wikidata contributors',
+			license: 'CC0-1.0',
+			use: 'Password strength'
+		},
+		{
 			name: 'EFF Large Wordlist',
 			by: 'Electronic Frontier Foundation',
 			license: 'CC-BY-3.0-US',
 			use: 'Passphrases'
+		},
+		{
+			name: 'tldts & Public Suffix List',
+			by: 'Thomas Parisot, Rémi Berson & Mozilla',
+			license: 'MIT / MPL-2.0',
+			use: 'Phishing link checker'
+		},
+		{
+			name: 'Unicode confusables',
+			by: 'Unicode, Inc.',
+			license: 'Unicode-3.0',
+			use: 'Phishing link checker'
+		},
+		{
+			name: 'CVSS v4.0 calculator',
+			by: 'FIRST.Org, Inc., Red Hat & contributors',
+			license: 'BSD-2-Clause',
+			use: 'CVSS calculator'
 		},
 		{ name: 'Geist & Geist Mono', by: 'Vercel', license: 'OFL-1.1', use: 'Interface type' },
 		{

@@ -1,5 +1,4 @@
 import { ToolError, uiLabel } from '@tiffin/core';
-import { findPii } from './pii';
 import { segmenter, splitWords } from './text';
 
 export const writingBytes = 64_000;
@@ -150,42 +149,4 @@ export function placeholderCopy(words: number, paragraphs: number) {
 		if (left) lines.push(endings[left]!);
 		return lines.join(' ');
 	}).join('\n\n');
-}
-
-export const noteCategories = [uiLabel('Hashtags'), 'Email addresses', uiLabel('Web links'), 'ISO dates'] as const;
-export type NoteCategory = (typeof noteCategories)[number];
-
-function linkKey(value: string) {
-	if (!/^https?:\/\/[^/]/i.test(value) || /[@?#\\\p{C}]/u.test(value)) return;
-	try {
-		const url = new URL(value);
-		if (!url.username && !url.password) return url.href;
-	} catch (e) {
-		if (!(e instanceof TypeError)) throw e;
-	}
-}
-
-/** Match complete note items only. In particular, never treat URL user info as an email address. */
-export function noteList(text: string, categories: NoteCategory[]) {
-	const unique = new Map<string, string>();
-	let duplicates = 0;
-	for (const token of text.matchAll(/\S+/gu)) {
-		if (token[0].length > 2048) continue;
-		const value = token[0].replace(/^[(<["']+|[)>\].,;:!"']+$/g, '');
-		let key: string | undefined;
-		if (/^#[\p{L}\p{N}][\p{L}\p{M}\p{N}_]*$/u.test(value) && categories.includes(uiLabel('Hashtags'))) {
-			key = value.normalize('NFC').toLowerCase();
-		} else if (value.includes('://')) {
-			if (categories.includes(uiLabel('Web links'))) key = linkKey(value);
-		} else if (value.includes('@') && categories.includes('Email addresses')) {
-			if (findPii(value, { emails: true })[0]?.text === value) key = value.toLowerCase();
-		} else if (/^\d{4}-\d{2}-\d{2}$/.test(value) && categories.includes('ISO dates')) {
-			const date = new Date(value);
-			if (Number.isFinite(date.getTime()) && date.toISOString().startsWith(value)) key = value;
-		}
-		if (!key) continue;
-		if (unique.has(key)) duplicates++;
-		else unique.set(key, value);
-	}
-	return { items: [...unique.values()], duplicates };
 }
