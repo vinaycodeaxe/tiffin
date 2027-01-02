@@ -82,7 +82,7 @@
 			list: checks.filter((c) => !c.weight && c.state === 'good')
 		},
 		{
-			title: uiLabel('Good to know: {count}'),
+			title: uiLabel('Worth knowing: {count}'),
 			list: checks.filter((c) => !c.weight && c.state !== 'good')
 		}
 	]);

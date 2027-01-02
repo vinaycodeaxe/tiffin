@@ -1,20 +1,15 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import { zipOf, type Made, type MadeFile } from '@tiffin/tools/security/pki/order';
+	import type { Made } from '@tiffin/tools/security/pki/order';
 	import { devices, TLS_SERVERS } from '@tiffin/tools/security/pki/use';
-	import { makeFile } from '@tiffin/tools/lib/util';
 	import Button from '#lib/ui/Button.svelte';
-	import Chip from '#lib/ui/Chip.svelte';
-	import CopyButton from '#lib/ui/CopyButton.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
-	import { studioDownloads } from '../downloads';
 	import Code from './Code.svelte';
+	import MadeFiles from './MadeFiles.svelte';
 	import Pfx from './Pfx.svelte';
 
 	let { made, onback, onclear }: { made: Made; onback: () => void; onclear: () => void } = $props();
 
-	const downloads = studioDownloads();
 	let server = $state(TLS_SERVERS[0]!.id);
 	let device = $state('windows');
 
@@ -43,11 +38,6 @@
 
 	const and = (endings: string[]) =>
 		new Intl.ListFormat(language.current).format(endings.map((e) => `${made.file}.${e}`));
-	const icon = (f: MadeFile) =>
-		f.secret ? 'key-round' : f.name.endsWith('.csr') ? 'file-text' : 'file-badge';
-	const save = (f: MadeFile) => downloads.save(makeFile(f.name, f.type, f.text));
-	const saveAll = async () =>
-		downloads.save(makeFile(`${made.file}.zip`, 'application/zip', await zipOf(made)));
 </script>
 
 {#snippet onServer()}
@@ -94,41 +84,7 @@
 				<Button size="sm" variant="ghost" icon="trash" onclick={onclear}>{tr('Clear')}</Button>
 			</div>
 		</div>
-		<p>{tr('Save them now. They’re gone when you leave this page.')}</p>
-		<ul class="files">
-			{#each made.files as f (f.name)}
-				<li>
-					<span class="sign"><Icon name={icon(f)} size={20} /></span>
-					<div class="what">
-						<p>
-							<strong class="mono" dir="ltr">{f.name}</strong>
-							{#if f.secret}<Chip tone="warning">{tr('Keep it secret')}</Chip>{/if}
-						</p>
-						<p class="hint">{tr(f.use)}</p>
-					</div>
-					<div class="row">
-						<Button
-							size="sm"
-							icon="download"
-							aria-label={tr('Download {name}', { name: f.name })}
-							onclick={() => save(f)}
-						>
-							{tr('Download')}
-						</Button>
-						<CopyButton
-							text={f.text}
-							variant="ghost"
-							ariaLabel={tr('Copy {label}', { label: f.name })}
-						/>
-					</div>
-				</li>
-			{/each}
-		</ul>
-		<div class="row">
-			<Button variant="primary" icon="download" onclick={saveAll}>
-				{tr('Download all as ZIP')}
-			</Button>
-		</div>
+		<MadeFiles files={made.files} zip={made.file} />
 		{#if made.fingerprints}
 			<dl>
 				<div>
@@ -217,48 +173,6 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-4);
 	}
-	.files,
-	.steps {
-		display: grid;
-		gap: var(--s-2);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.files li {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		align-items: center;
-		gap: var(--s-2) var(--s-3);
-		padding: var(--s-3);
-		border: 1px solid var(--line);
-		border-radius: var(--r-input);
-	}
-	.sign {
-		align-self: start;
-		color: var(--muted);
-	}
-	.what p:first-child {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--s-1) var(--s-2);
-	}
-	.what strong {
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	.files .row {
-		grid-column: 2;
-	}
-	@media (width >= 720px) {
-		.files li {
-			grid-template-columns: auto minmax(0, 1fr) auto;
-		}
-		.files .row {
-			grid-column: auto;
-		}
-	}
 	dl {
 		display: grid;
 		gap: var(--s-2);
@@ -273,7 +187,11 @@
 		overflow-wrap: anywhere;
 	}
 	.steps {
+		display: grid;
 		gap: var(--s-6);
+		margin: 0;
+		padding: 0;
+		list-style: none;
 		counter-reset: step;
 	}
 	.steps li {

@@ -77,3 +77,28 @@ export const makeCertificate = defineTool({
 		]
 	}
 });
+
+export const sshKey = defineTool({
+	...studio,
+	id: 'security.ssh-key',
+	title: 'SSH key generator',
+	summary: 'Make an SSH key with its files for OpenSSH and PuTTY, or look for weak and double keys in the ones that you have.',
+	keywords: ['ssh-keygen', 'ssh keygen online', 'ed25519 key', 'rsa 4096', 'ppk to pem', 'ppk to openssh', 'putty key', 'puttygen', 'openssh private key', 'authorized_keys', 'known_hosts', 'ssh fingerprint', 'public key from private key', 'github ssh key', 'gitlab ssh key', 'id_rsa', 'id_ed25519', 'ssh passphrase'],
+	icon: 'key-square',
+	accepts: ['application/x-pem-file'],
+	maxFiles: 50,
+	produces: ['text/plain', 'text/csv'],
+	params: [],
+	ui: 'ssh-key',
+	seo: {
+		title: 'SSH key generator: Ed25519, RSA and PuTTY .ppk',
+		answer: 'Make an Ed25519, RSA or ECDSA key pair for SSH, with the files for OpenSSH and PuTTY and the steps for your server. Or open authorized_keys, known_hosts or a private key to see the type, the fingerprint and what is weak. The keys never leave your device.',
+		steps: ['Choose the kind of key, and a passphrase if you want one.', 'Save the files, and put them where SSH looks for them.', 'Give the public key to your server, GitHub or GitLab.'],
+		limits: ['Keys for security keys such as a YubiKey can only be made with that device.', 'DSA keys aren’t made, as OpenSSH no longer knows them. Private keys with the ChaCha20 cipher can’t be opened.', 'It reads up to 20,000 keys and 5 MB at a time.'],
+		faq: [
+			{ q: 'Ed25519 or RSA?', a: 'Ed25519. It’s shorter, faster and at least as strong as RSA with 3072 bits. Take RSA with 4096 bits only for old servers and devices that don’t know Ed25519.' },
+			{ q: 'How do I turn a .ppk file into an OpenSSH key?', a: 'Add the file under “Look at keys that you have”, and enter its passphrase if it has one. Then choose OpenSSH under “Save it in another form”. It works the other way round, too.' },
+			{ q: 'Is it safe to make an SSH key in a browser?', a: 'The browser makes it with the random numbers of your system, and nothing is sent. With ssh-keygen, which most computers have, you don’t even need to move the files. The result shows the command.' }
+		]
+	}
+});
