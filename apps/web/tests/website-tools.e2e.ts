@@ -1,6 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { captureClipboard, downloaded, expect, test } from './fixtures';
+import { captureClipboard, downloaded, expect, makeZip, test } from './fixtures';
 import { baseURL, hostHeaders } from './hosting';
 import { layout, nothingStored } from './layout';
 
@@ -94,5 +96,158 @@ Content-Type: text/html
 		await expect(
 			page.getByText('This allows only WebAssembly, not text as code.').first()
 		).toBeVisible();
+	});
+});
+
+test.describe('secret scanner', () => {
+	/** Random-looking signs. The key is put together here, so that no scanner stumbles over this file. */
+	const signs = (count: number, seed: number) =>
+		Array.from(
+			{ length: count },
+			(_, i) => 'k7QxZ2mW9rTbV4nHc8PsJ6yLfD3gRa5'[(i * i + seed * (i + 3)) % 31]
+		).join('');
+	const key = (n: number) => `glpat-${signs(20, n)}`;
+	const folder = (page: Page) => page.getByTestId('folder');
+
+	test('shows what is in the sample, masked until somebody wants to see it @smoke', async ({
+		page
+	}) => {
+		await page.goto('tools/secret-scanner');
+		await layout(page);
+		await button(page, 'Try a sample').click();
+		await expect(page.getByRole('heading', { name: 'Secrets found: 6' })).toBeVisible();
+		await expect(page.locator('.report')).toBeFocused();
+		const stripe = page.getByRole('listitem').filter({ hasText: 'stripe-access-token' });
+		await expect(stripe).toContainText('shop/src/payments.js:4');
+		await expect(stripe).toContainText("new Stripe('sk_live_•••••')");
+		await expect(page.getByText('Only in old versions')).toHaveCount(2);
+		await expect(page.getByText(/^commit [0-9a-f]{10}, 2025-03-03$/)).toHaveCount(2);
+		await layout(page);
+		await stripe.getByRole('button', { name: 'Show', exact: true }).click();
+		const shown = await stripe.locator('mark').innerText();
+		expect(shown).toMatch(/^sk_live_\w{24}$/);
+		for (const name of ['CSV', 'JSON', 'SARIF']) {
+			const report = await save(page, `Download ${name}`);
+			expect(report.name).toBe(`secrets.${name.toLowerCase()}`);
+			expect(report.text).toContain('shop/src/payments.js');
+			expect(report.text).not.toContain(shown.slice(8));
+		}
+		await stripe.getByRole('button', { name: 'Hide', exact: true }).click();
+		await expect(stripe).not.toContainText(shown);
+		await nothingStored(page, /sk_live_|payments\.js/);
+		await button(page, 'Start over').click();
+		await expect(button(page, 'Choose folder')).toBeFocused();
+	});
+
+	test('reads a folder and the history in its .git', async ({ page, browserName }, info) => {
+		const root = info.outputPath('shop');
+		const git = (...args: string[]) =>
+			execFileSync(
+				'git',
+				[
+					'-C',
+					root,
+					'-c',
+					'user.name=A',
+					'-c',
+					'user.email=a@a.example',
+					'-c',
+					'commit.gpgsign=false',
+					...args
+				],
+				{ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } }
+			);
+		mkdirSync(`${root}/node_modules/a`, { recursive: true });
+		git('init', '-q');
+		writeFileSync(`${root}/.gitignore`, 'node_modules\n');
+		writeFileSync(`${root}/old.js`, `const token = '${key(1)}';\n`);
+		git('add', '-A');
+		git('commit', '-q', '-m', 'one');
+		rmSync(`${root}/old.js`);
+		writeFileSync(`${root}/new.js`, `\nconst token = '${key(2)}';\n`);
+		git('add', '-A');
+		git('commit', '-q', '-m', 'two');
+		git('gc', '-q');
+		writeFileSync(`${root}/node_modules/a/index.js`, `'${key(3)}'`);
+
+		await page.goto('tools/secret-scanner');
+		const all = page.getByRole('heading', { name: 'Secrets found: 2' });
+		const note = page.getByText(/Safari leaves them out/);
+		await folder(page).setInputFiles(root);
+		await expect(page.getByText('shop/new.js:2', { exact: true })).toBeVisible();
+		if (browserName === 'webkit') {
+			await expect(note).toBeVisible();
+			await button(page, 'Start over').click();
+			const files = readdirSync(root, { recursive: true, withFileTypes: true })
+				.filter((e) => e.isFile())
+				.map((e) => join(e.parentPath, e.name));
+			await page
+				.getByRole('main')
+				.locator('input[type=file]')
+				.first()
+				.setInputFiles({
+					name: 'shop.zip',
+					mimeType: 'application/zip',
+					buffer: makeZip(
+						Object.fromEntries(
+							files.map((file) => [`shop/${file.slice(root.length + 1)}`, readFileSync(file)])
+						)
+					)
+				});
+		}
+		await expect(all).toBeVisible();
+		await expect(note).toHaveCount(0);
+		const old = page.getByRole('listitem').filter({ hasText: 'shop/old.js:1' });
+		await expect(old.first()).toContainText('Only in old versions');
+	});
+
+	test('reads a folder that the browser hands over, a ZIP and pasted code', async ({
+		page,
+		browserName
+	}) => {
+		await page.goto('tools/secret-scanner');
+		if (browserName === 'chromium') {
+			// Stands in for the browser's own window, with a folder that only this page has.
+			await page.evaluate(async (text) => {
+				const root = await navigator.storage.getDirectory();
+				const write = async (path: string, content: string) => {
+					let at = await root.getDirectoryHandle('shop', { create: true });
+					const parts = path.split('/');
+					for (const name of parts.slice(0, -1))
+						at = await at.getDirectoryHandle(name, { create: true });
+					const out = await (
+						await at.getFileHandle(parts.at(-1)!, { create: true })
+					).createWritable();
+					await out.write(content);
+					await out.close();
+				};
+				await write('src/a.js', `const a = '${text}';`);
+				await write('node_modules/b/b.js', `const b = '${text}2';`);
+				Object.assign(window, { showDirectoryPicker: () => root.getDirectoryHandle('shop') });
+			}, key(4));
+			await button(page, 'Choose folder').click();
+			await expect(page.getByText('shop/src/a.js:1')).toBeVisible();
+			await expect(page.getByRole('heading', { name: 'Secrets found: 1' })).toBeVisible();
+			await button(page, 'Start over').click();
+		}
+		const files = page.getByRole('main').locator('input[type=file]').first();
+		await files.setInputFiles({
+			name: 'code.zip',
+			mimeType: 'application/zip',
+			buffer: makeZip({ 'x/.env': `TOKEN=${key(5)}\n`, 'x/a.png': key(6) })
+		});
+		await expect(page.getByText('x/.env:1')).toBeVisible();
+		await button(page, 'Start over').click();
+		await files.setInputFiles({
+			name: 'broken.zip',
+			mimeType: 'application/zip',
+			buffer: Buffer.from('PK')
+		});
+		await expect(page.getByRole('alert')).toContainText('broken.zip');
+
+		await page.getByLabel('Code', { exact: true }).fill('const password = process.env.PASSWORD;');
+		await button(page, 'Check the code').click();
+		await expect(page.getByRole('heading', { name: 'No known secrets found' })).toBeVisible();
+		await expect(page.getByText(/That doesn’t prove/)).toBeVisible();
 	});
 });

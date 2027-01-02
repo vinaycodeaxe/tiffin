@@ -62,6 +62,7 @@ const related: Record<string, string[]> = {
 	'security.clean-link': ['dev.url', 'security.har', 'security.text-redactor', 'security.mask'],
 	'security.har': [
 		'security.headers',
+		'security.secrets',
 		'security.clean-link',
 		'security.text-redactor',
 		'dev.curl',
@@ -74,6 +75,7 @@ const related: Record<string, string[]> = {
 		'dev.jwt',
 		'dev.base64'
 	],
+	'security.secrets': ['dev.gitignore', 'security.har', 'security.headers', 'dev.jwt'],
 	'security.headers': ['security.certificate', 'security.har', 'dev.curl', 'dev.jwt'],
 	'dev.curl': ['security.headers', 'security.har', 'dev.query', 'dev.format', 'dev.jwt', 'dev.url'],
 	'text.notepad': ['security.note', 'text.grammar', 'text.markdown', 'text.count'],
@@ -960,7 +962,7 @@ const related: Record<string, string[]> = {
 	'dev.diff': ['office.compare-word', 'dev.change', 'dev.gitignore', 'dev.semver', 'dev.format'],
 	'dev.semver': ['dev.change', 'dev.diff', 'dev.gitignore', 'dev.json-types'],
 	'dev.change': ['dev.diff', 'dev.semver', 'dev.gitignore', 'text.case'],
-	'dev.gitignore': ['dev.diff', 'dev.change', 'dev.semver', 'text.clean'],
+	'dev.gitignore': ['security.secrets', 'dev.diff', 'dev.change', 'dev.semver', 'text.clean'],
 	'dev.url': ['dev.query', 'dev.codec', 'security.clean-link', 'dev.html'],
 	'dev.query': ['dev.url', 'dev.curl', 'security.clean-link', 'dev.codec', 'dev.browser'],
 	'dev.codec': ['dev.query', 'dev.base', 'dev.format', 'dev.uuid', 'text.unicode'],

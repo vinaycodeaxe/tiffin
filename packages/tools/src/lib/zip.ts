@@ -41,9 +41,13 @@ export function scanZip(bytes: Uint8Array): ZipEntryInfo[] | null {
 		count = u64(bytes, rec + 32);
 		offset = u64(bytes, rec + 48);
 	}
+	return readDirectory(bytes, offset, count);
+}
+
+/** The entries of the central directory that starts at `p`. Null when it's damaged. */
+export function readDirectory(bytes: Uint8Array, p: number, count: number): ZipEntryInfo[] | null {
 	const utf8 = new TextDecoder();
 	const out: ZipEntryInfo[] = [];
-	let p = offset;
 	for (let i = 0; i < count; i++) {
 		if (p + 46 > bytes.length || u32(bytes, p) !== 0x02014b50) return null;
 		const flags = u16(bytes, p + 8);
