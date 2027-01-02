@@ -157,3 +157,32 @@ export const fingerprint = defineTool({
 		]
 	}
 });
+
+export const chmod = defineTool({
+	id: 'dev.chmod',
+	version: 1,
+	title: 'Chmod calculator',
+	summary: 'File permissions as boxes, a number such as 755, letters and a chmod command.',
+	category: 'dev',
+	keywords: ['chmod', 'file permissions', 'linux permissions', 'unix permissions', 'chmod 755', 'chmod 777', 'chmod 644', 'chmod 600', 'rwx', 'rwxr-xr-x', 'octal permissions', 'permission denied', 'setuid', 'setgid', 'sticky bit', 'chmod +x', 'ls -l'],
+	icon: 'user-lock',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'chmod',
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Chmod calculator — 755, rwxr-xr-x and the command',
+		answer: 'Tick who may read, write or run a file, and get the number, the letters and the chmod command for Linux and macOS. Or type any of them, such as 755 or u+x, to see what it means. Risky permissions such as 777 are explained.',
+		steps: ['Choose whether it’s for a file or a folder.', 'Tick the boxes, or type a number, letters or a command.', 'Copy the command, and put the name of your file at its end.'],
+		limits: ['Commands work as on Linux. If a command doesn’t say whom it’s for, such as +w, the usual umask 022 is assumed.', 'On Linux, a number doesn’t take setuid and setgid away from a folder. For that, use chmod u-s,g-s.', 'It only makes the command. It doesn’t change any files.'],
+		faq: [
+			{ q: 'What does chmod 755 mean?', a: 'The owner may read, write and run the file, everybody else may only read and run it. Each digit is a sum: 4 for read, 2 for write, 1 for run.' },
+			{ q: 'Why shouldn’t I use chmod 777?', a: 'With it, every account on the computer can change the file, and so can any program that somebody took over. If something only works with 777, the file usually belongs to the wrong owner or group. Change that with chown.' },
+			{ q: 'What helps against “Permission denied”?', a: 'For a script, chmod u+x lets you run it. Otherwise check with ls -l who owns the file. You also need the right to run on every folder on the way to it.' }
+		]
+	}
+});

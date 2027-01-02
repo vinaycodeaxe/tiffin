@@ -27,6 +27,7 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	subnet: () => import('./security/Subnet.svelte'),
 	cvss: () => import('./security/Cvss.svelte'),
 	fingerprint: () => import('./security/Fingerprint.svelte'),
+	chmod: () => import('./dev/Chmod.svelte'),
 	'spreadsheet-privacy': () => import('./SpreadsheetPrivacyStudio.svelte'),
 	'mask-data': () => import('./DataMaskerStudio.svelte'),
 	'backup-integrity': () => import('./BackupStudio.svelte'),

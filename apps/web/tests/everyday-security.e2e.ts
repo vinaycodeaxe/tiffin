@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { captureClipboard, downloaded, expect, test } from './fixtures';
 import { layout, nothingStored } from './layout';
 import { narrow } from './publishing';
@@ -290,4 +290,60 @@ test('Browser fingerprint test reads everything on the device @smoke', async ({
 	await other.goto('tools/browser-fingerprint-test');
 	await expect(other.locator('.code')).toHaveText(first);
 	expect(elsewhere).toEqual([]);
+});
+
+test('Chmod calculator keeps boxes, number, letters and command together @smoke', async ({
+	page
+}) => {
+	await page.goto('tools/chmod-calculator');
+	await layout(page);
+	const [number, letters, command] = ['Number', 'Letters', 'Command'].map((name) =>
+		page.getByRole('textbox', { name, exact: true })
+	) as [Locator, Locator, Locator];
+	const box = (name: string) => page.getByRole('checkbox', { name });
+	const shows = async (...[a, b, c]: string[]) => {
+		await expect(number).toHaveValue(a!);
+		await expect(letters).toHaveValue(b!);
+		await expect(command).toHaveValue(c!);
+	};
+	await shows('755', 'rwxr-xr-x', 'chmod 755 file');
+	await box('Group Run').uncheck();
+	await shows('745', 'rwxr--r-x', 'chmod 745 file');
+
+	await number.fill('4777');
+	await shows('4777', 'rwsrwxrwx', 'chmod 4777 file');
+	await expect(box('setuid')).toBeChecked();
+	await expect(page.getByText('Risky.')).toHaveCount(2);
+	await number.fill('789');
+	await expect(page.getByRole('alert')).toContainText('digits from 0 to 7');
+	await expect(letters).toHaveValue('rwsrwxrwx');
+
+	// A line of ls -l also says that it's a folder.
+	await letters.fill('drwxrwxrwt  12 root  wheel  384 Jan  2 10:00 tmp');
+	await letters.blur();
+	await shows('1777', 'rwxrwxrwt', 'chmod 1777 folder');
+	await expect(page.getByRole('radio', { name: 'A folder' })).toBeChecked();
+	await expect(page.getByText('Risky.')).toHaveCount(0);
+
+	// Changes in letters start from what's there, however somebody types them.
+	await command.pressSequentially(' ');
+	await command.fill('');
+	await command.pressSequentially('chmod -R g-w,o= "My folder"');
+	await expect(page.getByText('It makes 750 out of 1777.')).toBeVisible();
+	await shows('750', 'rwxr-x---', 'chmod -R g-w,o= "My folder"');
+	await layout(page);
+	await box('Group Write').check();
+	await shows('770', 'rwxrwx---', 'chmod -R 770 "My folder"');
+	await expect(page.getByText('chmod -R ug=rwX,o= "My folder"', { exact: true })).toBeVisible();
+	const clipboard = await captureClipboard(page);
+	await button(page, 'Copy command').click();
+	expect(await clipboard()).toBe('chmod -R 770 "My folder"');
+
+	await expect(page).toHaveURL(/\?mode=770&kind=folder$/);
+	await page.reload();
+	await shows('770', 'rwxrwx---', 'chmod 770 folder');
+	await page.getByRole('button', { name: /^600/ }).click();
+	await shows('600', 'rw-------', 'chmod 600 file');
+	await button(page, 'Reset').click();
+	await shows('755', 'rwxr-xr-x', 'chmod 755 file');
 });

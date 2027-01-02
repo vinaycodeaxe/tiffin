@@ -59,6 +59,7 @@ const related: Record<string, string[]> = {
 		'media.visualiser',
 		'data.ctf-results'
 	],
+	'dev.chmod': ['dev.cron', 'dev.regex', 'dev.curl', 'dev.gitignore', 'security.certificate'],
 	'security.fingerprint': [
 		'dev.browser',
 		'security.clean-link',

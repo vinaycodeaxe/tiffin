@@ -217,7 +217,8 @@ it('doesn’t look for short words inside others, or for words that no tool has'
 	// “Phrase”, “image”, “different”, “gossip”: these brought up as many as 60 tools.
 	for (const [query, most] of [
 		['hra', 1],
-		['age', 3],
+		// One of them for “user agent”, which begins with it.
+		['age', 4],
 		['rent', 2],
 		['sip', 2]
 	] as const)
